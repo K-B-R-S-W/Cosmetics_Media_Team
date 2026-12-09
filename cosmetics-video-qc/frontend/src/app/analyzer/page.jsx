@@ -1024,17 +1024,30 @@ export default function AnalyzerPage() {
             />
 
             <div className="glass-panel" data-testid="timeline-card" style={{ padding: "24px" }}>
-              {/* Camera & Transition Timeline (P3.2 whole-video events) */}
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                  <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Camera & Transition Timeline</h3>
+              {/* Camera & Transition Timeline (collapsed by default) */}
+              <details data-testid="timeline-details">
+                <summary
+                  data-testid="timeline-summary"
+                  style={{
+                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "12px",
+                    listStyle: "none",
+                  }}
+                >
+                  <span style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+                    Camera &amp; Transition Timeline
+                  </span>
                   <span style={{ fontSize: "12px", color: "var(--text-muted)" }} data-testid="video-events-count">
                     {/* Step 5: never "0 events" for a stage that did not run. */}
                     {eventsNotAnalysed
                       ? "Not analysed"
                       : `${reportData.videoEvents ? reportData.videoEvents.length : 0} events`}
                   </span>
-                </div>
+                </summary>
+                <div style={{ marginTop: "14px" }}>
                 {eventsNotAnalysed ? (
                   <p style={{ fontSize: "13px", color: "var(--text-secondary)" }} data-testid="video-events-not-analysed">
                     Not analysed{reportData.videoEventsSkipReason ? `: ${reportData.videoEventsSkipReason}` : "."}
@@ -1074,7 +1087,8 @@ export default function AnalyzerPage() {
                     ))}
                   </div>
                 )}
-              </div>
+                </div>
+              </details>
 
               {/* Run details (P3.3 B2, A8): one collapsed audit block, no new page */}
               {reportData.runAudit && (
@@ -1142,6 +1156,7 @@ export default function AnalyzerPage() {
               prediction={activePrediction}
               forecastState={forecastState}
               isLocked={isLocked}
+              classificationMissing={classificationMissing}
               forecastLocked={forecastLocked}
               forecastLockedReason={forecastLockedReason}
               narrativeSlot={activePrediction?.narrative && (
@@ -1183,10 +1198,12 @@ export default function AnalyzerPage() {
             </div>
           )}
 
-          {/* 5-Way Diagnostic Breakdown Modal */}
+          {/* How this forecast is calculated modal */}
           <DiagnosticBreakdownModal
             isOpen={showDiagnosticModal}
             onClose={() => setShowDiagnosticModal(false)}
+            prediction={activePrediction}
+            platform={selectedForecastPlatform}
           />
         </>
       )}

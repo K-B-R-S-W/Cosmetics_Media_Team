@@ -141,6 +141,7 @@ test("technical quality has no horizontal overflow at five widths", async ({ pag
 
 test("every timeline row shares one description x, badge x and time right edge", async ({ page }) => {
   await openReport(page);
+  await page.getByTestId("timeline-summary").click();
 
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -168,6 +169,7 @@ test("every timeline row shares one description x, badge x and time right edge",
 
 test("finding cards share their left padding and the timeline badge width", async ({ page }) => {
   await openReport(page);
+  await page.getByTestId("timeline-summary").click();
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });

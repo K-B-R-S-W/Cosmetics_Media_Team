@@ -21,7 +21,9 @@ test("report route never invents confidence 85, noveltyScore 85, Cluster_01, ben
 
 test("consumers safely guard null confidence and null MAPE without rendering null% or 0% MAPE", () => {
   const forecastCard = read("src/app/analyzer/components/ReportForecastCard.jsx");
-  assert.match(forecastCard, /prediction\.confidence != null/);
+  assert.match(forecastCard, /evaluateEstimateStrength/);
+  assert.match(forecastCard, /formatCalibrationAdjustment/);
+  assert.doesNotMatch(forecastCard, /Confidence Score:/);
 
   const whatIf = read("src/app/components/WhatIfSimulator.jsx");
   assert.match(whatIf, /baseline\.confidence != null/);

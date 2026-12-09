@@ -236,7 +236,7 @@ test("F7 classification failure locks the forecast and labels a generic baseline
   });
   await openReport(page, { reportData: missing });
 
-  await expect(page.getByText("LOCKED", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("forecast-status-badge")).toHaveText("Unavailable");
   await expect(page.getByTestId("forecast-locked-reason")).toHaveText(
     "Content type could not be classified, so no video-specific forecast.",
   );
