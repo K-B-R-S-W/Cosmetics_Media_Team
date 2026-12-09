@@ -22,14 +22,32 @@ function normalizedRating(metric) {
   return "not rated";
 }
 
-function buildQualitySummary(metrics = []) {
+const RATING_LABELS = {
+  poor: "Poor",
+  fair: "Fair",
+  good: "Good",
+  excellent: "Excellent",
+  "not rated": "Not rated",
+};
+
+const SUMMARY_PILL_STYLES = {
+  poor: { dot: "var(--must-fix)", color: "#fca5a5", bg: "rgba(239, 68, 68, 0.14)", border: "rgba(239, 68, 68, 0.35)" },
+  fair: { dot: "var(--recommended)", color: "#fcd34d", bg: "rgba(245, 158, 11, 0.14)", border: "rgba(245, 158, 11, 0.35)" },
+  good: { dot: "var(--accent-cyan)", color: "#67e8f9", bg: "rgba(6, 182, 212, 0.14)", border: "rgba(6, 182, 212, 0.35)" },
+  excellent: { dot: "var(--pass)", color: "#6ee7b7", bg: "rgba(16, 185, 129, 0.14)", border: "rgba(16, 185, 129, 0.35)" },
+  "not rated": { dot: "var(--text-muted)", color: "var(--text-secondary)", bg: "rgba(148, 163, 184, 0.12)", border: "rgba(148, 163, 184, 0.28)" },
+};
+
+function buildQualitySummaryItems(metrics = []) {
   const counts = { poor: 0, fair: 0, good: 0, excellent: 0, "not rated": 0 };
   for (const m of metrics) {
     const key = normalizedRating(m);
     counts[key] = (counts[key] || 0) + 1;
   }
   const order = ["poor", "fair", "good", "excellent", "not rated"];
-  return order.filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${k}`).join(" · ");
+  return order
+    .filter((k) => counts[k] > 0)
+    .map((k) => ({ key: k, count: counts[k], label: RATING_LABELS[k] }));
 }
 
 function sortMetricsWorstFirst(metrics = []) {
@@ -192,19 +210,35 @@ export default function ReportFindingsSection({
               data-testid="technical-quality-summary"
               style={{
                 marginBottom: "14px",
-                padding: "9px 12px",
-                borderRadius: "8px",
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid var(--border-subtle)",
-                fontSize: "12px",
-                fontWeight: "600",
-                color: "var(--text-secondary)",
                 display: "flex",
                 flexWrap: "wrap",
-                gap: "4px 10px",
+                gap: "8px",
               }}
             >
-              {buildQualitySummary(reportData.quality.metrics)}
+              {buildQualitySummaryItems(reportData.quality.metrics).map((item) => {
+                const st = SUMMARY_PILL_STYLES[item.key] || SUMMARY_PILL_STYLES["not rated"];
+                return (
+                  <span
+                    key={item.key}
+                    data-testid={`quality-summary-badge-${item.key.replace(/\s+/g, "-")}`}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "4px 10px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      background: st.bg,
+                      border: `1px solid ${st.border}`,
+                      color: st.color,
+                    }}
+                  >
+                    <span aria-hidden="true" style={{ width: "6px", height: "6px", borderRadius: "50%", background: st.dot }} />
+                    {item.count} {item.label}
+                  </span>
+                );
+              })}
             </div>
             <div className="technical-quality-grid" data-testid="technical-quality-grid">
               {sortMetricsWorstFirst(reportData.quality.metrics).map(metric => {

@@ -22,6 +22,14 @@ import {
   formatUsedPoolTier,
 } from "../analyzer/analyzerHelpers";
 
+function modalPillStyle(tone) {
+  if (tone === "green") return { background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.35)", color: "#6ee7b7" };
+  if (tone === "amber") return { background: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.35)", color: "#fcd34d" };
+  if (tone === "red") return { background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.35)", color: "#fca5a5" };
+  if (tone === "info") return { background: "rgba(6, 182, 212, 0.15)", border: "1px solid rgba(6, 182, 212, 0.35)", color: "#67e8f9" };
+  return { background: "rgba(148, 163, 184, 0.12)", border: "1px solid rgba(148, 163, 184, 0.3)", color: "var(--text-secondary)" };
+}
+
 function formatMetricValue(val, fallback = "not available") {
   return val !== null && val !== undefined && val !== "" ? val : fallback;
 }
@@ -311,20 +319,32 @@ export default function DiagnosticBreakdownModal({
                 </span>
               </div>
               <div style={{ padding: "10px 12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block" }}>Overlap adjustment</span>
-                <span data-testid="modal-factor-novelty" style={{ color: repetition ? repetition.color : "var(--text-muted)", fontWeight: "600" }}>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block", marginBottom: "4px" }}>Overlap adjustment</span>
+                <span
+                  data-testid="modal-factor-novelty"
+                  style={repetition ? {
+                    ...modalPillStyle(repetition.label === "High" ? "red" : repetition.label === "Moderate" ? "amber" : repetition.label === "Low" ? "green" : "neutral"),
+                    display: "inline-block", padding: "2px 8px", borderRadius: "999px", fontSize: "11px", fontWeight: "700",
+                  } : { color: "var(--text-muted)", fontWeight: "600" }}
+                >
                   {formatMetricValue(repetition?.label)}
                 </span>
               </div>
               <div style={{ padding: "10px 12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block" }}>Posting time score</span>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block", marginBottom: "4px" }}>Posting time score</span>
                 <span data-testid="modal-factor-timing" style={{ color: "#fff", fontWeight: "600" }}>
                   {hasTiming ? Number(prediction.timingScore).toFixed(2) : "not available"}
                 </span>
               </div>
               <div style={{ padding: "10px 12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block" }}>Past-result adjustment</span>
-                <span data-testid="modal-factor-calibration" style={{ color: "#fff", fontWeight: "600" }}>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "700", display: "block", marginBottom: "4px" }}>Past-result adjustment</span>
+                <span
+                  data-testid="modal-factor-calibration"
+                  style={calDisplay ? {
+                    ...modalPillStyle(Math.abs(Number(prediction.calibrationFactor) - 1.0) < 0.001 ? "neutral" : "info"),
+                    display: "inline-block", padding: "2px 8px", borderRadius: "999px", fontSize: "11px", fontWeight: "700",
+                  } : { color: "var(--text-muted)", fontWeight: "600" }}
+                >
                   {formatMetricValue(calDisplay?.label)}
                 </span>
               </div>

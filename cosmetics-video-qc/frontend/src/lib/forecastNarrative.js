@@ -47,7 +47,7 @@ export function proposedSlot(prediction) {
     return {
       available: false,
       label: "Not enough post history to propose a window",
-      note: timing?.note || null,
+      note: timing?.note ? replaceUtcBucketsWithSriLanka(String(timing.note)) : null,
     };
   }
   const formatted = formatUtcBucketToSriLanka(bucket) || bucket;

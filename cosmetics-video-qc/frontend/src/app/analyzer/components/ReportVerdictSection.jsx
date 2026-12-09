@@ -1,8 +1,167 @@
 "use client";
 
+import { useState } from "react";
 import { AlertCircle, AlertTriangle, Check, Download, Sparkles, XCircle } from "lucide-react";
 import { shouldShowAiFindersOffNote } from "@/lib/reportMapping";
-import { buildVerdictSummary, formatAudioLevel, formatClassificationLabel } from "../analyzerHelpers";
+import { buildVerdictSummary, formatAudioLevel, formatClassificationLabel, groupEarlierVideos } from "../analyzerHelpers";
+
+function PresenterRepeatItem({ p }) {
+  const [expanded, setExpanded] = useState(false);
+  const groups = groupEarlierVideos(p.earlierVideos);
+  const hasStructured = p.recentCount > 0 && p.recentWindow > 0 && groups.length > 0;
+  const visibleGroups = expanded ? groups : groups.slice(0, 3);
+  const hiddenCount = Math.max(0, groups.length - 3);
+
+  return (
+    <div
+      data-testid="presenter-repeat-item"
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: "14px",
+        padding: "14px 16px",
+        borderRadius: "10px",
+        background: "rgba(251, 191, 36, 0.08)",
+        border: "1px solid rgba(251, 191, 36, 0.25)",
+        flexWrap: "wrap",
+      }}
+    >
+      {p.thumbnail && (
+        <img
+          src={p.thumbnail}
+          alt="Presenter"
+          width={56}
+          height={56}
+          style={{ width: "56px", height: "56px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }}
+        />
+      )}
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, flex: "1 1 220px" }}>
+        <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff", margin: 0, lineHeight: 1.4 }}>{p.message}</p>
+
+        {hasStructured ? (
+          <>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+              <span
+                data-testid="presenter-seen-chip"
+                style={{
+                  fontSize: "11px",
+                  fontWeight: "700",
+                  padding: "3px 9px",
+                  borderRadius: "999px",
+                  background: "rgba(251, 191, 36, 0.16)",
+                  border: "1px solid rgba(251, 191, 36, 0.38)",
+                  color: "#fcd34d",
+                }}
+              >
+                Seen in {p.recentCount} of your last {p.recentWindow} videos
+              </span>
+              {p.inARow > 0 && (
+                <span
+                  data-testid="presenter-streak-chip"
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: "700",
+                    padding: "3px 9px",
+                    borderRadius: "999px",
+                    background: "rgba(239, 68, 68, 0.14)",
+                    border: "1px solid rgba(239, 68, 68, 0.35)",
+                    color: "#fca5a5",
+                  }}
+                >
+                  {p.inARow} in a row
+                </span>
+              )}
+            </div>
+
+            <div data-testid="presenter-earlier-list" style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+              <span style={{ fontSize: "10px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                Earlier videos
+              </span>
+              {visibleGroups.map((g) => (
+                <div
+                  key={g.filename}
+                  data-testid="presenter-earlier-row"
+                  style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    flexWrap: "wrap",
+                    padding: "6px 10px",
+                    borderRadius: "7px",
+                    background: "rgba(0, 0, 0, 0.25)",
+                    border: "1px solid rgba(255, 255, 255, 0.06)",
+                    fontSize: "12px",
+                    minWidth: 0,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0, flex: "1 1 160px" }}>
+                    <span
+                      title={g.filename}
+                      data-testid="presenter-earlier-filename"
+                      style={{
+                        color: "#fff",
+                        fontWeight: "600",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        minWidth: 0,
+                      }}
+                    >
+                      {g.filename}
+                    </span>
+                    {g.count > 1 && (
+                      <span
+                        data-testid="presenter-earlier-count"
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: "700",
+                          color: "#fcd34d",
+                          padding: "1px 6px",
+                          borderRadius: "999px",
+                          background: "rgba(251, 191, 36, 0.14)",
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {g.count} videos
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                    {g.datesSummary}
+                  </span>
+                </div>
+              ))}
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="presenter-show-all"
+                  onClick={() => setExpanded((prev) => !prev)}
+                  style={{
+                    alignSelf: "flex-start",
+                    marginTop: "2px",
+                    fontSize: "11px",
+                    fontWeight: "700",
+                    color: "var(--accent-cyan)",
+                    background: "transparent",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                >
+                  {expanded ? "Show fewer" : `Show all (${groups.length})`}
+                </button>
+              )}
+            </div>
+          </>
+        ) : p.detail ? (
+          <p data-testid="presenter-fallback-detail" style={{ fontSize: "12px", color: "var(--text-secondary)", margin: 0 }}>{p.detail}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export default function ReportVerdictSection({
   reportData,
@@ -227,27 +386,7 @@ export default function ReportVerdictSection({
           <h3 style={{ fontSize: "14px", fontWeight: "700", marginBottom: "12px" }}>Presenters</h3>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             {repeatingPresenters.map((p, idx) => (
-              <div key={p.personId || idx} data-testid="presenter-repeat-item" style={{
-                display: "flex", alignItems: "center", gap: "14px",
-                padding: "12px 14px", borderRadius: "8px",
-                background: "rgba(251, 191, 36, 0.08)", border: "1px solid rgba(251, 191, 36, 0.25)",
-              }}>
-                {p.thumbnail && (
-                  <img
-                    src={p.thumbnail}
-                    alt="Presenter"
-                    width={56}
-                    height={56}
-                    style={{ width: "56px", height: "56px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }}
-                  />
-                )}
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 }}>
-                  <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff", margin: 0 }}>{p.message}</p>
-                  {p.detail && (
-                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: 0 }}>{p.detail}</p>
-                  )}
-                </div>
-              </div>
+              <PresenterRepeatItem key={p.personId || idx} p={p} />
             ))}
           </div>
         </div>
