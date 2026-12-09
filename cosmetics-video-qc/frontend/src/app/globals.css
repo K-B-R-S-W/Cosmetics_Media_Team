@@ -1132,6 +1132,9 @@ option {
     flex-direction: column;
     align-items: stretch;
   }
+  .upload-file-summary {
+    flex: 0 0 auto;
+  }
   .upload-footer-bar .analyzer-row-action {
     justify-content: stretch;
   }
