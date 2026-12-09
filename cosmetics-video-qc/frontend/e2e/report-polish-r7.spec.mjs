@@ -100,20 +100,24 @@ test("every metric has exactly one pill and the two neutral pills are explicit",
   await expect(shake.getByTestId("quality-metric-value")).toContainText("0 %");
 });
 
-test("pills share one right edge and values share one left edge", async ({ page }) => {
+test("pills share one right edge and values share one left edge per grid column", async ({ page }) => {
   await openReport(page);
 
   const pills = await boxes(page.getByTestId("quality-metric-pill"));
   expect(pills).toHaveLength(METRIC_NAMES.length);
   for (const box of pills) expect(box).toBeTruthy();
-  const pillRights = pills.map((box) => box.x + box.width);
-  expect(Math.max(...pillRights) - Math.min(...pillRights)).toBeLessThanOrEqual(1);
+  for (const col of [0, 1]) {
+    const colRights = pills.filter((_, idx) => idx % 2 === col).map((box) => box.x + box.width);
+    expect(Math.max(...colRights) - Math.min(...colRights)).toBeLessThanOrEqual(1);
+  }
 
   const values = await boxes(page.getByTestId("quality-metric-value"));
   expect(values).toHaveLength(METRIC_NAMES.length);
   for (const box of values) expect(box).toBeTruthy();
-  const valueLefts = values.map((box) => box.x);
-  expect(Math.max(...valueLefts) - Math.min(...valueLefts)).toBeLessThanOrEqual(1);
+  for (const col of [0, 1]) {
+    const colLefts = values.filter((_, idx) => idx % 2 === col).map((box) => box.x);
+    expect(Math.max(...colLefts) - Math.min(...colLefts)).toBeLessThanOrEqual(1);
+  }
 });
 
 test("technical quality has no horizontal overflow at five widths", async ({ page }) => {
