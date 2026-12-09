@@ -160,7 +160,13 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   }, []);
 
   const movers = useMemo(() => growth?.windows?.[windowDays] || [], [growth, windowDays]);
-  const shownMovers = useMemo(() => movers.slice(0, 5), [movers]);
+  const shownMovers = movers;
+  const [compAtBottom, setCompAtBottom] = useState(false);
+  const [linkedAtBottom, setLinkedAtBottom] = useState(false);
+  const handleListScroll = (setter) => (e) => {
+    const el = e.currentTarget;
+    setter(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+  };
   // One shared log-growth axis for every line in this list, so a small mover is visibly
   // flatter than a large one and one extreme post does not flatten the rest.
   const sparklineScale = useMemo(
@@ -284,60 +290,71 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               No linked posts yet. Link a published post from an Analyzer report.
             </p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              {linkedPosts.map((post) => {
-                const dateLabel = formatShortDayMonth(post.createdAt || post.postLinkedAt);
-                const hasForecast = Number.isFinite(post.p25) && Number.isFinite(post.p75);
-                return (
-                  <button
-                    key={post.id}
-                    type="button"
-                    data-testid="growth-linked-row"
-                    onClick={() => setOpenLinked(post)}
-                    style={{
-                      display: "flex", flexDirection: "column", gap: "4px",
-                      padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
-                      background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
-                    }}
-                  >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
-                        <span style={{ fontSize: "9px", fontWeight: "800", textTransform: "uppercase", padding: "1px 6px", borderRadius: "999px", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.3)", color: "#a5f3fc" }}>
-                          {post.platform}
+            <div style={{ position: "relative" }}>
+              <div
+                data-testid="growth-linked-scroll"
+                className="growth-scroll-list growth-scroll-linked"
+                onScroll={handleListScroll(setLinkedAtBottom)}
+                style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              >
+                {linkedPosts.map((post) => {
+                  const dateLabel = formatShortDayMonth(post.createdAt || post.postLinkedAt);
+                  const hasForecast = Number.isFinite(post.p25) && Number.isFinite(post.p75);
+                  return (
+                    <button
+                      key={post.id}
+                      type="button"
+                      data-testid="growth-linked-row"
+                      onClick={() => setOpenLinked(post)}
+                      style={{
+                        display: "flex", flexDirection: "column", gap: "4px",
+                        padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
+                        background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                          <span style={{ fontSize: "9px", fontWeight: "800", textTransform: "uppercase", padding: "1px 6px", borderRadius: "999px", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.3)", color: "#a5f3fc" }}>
+                            {post.platform}
+                          </span>
+                          <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {post.filename}
+                          </span>
+                          {dateLabel && <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>· {dateLabel}</span>}
+                        </div>
+                        <span style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                          {hasForecast ? `Forecast ${formatCompact(post.p25)} – ${formatCompact(post.p75)}` : "No forecast range"}
                         </span>
-                        <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {post.filename}
+                      </div>
+                      {!post.autoTracked ? (
+                        <span data-testid="growth-linked-untracked" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                          Linked - not tracked automatically
                         </span>
-                        {dateLabel && <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>· {dateLabel}</span>}
-                      </div>
-                      <span style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-                        {hasForecast ? `Forecast ${formatCompact(post.p25)} – ${formatCompact(post.p75)}` : "No forecast range"}
-                      </span>
-                    </div>
-                    {!post.autoTracked ? (
-                      <span data-testid="growth-linked-untracked" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                        Linked - not tracked automatically
-                      </span>
-                    ) : (
-                      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
-                        {["24h", "72h", "7d", "30d"].map((cp) => {
-                          const entry = post.checkpoints?.[cp];
-                          const style = rangeBadgeStyle(entry?.rangePosition);
-                          return (
-                            <span
-                              key={cp}
-                              data-testid={`growth-linked-chip-${cp}`}
-                              style={{ fontSize: "9px", padding: "1px 6px", borderRadius: "999px", border: `1px solid ${style.borderColor}`, color: style.color, whiteSpace: "nowrap" }}
-                            >
-                              {cp} {entry && entry.views != null ? `${formatCompact(entry.views)}${entry.rangePosition ? ` · ${entry.rangePosition}` : ""}` : "--"}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
+                      ) : (
+                        <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                          {["24h", "72h", "7d", "30d"].map((cp) => {
+                            const entry = post.checkpoints?.[cp];
+                            const style = rangeBadgeStyle(entry?.rangePosition);
+                            return (
+                              <span
+                                key={cp}
+                                data-testid={`growth-linked-chip-${cp}`}
+                                style={{ fontSize: "9px", padding: "1px 6px", borderRadius: "999px", border: `1px solid ${style.borderColor}`, color: style.color, whiteSpace: "nowrap" }}
+                              >
+                                {cp} {entry && entry.views != null ? `${formatCompact(entry.views)}${entry.rangePosition ? ` · ${entry.rangePosition}` : ""}` : "--"}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {linkedPosts.length > 3 && !linkedAtBottom && (
+                <div data-testid="growth-linked-scroll-fade" className="growth-scroll-fade" aria-hidden="true" />
+              )}
             </div>
           )}
         </div>
@@ -387,52 +404,66 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
           Growth appears after the next scan or refresh.
         </p>
       ) : (
-        <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "6px" }}>
-          {shownMovers.map((mover) => (
-            <button
-              key={mover.postId}
-              type="button"
-              onClick={() => openHistory(mover)}
-              className="growth-mover-row"
-              data-testid="growth-row"
-              style={{
-                padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
-                background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
-              }}
-            >
-              {/* Small thumbnail: the cached poster, else the live URL, else a platform chip. */}
-              <GrowthThumbnail mover={mover} />
-              <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: "11px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{mover.competitor || "Unknown"} <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>· {mover.platform}</span></p>
-                <p style={{ fontSize: "10px", color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "6px" }}>
-                  <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{formatCompact(mover.from)} {"->"} {formatCompact(mover.to)}</span>
-                  <span style={{ color: mover.absolute >= 0 ? "#34d399" : "#fca5a5", fontWeight: "700", whiteSpace: "nowrap" }}>{formatDelta(mover.absolute)}</span>
-                  <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{perDay(mover)}</span>
-                </p>
-                {(spanLabel(mover, windowDays) || staleReadingLabel(mover.toAt)) && (
-                  <p data-testid="growth-row-span" style={{ fontSize: "9px", color: "var(--text-muted)", marginTop: "2px" }}>
-                    {spanLabel(mover, windowDays)}
-                    {spanLabel(mover, windowDays) && staleReadingLabel(mover.toAt) ? " · " : ""}
-                    {staleReadingLabel(mover.toAt)}
+        <div style={{ position: "relative", marginTop: "10px" }}>
+          <div
+            data-testid="growth-list-scroll"
+            className="growth-scroll-list growth-scroll-competitor"
+            onScroll={handleListScroll(setCompAtBottom)}
+            style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+          >
+            {shownMovers.map((mover) => {
+              const spanText = spanLabel(mover, windowDays);
+              const staleText = staleReadingLabel(mover.toAt);
+              return (
+              <button
+                key={mover.postId}
+                type="button"
+                onClick={() => openHistory(mover)}
+                className="growth-mover-row"
+                data-testid="growth-row"
+                style={{
+                  padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
+                  background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
+                  flexShrink: 0,
+                }}
+              >
+                {/* Small thumbnail: the cached poster, else the live URL, else a platform chip. */}
+                <GrowthThumbnail mover={mover} />
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: "11px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{mover.competitor || "Unknown"} <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>· {mover.platform}</span></p>
+                  <p style={{ fontSize: "10px", color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "6px" }}>
+                    <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{formatCompact(mover.from)} {"->"} {formatCompact(mover.to)}</span>
+                    <span style={{ color: mover.absolute >= 0 ? "#34d399" : "#fca5a5", fontWeight: "700", whiteSpace: "nowrap" }}>{formatDelta(mover.absolute)}</span>
+                    <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{perDay(mover)}</span>
                   </p>
-                )}
-                <div style={{ display: "flex", gap: "4px", marginTop: "4px", flexWrap: "wrap" }} data-testid="growth-chips">
-                  {["24h", "72h", "7d", "30d"].map((key) => {
-                    const value = mover.checkpoints?.[key];
-                    return (
-                      <span key={key} data-testid={`growth-row-chip-${key}`} style={{ fontSize: "9px", padding: "1px 5px", borderRadius: "999px", border: "1px solid var(--border-subtle)", color: value === null || value === undefined ? "var(--text-muted)" : "#a5f3fc", whiteSpace: "nowrap" }}>
-                        {key} {value === null || value === undefined ? "--" : formatCompact(value)}
-                      </span>
-                    );
-                  })}
+                  {(spanText || staleText) && (
+                    <div data-testid="growth-row-span" style={{ fontSize: "9px", color: "var(--text-muted)", marginTop: "2px", display: "flex", flexDirection: "column", gap: "1px" }}>
+                      {spanText && <span>{spanText}</span>}
+                      {staleText && <span style={{ whiteSpace: "nowrap" }}>{staleText}</span>}
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: "4px", marginTop: "4px", flexWrap: "wrap" }} data-testid="growth-chips">
+                    {["24h", "72h", "7d", "30d"].map((key) => {
+                      const value = mover.checkpoints?.[key];
+                      return (
+                        <span key={key} data-testid={`growth-row-chip-${key}`} style={{ fontSize: "9px", padding: "1px 5px", borderRadius: "999px", border: "1px solid var(--border-subtle)", color: value === null || value === undefined ? "var(--text-muted)" : "#a5f3fc", whiteSpace: "nowrap" }}>
+                          {key} {value === null || value === undefined ? "--" : formatCompact(value)}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-              <div style={{ width: "100%", overflow: "hidden", display: "flex", alignItems: "center" }}>
-                <Sparkline points={mover.sparkline} width={76} height={24} label={`${mover.competitor} ${metric}`} scale={sparklineScale} />
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", justifySelf: "end", fontVariantNumeric: "tabular-nums" }}>{growthX(mover.from, mover.to)}</span>
-            </button>
-          ))}
+                <div style={{ width: "100%", overflow: "hidden", display: "flex", alignItems: "center" }}>
+                  <Sparkline points={mover.sparkline} width={76} height={24} label={`${mover.competitor} ${metric}`} scale={sparklineScale} />
+                </div>
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", justifySelf: "end", fontVariantNumeric: "tabular-nums" }}>{growthX(mover.from, mover.to)}</span>
+              </button>
+              );
+            })}
+          </div>
+          {shownMovers.length > 3 && !compAtBottom && (
+            <div data-testid="growth-scroll-fade" className="growth-scroll-fade" aria-hidden="true" />
+          )}
         </div>
       )}
 

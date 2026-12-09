@@ -338,3 +338,49 @@ export function formatUsedPoolTier(baseline) {
   if (!normalized) return "Not enough data";
   return POOL_TIER_LABELS[normalized] || titleizeSlug(normalized.replace(/\+/g, " & "));
 }
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function formatPresenterDate(raw) {
+  if (!raw || typeof raw !== "string") return "unknown";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.toLowerCase() === "unknown") return "unknown";
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+      return `${day} ${SHORT_MONTHS[month]} ${year}`;
+    }
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return "unknown";
+  return `${parsed.getUTCDate()} ${SHORT_MONTHS[parsed.getUTCMonth()]} ${parsed.getUTCFullYear()}`;
+}
+
+export function groupEarlierVideos(earlierVideos = []) {
+  if (!Array.isArray(earlierVideos) || earlierVideos.length === 0) return [];
+  const groups = new Map();
+  for (const item of earlierVideos) {
+    if (!item || typeof item !== "object") continue;
+    const filename = String(item.filename || item.video_id || item.videoId || "Unknown video").trim();
+    const dateLabel = formatPresenterDate(item.date || item.created_at || item.createdAt || null);
+    if (!groups.has(filename)) {
+      groups.set(filename, { filename, count: 0, dateCounts: new Map() });
+    }
+    const g = groups.get(filename);
+    g.count += 1;
+    g.dateCounts.set(dateLabel, (g.dateCounts.get(dateLabel) || 0) + 1);
+  }
+  return [...groups.values()].map((g) => {
+    const datesSummary = [...g.dateCounts.entries()]
+      .map(([d, n]) => (n > 1 ? `${d} ×${n}` : d))
+      .join(", ");
+    return {
+      filename: g.filename,
+      count: g.count,
+      datesSummary,
+    };
+  });
+}

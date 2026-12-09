@@ -22,16 +22,53 @@ function hasNumericRange(pred) {
   );
 }
 
+function pillBadgeStyle(tone) {
+  if (tone === "green") {
+    return { background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.35)", color: "#6ee7b7" };
+  }
+  if (tone === "amber") {
+    return { background: "rgba(245, 158, 11, 0.15)", border: "1px solid rgba(245, 158, 11, 0.35)", color: "#fcd34d" };
+  }
+  if (tone === "red") {
+    return { background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.35)", color: "#fca5a5" };
+  }
+  if (tone === "info") {
+    return { background: "rgba(6, 182, 212, 0.15)", border: "1px solid rgba(6, 182, 212, 0.35)", color: "#67e8f9" };
+  }
+  return { background: "rgba(148, 163, 184, 0.12)", border: "1px solid rgba(148, 163, 184, 0.3)", color: "var(--text-secondary)" };
+}
+
+function strengthTone(level) {
+  if (level === "High") return "green";
+  if (level === "Medium") return "amber";
+  if (level === "Low") return "red";
+  return "neutral";
+}
+
+function overlapTone(label) {
+  if (label === "High") return "red";
+  if (label === "Moderate") return "amber";
+  if (label === "Low") return "green";
+  return "neutral";
+}
+
+function calibrationTone(calibrationFactor) {
+  const val = Number(calibrationFactor);
+  if (!Number.isFinite(val) || Math.abs(val - 1.0) < 0.001) return "neutral";
+  return "info";
+}
+
 function strengthDotColor(level) {
   if (level === "High") return "var(--pass)";
   if (level === "Medium") return "var(--recommended)";
+  if (level === "Low") return "var(--must-fix)";
   return "var(--text-muted)";
 }
 
 function calibrationDotColor(calibrationFactor) {
   const val = Number(calibrationFactor);
   if (!Number.isFinite(val) || Math.abs(val - 1.0) < 0.001) return "var(--text-muted)";
-  return val > 1.0 ? "var(--pass)" : "var(--recommended)";
+  return "var(--accent-cyan)";
 }
 
 export default function ReportForecastCard({
@@ -234,7 +271,18 @@ export default function ReportForecastCard({
                     <span aria-hidden="true" style={{ width: "7px", height: "7px", borderRadius: "50%", background: strengthDotColor(strength?.level), flexShrink: 0 }} />
                     Estimate strength
                   </span>
-                  <span data-testid="estimate-strength-value" style={{ fontWeight: "700", color: "#fff" }}>
+                  <span
+                    data-testid="estimate-strength-value"
+                    data-tone={strengthTone(strength?.level)}
+                    style={{
+                      ...pillBadgeStyle(strengthTone(strength?.level)),
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {strength?.level || "Not available"}
                   </span>
                 </div>
@@ -251,7 +299,19 @@ export default function ReportForecastCard({
                     <span aria-hidden="true" style={{ width: "7px", height: "7px", borderRadius: "50%", background: repetition.color, flexShrink: 0 }} />
                     Overlap with recent posts
                   </span>
-                  <span data-testid="repetition-risk-value" style={{ fontWeight: "700", color: repetition.color }}>
+                  <span
+                    data-testid="repetition-risk-value"
+                    data-tone={overlapTone(repetition.label)}
+                    style={{
+                      ...pillBadgeStyle(overlapTone(repetition.label)),
+                      color: repetition.color,
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {repetition.label}
                   </span>
                 </div>
@@ -266,7 +326,18 @@ export default function ReportForecastCard({
                     <span aria-hidden="true" style={{ width: "7px", height: "7px", borderRadius: "50%", background: calibrationDotColor(prediction.calibrationFactor), flexShrink: 0 }} />
                     Past-result adjustment
                   </span>
-                  <span data-testid="calibration-adjustment-value" style={{ fontWeight: "700", color: "var(--accent-cyan)" }}>
+                  <span
+                    data-testid="calibration-adjustment-value"
+                    data-tone={calibrationTone(prediction.calibrationFactor)}
+                    style={{
+                      ...pillBadgeStyle(calibrationTone(prediction.calibrationFactor)),
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {calibration.label}
                   </span>
                 </div>

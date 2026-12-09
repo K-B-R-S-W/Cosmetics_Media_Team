@@ -112,7 +112,12 @@ test("ReportFindingsSection renders summary strip, worst-first order, and 4-step
     },
   };
   render(createElement(ReportFindingsSection, { reportData }));
-  assert.equal(screen.getByTestId("technical-quality-summary").textContent, "1 poor · 1 fair · 1 excellent · 1 not rated");
+  const summary = screen.getByTestId("technical-quality-summary");
+  assert.ok(summary.textContent.includes("1 Poor"));
+  assert.ok(summary.textContent.includes("1 Fair"));
+  assert.ok(summary.textContent.includes("1 Excellent"));
+  assert.ok(summary.textContent.includes("1 Not rated"));
+  assert.equal(screen.queryByTestId("quality-summary-badge-good"), null);
 
   const cards = screen.getAllByTestId("quality-metric");
   assert.deepEqual(
