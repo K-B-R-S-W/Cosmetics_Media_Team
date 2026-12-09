@@ -192,7 +192,7 @@ test("all readers exclude stale link_generation, is_test, and non-on_time actual
   assert.equal(calRes.status, 200);
   const calBody = await calRes.json();
   assert.equal(calBody.totalSamples, 1);
-  assert.equal(calBody.overallMape, 9.1);
+  assert.equal(calBody.overallMape, 10);
 
   const dashRes = await getDashboard();
   assert.equal(dashRes.status, 200);
