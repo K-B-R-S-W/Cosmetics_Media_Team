@@ -11,6 +11,7 @@
  */
 
 import forecastLimits from "../../../shared/forecast_limits.json" with { type: "json" };
+import { formatUtcBucketToSriLanka, scoreTimingBuckets } from "./timingBucket.js";
 
 export const WHAT_IF_MIN_SAMPLE = Number(forecastLimits.min_sample);
 export const MIN_TIMING_SAMPLE = Number(forecastLimits.min_timing_sample);
@@ -484,13 +485,15 @@ export class WhatIfSimulator {
     const deltaPct = this.baseForecast.p50_views > 0
       ? Math.round(((simForecast.p50_views - this.baseForecast.p50_views) / this.baseForecast.p50_views) * 1000) / 10
       : 0.0;
+    const displayBucket = formatUtcBucketToSriLanka(bucketLabel) || bucketLabel;
     return {
-      scenario_name: `Shift Timing to ${bucketLabel}`,
+      scenario_name: `Shift Timing to ${displayBucket}`,
       scenario_type: "timing",
       variable_changed: "timing",
       data_status: "ok",
       old_val: "Baseline Time",
-      new_val: bucketLabel,
+      new_val: displayBucket,
+      bucket_utc: bucketLabel,
       p25_views: simForecast.p25_views,
       p50_views: simForecast.p50_views,
       p75_views: simForecast.p75_views,
@@ -498,8 +501,8 @@ export class WhatIfSimulator {
       delta_p50_views: simForecast.p50_views - this.baseForecast.p50_views,
       confidence_score: simForecast.confidence_score,
       sample_size: sampleSize,
-      timing_score: Math.round(Number(newTimingScore) * 1000) / 1000,
-      narrative: `Real ${bucketLabel} bucket (${sampleSize} posts) ×${Number(newTimingScore).toFixed(2)} timing.`,
+      timing_score: Math.round(Number(newTimingScore) * 10000) / 10000,
+      narrative: `Based on ${sampleSize} real posts in ${displayBucket}.`,
     };
   }
 
@@ -550,6 +553,10 @@ export class WhatIfSimulator {
     });
     const baselineMultiple = multipleOfOwnMedian(this.baseForecast, baseSelected.values);
     const targetMultiple = multipleOfOwnMedian(targetForecast, targetSelected.values);
+    const sameAdjustments = baselineMultiple !== null && targetMultiple !== null && baselineMultiple === targetMultiple;
+    const plainComparisonNote = sameAdjustments
+      ? "Both ranges include the same adjustments, so they are directly comparable."
+      : "Each range includes its own platform adjustments, so compare the ranges side by side.";
     return {
       scenario_name: `Deploy on ${normPlat}`,
       scenario_type: "platform",
@@ -566,7 +573,7 @@ export class WhatIfSimulator {
       delta_p50_pct: null,
       confidence_score: targetForecast.confidence_score,
       comparison_label: PLATFORM_COMPARISON_LABEL,
-      narrative: `${PLATFORM_COMPARISON_LABEL}. Target platform median is ${targetMultiple}× its own median; baseline is ${baselineMultiple}× its own median.`,
+      narrative: plainComparisonNote,
     };
   }
 
@@ -844,24 +851,13 @@ export async function getTopTimingWindows(supabase, platform = "instagram", cont
       totalRate += rate;
       totalRows += 1;
     }
-    const baselineAvg = totalRows > 0 ? totalRate / totalRows : 0;
-    const scored = [];
-    for (const item of Object.values(bucketMap)) {
-      if (item.rates.length < MIN_TIMING_SAMPLE) continue;
-      const avg = item.rates.reduce((a, b) => a + b, 0) / item.rates.length;
-      scored.push({
-        weekday: item.weekday,
-        hour: item.hour,
-        bucket: `${item.weekday} ${String(item.hour).padStart(2, "0")}:00-${String((item.hour + 1) % 24).padStart(2, "0")}:00`,
-        avg_engagement_rate: Math.round(avg * 10000) / 10000,
-        sample_size: item.rates.length,
-        baseline_avg_engagement_rate: Math.round(baselineAvg * 10000) / 10000,
-        timing_score: baselineAvg > 0 ? Math.round((avg / baselineAvg) * 1000) / 1000 : null,
-        is_industry_baseline: false,
-      });
-    }
-    scored.sort((a, b) => b.avg_engagement_rate - a.avg_engagement_rate);
-    return scored.slice(0, topN);
+    const bucketList = Object.values(bucketMap).map((item) => ({
+      weekday: item.weekday,
+      hour: item.hour,
+      bucket: `${item.weekday} ${String(item.hour).padStart(2, "0")}:00-${String((item.hour + 1) % 24).padStart(2, "0")}:00`,
+      rates: item.rates,
+    }));
+    return scoreTimingBuckets(bucketList, MIN_TIMING_SAMPLE).slice(0, topN);
   } catch {
     return [];
   }

@@ -876,30 +876,37 @@ export default function AnalyzerPage() {
           <div className="analyzer-row-checks" data-testid="optional-checks">
             <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>OPTIONAL CHECKS:</span>
             <div className="analyzer-chip-group">
-              <div className="analyzer-chip-row">
+              <div className="analyzer-chip-row" style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "flex-start" }}>
                 {OPTIONAL_CHECKS.map((check) => {
                   const isOn = optionalCheckIds.includes(check.id);
                   return (
-                    <button
-                      key={check.id}
-                      type="button"
-                      className="analyzer-chip"
-                      data-size="sm"
-                      title={check.hint}
-                      aria-pressed={isOn}
-                      data-testid={`optional-check-${check.id}`}
-                      onClick={() => setOptionalCheckIds((prev) => (
-                        prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
-                      ))}
-                    >
-                      {check.label}
-                    </button>
+                    <div key={check.id} style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                      <button
+                        type="button"
+                        className="analyzer-chip"
+                        data-size="sm"
+                        title={check.hint}
+                        aria-pressed={isOn}
+                        data-testid={`optional-check-${check.id}`}
+                        onClick={() => setOptionalCheckIds((prev) => (
+                          prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
+                        ))}
+                      >
+                        {check.label}
+                      </button>
+                      <span
+                        data-testid={`optional-check-hint-${check.id}`}
+                        style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35, maxWidth: "280px" }}
+                      >
+                        {check.hint}
+                      </span>
+                    </div>
                   );
                 })}
               </div>
             </div>
             <span className="analyzer-hint" data-testid="optional-checks-hint">
-              {optionalCheckIds.length === 0 ? "(None selected)" : `(${optionalCheckIds.length} selected)`}
+              {optionalCheckIds.length === 0 ? "Off by default" : `(${optionalCheckIds.length} selected)`}
             </span>
           </div>
         )}
@@ -1025,7 +1032,7 @@ export default function AnalyzerPage() {
 
             <div className="glass-panel" data-testid="timeline-card" style={{ padding: "24px" }}>
               {/* Camera & Transition Timeline (collapsed by default) */}
-              <details data-testid="timeline-details">
+              <details data-testid="timeline-details" className="collapsible-card-details">
                 <summary
                   data-testid="timeline-summary"
                   style={{
@@ -1037,14 +1044,15 @@ export default function AnalyzerPage() {
                     listStyle: "none",
                   }}
                 >
-                  <span style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+                    <span className="collapsible-chevron" aria-hidden="true" data-testid="timeline-chevron">▸</span>
                     Camera &amp; Transition Timeline
                   </span>
                   <span style={{ fontSize: "12px", color: "var(--text-muted)" }} data-testid="video-events-count">
                     {/* Step 5: never "0 events" for a stage that did not run. */}
                     {eventsNotAnalysed
                       ? "Not analysed"
-                      : `${reportData.videoEvents ? reportData.videoEvents.length : 0} events`}
+                      : `Show ${reportData.videoEvents ? reportData.videoEvents.length : 0} events`}
                   </span>
                 </summary>
                 <div style={{ marginTop: "14px" }}>
@@ -1089,24 +1097,26 @@ export default function AnalyzerPage() {
                 )}
                 </div>
               </details>
+            </div>
 
-              {/* Run details (P3.3 B2, A8): one collapsed audit block, no new page */}
-              {reportData.runAudit && (
-                <details style={{
-                  marginTop: "20px", padding: "12px 16px", borderRadius: "10px",
-                  background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)"
-                }}>
-                  <summary style={{ cursor: "pointer", fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+            {/* Run details (P3.3 B2, A8): separate collapsed card below the timeline */}
+            {reportData.runAudit && (
+              <div className="glass-panel" data-testid="run-details-card" style={{ padding: "20px 24px" }}>
+                <details data-testid="run-details-details" className="collapsible-card-details">
+                  <summary style={{ cursor: "pointer", fontSize: "14px", fontWeight: "700", color: "#fff", display: "flex", alignItems: "center", gap: "8px", listStyle: "none" }}>
+                    <span className="collapsible-chevron" aria-hidden="true">▸</span>
                     Run details
                   </summary>
-                  <div style={{ marginTop: "10px", fontSize: "11px", color: "var(--text-muted)" }}>
+                  <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--text-muted)" }}>
                     <div>
                       started {reportData.runAudit.startedAt || "unknown"}
                       {" · "}finished {reportData.runAudit.finishedAt || "unknown"}
                       {" · "}git {reportData.runAudit.git || "unavailable"}
                     </div>
                     <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
-                      {reportData.runAudit.stages.map(row => (
+                      {reportData.runAudit.stages.map(row => {
+                        const noPrompt = row.modelLabel === "no model" || row.modelLabel === "not run";
+                        return (
                         <div key={row.stage} style={{
                           display: "grid",
                           gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 0.8fr)",
@@ -1125,7 +1135,9 @@ export default function AnalyzerPage() {
                               <span style={{ color: "var(--text-muted)" }}> · {row.provider}</span>
                             )}
                           </span>
-                          <span>prompt {row.promptVersion}</span>
+                          <span data-testid={`run-detail-prompt-${row.stage}`}>
+                            {noPrompt ? "-" : `prompt ${row.promptVersion}`}
+                          </span>
                           <span>{row.seconds !== null ? `${row.seconds.toFixed(1)}s` : "unknown"}</span>
                           {/* Step 5: a skipped stage reads "skipped", not "ok". */}
                           <span
@@ -1139,13 +1151,13 @@ export default function AnalyzerPage() {
                             {row.status}
                           </span>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </details>
-              )}
-
-            </div>
+              </div>
+            )}
             </div>
 
             {/* Prediction Panel */}

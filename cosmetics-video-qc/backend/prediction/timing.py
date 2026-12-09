@@ -17,6 +17,52 @@ from agents.content_types import content_type_predicate
 MIN_BUCKET_SAMPLE = MIN_TIMING_SAMPLE
 
 
+def score_timing_buckets(
+    buckets: list[dict[str, Any]],
+    min_sample: int = MIN_TIMING_SAMPLE,
+) -> list[dict[str, Any]]:
+    """Score UTC (weekday, hour) buckets on the 0.90-1.10 percentile scale."""
+    qualifying: list[dict[str, Any]] = []
+    for item in buckets or []:
+        rates = [float(v) for v in (item.get("rates") or []) if v is not None]
+        if len(rates) < min_sample:
+            continue
+        avg_rate = statistics.mean(rates)
+        wday = item.get("weekday", "")
+        hr = int(item.get("hour", 0))
+        bucket_name = item.get("bucket") or f"{wday} {hr:02d}:00-{(hr + 1) % 24:02d}:00"
+        qualifying.append({
+            "weekday": wday,
+            "hour": hr,
+            "bucket": bucket_name,
+            "sample_size": len(rates),
+            "avg_rate": avg_rate,
+        })
+
+    count = len(qualifying)
+    scored: list[dict[str, Any]] = []
+    for entry in qualifying:
+        if count <= 1:
+            percentile = 50.0
+        else:
+            below_count = sum(1 for other in qualifying if other["avg_rate"] < entry["avg_rate"])
+            percentile = round((below_count / (count - 1)) * 100.0, 1)
+        timing_score = round(0.9 + (percentile / 100.0) * 0.2, 4)
+        scored.append({
+            "weekday": entry["weekday"],
+            "hour": entry["hour"],
+            "bucket": entry["bucket"],
+            "avg_engagement_rate": round(entry["avg_rate"], 4),
+            "sample_size": entry["sample_size"],
+            "percentile_vs_other_buckets": percentile,
+            "timing_score": timing_score,
+            "is_industry_baseline": False,
+        })
+
+    scored.sort(key=lambda x: x["avg_engagement_rate"], reverse=True)
+    return scored
+
+
 def _parse_timestamp(val: Any) -> Optional[datetime]:
     if not val:
         return None
@@ -218,21 +264,15 @@ def get_top_timing_windows(
             interactions = float(r.get("likes") or 0) + float(r.get("comments") or 0) + float(r.get("shares") or 0)
             bucket_rates[(dt.strftime("%A"), dt.hour)].append(interactions / views)
 
-        scored_buckets = []
-        for (wday, hr), rates in bucket_rates.items():
-            if len(rates) >= MIN_TIMING_SAMPLE:
-                avg_rate = statistics.mean(rates)
-                bucket_name = f"{wday} {hr:02d}:00-{(hr + 1) % 24:02d}:00"
-                scored_buckets.append({
-                    "weekday": wday,
-                    "hour": hr,
-                    "bucket": bucket_name,
-                    "avg_engagement_rate": round(avg_rate, 4),
-                    "sample_size": len(rates),
-                    "is_industry_baseline": False,
-                })
-
-        scored_buckets.sort(key=lambda x: x["avg_engagement_rate"], reverse=True)
-        return scored_buckets[:top_n]
+        raw_buckets = [
+            {
+                "weekday": wday,
+                "hour": hr,
+                "bucket": f"{wday} {hr:02d}:00-{(hr + 1) % 24:02d}:00",
+                "rates": rates,
+            }
+            for (wday, hr), rates in bucket_rates.items()
+        ]
+        return score_timing_buckets(raw_buckets, MIN_TIMING_SAMPLE)[:top_n]
     except Exception:
         return []

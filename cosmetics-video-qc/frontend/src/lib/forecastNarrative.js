@@ -5,6 +5,8 @@
 // * a proposed publishing slot must be shown in Sri Lanka time and must never be
 //   derived from the analysis time.
 
+import { MIN_TIMING_SAMPLE, formatUtcBucketToSriLanka } from "./timingBucket.js";
+
 /** Sri Lanka is a fixed UTC+05:30 offset with no daylight saving. */
 export const SRI_LANKA_OFFSET_MIN = 330;
 
@@ -35,8 +37,9 @@ export function formatSriLanka(value) {
 export function proposedSlot(prediction) {
   const timing = prediction?.timingFit || prediction?.timing_fit || null;
   const bucket = timing && typeof timing === "object" ? timing.bucket : null;
+  const sampleSize = Number(timing?.sample_size || 0);
   const sufficient = timing && typeof timing === "object"
-    && Number(timing.sample_size || 0) > 0
+    && sampleSize >= MIN_TIMING_SAMPLE
     && timing.avg_engagement_rate_in_bucket !== null
     && timing.avg_engagement_rate_in_bucket !== undefined;
 
@@ -47,11 +50,12 @@ export function proposedSlot(prediction) {
       note: timing?.note || null,
     };
   }
+  const formatted = formatUtcBucketToSriLanka(bucket) || bucket;
   return {
     available: true,
-    label: bucket,
+    label: formatted,
     note: timing?.note || null,
-    sampleSize: Number(timing.sample_size || 0),
+    sampleSize,
   };
 }
 
