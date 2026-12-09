@@ -97,3 +97,72 @@ test("analyzer/page.jsx passes report-scoped key and predictions, and PostLinkin
   assert.match(panelSrc, /\[publishedAt, setPublishedAt\] = useState\(""\)/);
   assert.doesNotMatch(panelSrc, /getDefaultPublishDateTime/);
 });
+
+test("MultiPlatformPostLinkingPanel survives parent re-renders with new predictions objects, resets on job change, merges newly linked, hides duplicate title and unlinked badges", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  installFetchMock([
+    {
+      match: /\/api\/prediction\/checkpoints/,
+      response: () => ({
+        body: {
+          success: true,
+          statusGrid: [
+            { checkpoint: "24h", isLogged: false, jobStatus: "missed", dueAt: null, data: null },
+            { checkpoint: "72h", isLogged: false, jobStatus: "missed", dueAt: null, data: null },
+            { checkpoint: "7d", isLogged: false, jobStatus: "failed", dueAt: null, data: null },
+            { checkpoint: "30d", isLogged: false, jobStatus: "pending", dueAt: null, data: null },
+          ],
+        },
+      }),
+    },
+  ]);
+
+  const makePreds = (igUrl = null) => ({
+    tiktok: { id: "run-tt-1", platform: "tiktok", p25: 1000, p50: 2000, p75: 3000, publishedPostUrl: null },
+    instagram: { id: "run-ig-1", platform: "instagram", p25: 1000, p50: 2000, p75: 3000, publishedPostUrl: igUrl },
+    facebook: null,
+    youtube: null,
+  });
+
+  const { container, rerender } = render(
+    createElement(PostLinkingPanel, { jobId: "job-1", predictions: makePreds() }),
+  );
+
+  fireEvent.click(screen.getByTestId("link-platform-chip-tiktok"));
+  const ttRow = await screen.findByTestId("post-linking-panel-tiktok");
+
+  const urlInput = ttRow.querySelector('input[type="url"]');
+  const dtInput = ttRow.querySelector('input[type="datetime-local"]');
+  fireEvent.change(urlInput, { target: { value: "https://www.tiktok.com/@brand/video/123" } });
+  fireEvent.change(dtInput, { target: { value: "2026-12-08T10:30" } });
+
+  // Force multiple parent re-renders with brand-new predictions objects (same content)
+  for (let i = 0; i < 3; i += 1) {
+    rerender(createElement(PostLinkingPanel, { jobId: "job-1", predictions: makePreds() }));
+  }
+
+  assert.ok(screen.getByTestId("post-linking-panel-tiktok"), "TikTok row stays open after parent re-renders");
+  assert.equal(screen.getByTestId("post-linking-panel-tiktok").querySelector('input[type="url"]').value, "https://www.tiktok.com/@brand/video/123");
+  assert.equal(screen.getByTestId("post-linking-panel-tiktok").querySelector('input[type="datetime-local"]').value, "2026-12-08T10:30");
+
+  // Embedded row must not draw a second "Video & Post Performance Linking" title
+  const titles = container.textContent.match(/Video & Post Performance Linking/g) || [];
+  assert.equal(titles.length, 1, "Only the outer panel renders the main title");
+
+  // Unlinked run must not display missed / failed / pending job badges
+  await waitFor(() => {
+    const grid = screen.getByTestId("checkpoints-grid");
+    assert.doesNotMatch(grid.textContent, /\b(missed|failed|retry|pending)\b/i);
+  });
+
+  // Merging a newly-linked platform adds it without wiping the open TikTok row
+  rerender(createElement(PostLinkingPanel, { jobId: "job-1", predictions: makePreds("https://www.instagram.com/reel/NEW/") }));
+  assert.ok(screen.getByTestId("post-linking-panel-tiktok"), "TikTok stays open when Instagram links");
+  assert.ok(screen.getByTestId("post-linking-panel-instagram"), "Newly linked Instagram opens automatically");
+
+  // Switching to a new job resets selection
+  rerender(createElement(PostLinkingPanel, { jobId: "job-2", predictions: makePreds() }));
+  assert.equal(screen.queryByTestId("post-linking-panel-tiktok"), null, "Selection resets on job change");
+  assert.equal(screen.queryByTestId("post-linking-panel-instagram"), null, "Linked map resets on job change");
+  assertNoUndefinedErrors();
+});

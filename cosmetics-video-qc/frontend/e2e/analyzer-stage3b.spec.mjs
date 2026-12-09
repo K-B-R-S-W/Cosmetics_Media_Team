@@ -321,3 +321,92 @@ test("Stage 3C YouTube too little data and older single-forecast report disable 
   await expect(page.getByTestId("link-platform-chip-youtube")).toBeDisabled();
   await expect(page.getByTestId("link-platform-chip-instagram")).toBeEnabled();
 });
+
+test("Stage 3C linking panel stays open across the 5s active-jobs poll, has one title, and hides unlinked missed/failed badges", async ({ page }) => {
+  const tiktokPred = {
+    id: "run-tiktok-poll",
+    platform: "tiktok",
+    contentType: "product",
+    productCategory: "skincare",
+    p25: 5000,
+    p50: 8200,
+    p75: 14500,
+    confidence: 85,
+    status: "ok",
+    noveltyRisk: "LOW",
+    calibrationFactor: 1.0,
+    publishedPostUrl: null,
+    actualCheckpoints: [],
+  };
+
+  let activePolls = 0;
+  await page.route(/\/api\/analyze\/active(\?.*)?$/, (route) => {
+    activePolls += 1;
+    return route.fulfill(json({ jobs: [] }));
+  });
+
+  await mountReport(page, {
+    report: {
+      ...BASE_REPORT,
+      mustFixCount: 0,
+      recommendedCount: 0,
+      verdict: "READY",
+      predictionStatus: "UNLOCKED",
+      prediction: tiktokPred,
+      predictions: {
+        tiktok: tiktokPred,
+        instagram: null,
+        facebook: null,
+        youtube: null,
+      },
+    },
+  });
+
+  // Override checkpoints route to return stale missed/failed job statuses on the unlinked run
+  await page.route(/\/api\/prediction\/checkpoints(\?.*)?$/, (route) => route.fulfill(json({
+    success: true,
+    checkpoints: [],
+    statusGrid: [
+      { checkpoint: "24h", isLogged: false, jobStatus: "missed", dueAt: null, data: null },
+      { checkpoint: "72h", isLogged: false, jobStatus: "missed", dueAt: null, data: null },
+      { checkpoint: "7d", isLogged: false, jobStatus: "failed", dueAt: null, data: null },
+      { checkpoint: "30d", isLogged: false, jobStatus: "cancelled", dueAt: null, data: null },
+    ],
+  })));
+
+  await page.getByTestId("link-platform-chip-tiktok").click();
+  const ttPanel = page.getByTestId("post-linking-panel-tiktok");
+  await expect(ttPanel).toBeVisible();
+
+  await ttPanel.locator('input[type="url"]').fill("https://www.tiktok.com/@cosmeticslk/video/999");
+  await ttPanel.locator('input[type="datetime-local"]').fill("2026-12-08T10:30");
+
+  // Wait > 6s to span at least one 5s active-jobs poll re-render
+  await page.waitForTimeout(6200);
+  expect(activePolls).toBeGreaterThanOrEqual(2);
+
+  await expect(ttPanel).toBeVisible();
+  await expect(ttPanel.locator('input[type="url"]')).toHaveValue("https://www.tiktok.com/@cosmeticslk/video/999");
+  await expect(ttPanel.locator('input[type="datetime-local"]')).toHaveValue("2026-12-08T10:30");
+
+  // Only one main title (embedded row does not duplicate it)
+  await expect(page.getByText("Video & Post Performance Linking")).toHaveCount(1);
+
+  // Unlinked run hides missed/failed badges
+  const grid = ttPanel.getByTestId("checkpoints-grid");
+  await expect(grid).toBeVisible();
+  await expect(grid).not.toContainText(/missed|failed|retry|pending/i);
+
+  const outDir = path.join(here, "..", "test-results", "stage3c-fix");
+  fs.mkdirSync(outDir, { recursive: true });
+  const linkingPanel = page.getByTestId("video-post-linking-panel");
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(150);
+    await linkingPanel.screenshot({
+      path: path.join(outDir, `linking-fixed-${viewport.width}x${viewport.height}.png`),
+      animations: "disabled",
+    });
+  }
+});
