@@ -573,14 +573,50 @@ option {
 .analyzer-row-platforms,
 .analyzer-row-checks {
   display: grid;
-  /* Label | chips | hint. The hint's 104px is reserved in every state, and
-     `justify-content: start` keeps the three tracks packed at the left so the
-     hint trails the chips instead of floating to the card's right edge. */
-  grid-template-columns: auto minmax(0, max-content) auto;
-  align-items: center;
-  column-gap: 8px;
-  justify-content: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 16px;
+  row-gap: 8px;
   min-width: 0;
+}
+.analyzer-checks-label {
+  padding-top: 5px;
+  letter-spacing: 0.04em;
+}
+.analyzer-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  min-width: 0;
+}
+.analyzer-check-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+.analyzer-check-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.analyzer-chip[aria-pressed="true"] {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: var(--accent-pink);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+}
+@media (max-width: 680px) {
+  .analyzer-row-checks {
+    grid-template-columns: 1fr;
+  }
+  .analyzer-checks-label {
+    padding-top: 0;
+  }
+  .analyzer-checks-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .analyzer-row-action {
   display: flex;
