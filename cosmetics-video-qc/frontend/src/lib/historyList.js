@@ -6,27 +6,11 @@ import { deriveVerdict } from "./reportMapping.js";
 // row, the Dashboard card, the running-now list and the PDF name cannot drift.
 import { stripUuidPrefix } from "./reportFilename.js";
 
-const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
-
 // Re-exported so existing importers (activeJobs.js, tests) keep working unchanged.
 export { stripUuidPrefix };
 
-export function formatHistoryPlatforms(platforms) {
-  const unique = [...new Set(
-    (Array.isArray(platforms) ? platforms : [])
-      .map((value) => String(value || "").trim().toLowerCase())
-      .filter(Boolean),
-  )];
-  if (!unique.length) return "unknown";
-  if (ALL_PLATFORMS.every((platform) => unique.includes(platform))) {
-    return "All platforms";
-  }
-  return unique.join(", ");
-}
-
 // The fallback select cannot embed relations, so fetch them by id and attach the
-// same shape the primary query returns. This keeps the file name and every target
-// platform even when the relation query is degraded.
+// same shape the primary query returns.
 export function enrichHistoryFallbackRows(rows, videoRows = [], jobRows = []) {
   const videos = new Map((videoRows || []).map((row) => [String(row.id), row]));
   const jobs = new Map((jobRows || []).map((row) => [String(row.id), row]));
@@ -48,23 +32,6 @@ export function formatHistoryDate(value) {
   );
 }
 
-export function mapHistoryPlatforms(row) {
-  if (Array.isArray(row?.platforms) && row.platforms.length > 0) {
-    return row.platforms.map((value) => String(value).toLowerCase());
-  }
-  const relation = row?.analysis_jobs;
-  const job = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : {};
-  const targets = job.target_platforms;
-  if (Array.isArray(targets) && targets.length > 0) {
-    return targets.map((value) => String(value).toLowerCase());
-  }
-  if (typeof targets === "string" && targets.trim()) {
-    return [targets.trim().toLowerCase()];
-  }
-  if (row?.platform) return [String(row.platform).toLowerCase()];
-  return [];
-}
-
 export function mapHistoryRow(row) {
   if (!row || typeof row !== "object") return null;
   const video = row.videos && typeof row.videos === "object" ? row.videos : {};
@@ -72,7 +39,6 @@ export function mapHistoryRow(row) {
   const job = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : {};
   const mustFix = Number(row.must_fix_count);
   const status = String(row.status || job.status || "unknown").toLowerCase();
-  const platforms = mapHistoryPlatforms(row);
   const date =
     row.date && row.date !== "unknown"
       ? row.date
@@ -101,8 +67,6 @@ export function mapHistoryRow(row) {
       status,
     }),
     mustFixCount: Number.isFinite(mustFix) ? mustFix : 0,
-    platforms,
-    platformsLabel: formatHistoryPlatforms(platforms),
     hasPdf: Boolean(row.pdf_key),
   };
 }

@@ -937,7 +937,7 @@ export default function AnalyzerPage() {
       {/* P4.3: History — every saved report, newest first; a row opens that report */}
       {!analyzing && (
         <ReportHistoryTable
-          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "PLATFORMS"]}
+          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"]}
           historyJobs={historyJobs}
           historyLoading={historyLoading}
           historyError={historyError}

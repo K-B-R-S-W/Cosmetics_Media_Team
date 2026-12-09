@@ -165,7 +165,7 @@ test("B sees A's job running, watches it live, and writes no qc_active_job", asy
     await expect(row.getByTestId("active-job-file")).toHaveText("jade_roller.mp4");
     await expect(row.getByTestId("active-job-started-by")).toHaveText("e2e");
     await expect(row.getByTestId("active-job-started-by")).toHaveAttribute("title", E2E_USER.email);
-    await expect(row.getByTestId("active-job-platforms")).toContainText(/All platforms|tiktok/);
+    await expect(row.getByTestId("active-job-platforms")).toHaveCount(0);
     await expect(row.getByTestId("active-job-stage")).toContainText("Vision Analysis");
     await expect(row.getByTestId("active-job-stage")).toContainText("45%");
 

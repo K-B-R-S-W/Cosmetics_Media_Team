@@ -2,7 +2,6 @@
 
 import { Eye, Loader2, Square } from "lucide-react";
 import { mapStageNameToIndex } from "@/lib/analyzerStages";
-import { formatHistoryPlatforms } from "@/lib/historyList";
 import { formatJobElapsed, startedByLabel } from "../analyzerHelpers";
 
 export default function ActiveJobsBanner({
@@ -79,8 +78,6 @@ export default function ActiveJobsBanner({
                 <span data-testid="active-job-started-by" title={job.startedBy} style={{ color: "var(--text-secondary)", fontWeight: "600" }}>
                   {startedByLabel(job.startedBy)}
                 </span>
-                {" · "}
-                <span data-testid="active-job-platforms">{formatHistoryPlatforms(job.targetPlatforms)}</span>
                 {" · "}
                 <span data-testid="active-job-stage">
                   {stages[mapStageNameToIndex(job.currentStage)]} · {Math.round(Number(job.progressPct) || 0)}%
