@@ -244,17 +244,17 @@ test("WhatIfSimulator hides planner tab in report mode, uses Estimate strength, 
             narrative: "Both ranges include the same adjustments, so they are directly comparable.",
           },
           {
-            scenario_name: "Shift Format to ugc_review",
+            scenario_name: "Shift Format to testimonial",
             scenario_type: "format",
             data_status: "no_data_for_format",
-            new_val: "ugc_review",
+            new_val: "testimonial",
             reason: "No data for this format",
           },
           {
-            scenario_name: "Shift Format to tutorial",
+            scenario_name: "Shift Format to trend",
             scenario_type: "format",
             data_status: "no_data_for_format",
-            new_val: "tutorial",
+            new_val: "trend",
             reason: "No data for this format",
           },
         ],
@@ -276,7 +276,7 @@ test("WhatIfSimulator hides planner tab in report mode, uses Estimate strength, 
   assert.ok(!screen.queryByTestId("scenario-format-not-enough"));
   assert.match(
     screen.getByTestId("whatif-skipped-formats").textContent,
-    /Not enough real posts to compare: UGC Real Testimonial, Step-by-Step Tutorial\./,
+    /Not enough real posts to compare: Testimonial, Trend\./,
   );
   assert.match(
     screen.getByTestId("platform-shift-note").textContent,
@@ -294,7 +294,7 @@ test("Optional checks hint names all four platforms and page markup has Stage 5 
   assert.match(dur.hint, /YouTube Shorts \(60s\)/);
 
   const pageSrc = read("src/app/analyzer/page.jsx");
-  assert.match(pageSrc, /Off by default/);
+  assert.doesNotMatch(pageSrc, /optional-checks-hint/);
   assert.match(pageSrc, /data-testid="timeline-chevron"/);
   assert.match(pageSrc, /Show \$\{reportData\.videoEvents/);
   assert.match(pageSrc, /data-testid="run-details-card"/);

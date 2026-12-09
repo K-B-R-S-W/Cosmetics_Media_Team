@@ -222,13 +222,13 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
     <div data-testid="growth-tracker" style={{ marginTop: "16px" }}>
       <div
         data-testid="growth-header-row"
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", flexWrap: "wrap" }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", minWidth: 0 }}>
-          <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 }}>
+          <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff", display: "flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap" }}>
             <ArrowUpRight size={14} color="#22d3ee" /> Post Growth
           </p>
-          <div role="tablist" aria-label="Post growth source" style={{ display: "inline-flex", gap: "4px", padding: "2px", borderRadius: "7px", background: "rgba(0,0,0,0.28)", border: "1px solid var(--border-subtle)" }}>
+          <div role="tablist" aria-label="Post growth source" style={{ display: "inline-flex", gap: "2px", padding: "2px", borderRadius: "6px", background: "rgba(0,0,0,0.28)", border: "1px solid var(--border-subtle)" }}>
             <button
               type="button"
               role="tab"
@@ -236,7 +236,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               data-testid="growth-tab-competitor"
               onClick={() => setActiveTab("competitor")}
               style={{
-                fontSize: "10px", fontWeight: "700", padding: "4px 9px", borderRadius: "5px", border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                fontSize: "10px", fontWeight: "700", padding: "3px 7px", borderRadius: "4px", border: "none", cursor: "pointer", whiteSpace: "nowrap",
                 background: activeTab === "competitor" ? "rgba(34,211,238,0.18)" : "transparent",
                 color: activeTab === "competitor" ? "#a5f3fc" : "var(--text-muted)",
               }}
@@ -250,7 +250,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               data-testid="growth-tab-linked"
               onClick={() => setActiveTab("linked")}
               style={{
-                fontSize: "10px", fontWeight: "700", padding: "4px 9px", borderRadius: "5px", border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                fontSize: "10px", fontWeight: "700", padding: "3px 7px", borderRadius: "4px", border: "none", cursor: "pointer", whiteSpace: "nowrap",
                 background: activeTab === "linked" ? "rgba(34,211,238,0.18)" : "transparent",
                 color: activeTab === "linked" ? "#a5f3fc" : "var(--text-muted)",
               }}
@@ -266,13 +266,13 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
             disabled={refreshRunning}
             data-testid="refresh-metrics"
             style={{
-              fontSize: "11px", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap",
-              padding: "5px 10px", borderRadius: "7px", cursor: refreshRunning ? "not-allowed" : "pointer",
+              fontSize: "10px", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap",
+              padding: "4px 8px", borderRadius: "6px", cursor: refreshRunning ? "not-allowed" : "pointer",
               background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.35)",
               color: refreshRunning ? "var(--text-muted)" : "#a5f3fc", opacity: refreshRunning ? 0.7 : 1,
             }}
           >
-            <RefreshCw size={12} /> {refreshRunning ? "Refreshing..." : "Refresh metrics"}
+            <RefreshCw size={11} /> {refreshRunning ? "Refreshing..." : "Refresh metrics"}
           </button>
         )}
       </div>
@@ -393,9 +393,9 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               key={mover.postId}
               type="button"
               onClick={() => openHistory(mover)}
+              className="growth-mover-row"
               data-testid="growth-row"
               style={{
-                display: "grid", gridTemplateColumns: "32px minmax(0,1fr) 92px 46px", alignItems: "center", gap: "10px",
                 padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
                 background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
               }}
@@ -404,10 +404,10 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               <GrowthThumbnail mover={mover} />
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: "11px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{mover.competitor || "Unknown"} <span style={{ color: "var(--text-muted)", fontWeight: "600" }}>· {mover.platform}</span></p>
-                <p style={{ fontSize: "10px", color: "var(--text-secondary)" }}>
-                  {formatCompact(mover.from)} {"->"} {formatCompact(mover.to)}
-                  <span style={{ color: mover.absolute >= 0 ? "#34d399" : "#fca5a5", marginLeft: "6px", fontWeight: "700" }}>{formatDelta(mover.absolute)}</span>
-                  <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>{perDay(mover)}</span>
+                <p style={{ fontSize: "10px", color: "var(--text-secondary)", display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "6px" }}>
+                  <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{formatCompact(mover.from)} {"->"} {formatCompact(mover.to)}</span>
+                  <span style={{ color: mover.absolute >= 0 ? "#34d399" : "#fca5a5", fontWeight: "700", whiteSpace: "nowrap" }}>{formatDelta(mover.absolute)}</span>
+                  <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{perDay(mover)}</span>
                 </p>
                 {(spanLabel(mover, windowDays) || staleReadingLabel(mover.toAt)) && (
                   <p data-testid="growth-row-span" style={{ fontSize: "9px", color: "var(--text-muted)", marginTop: "2px" }}>
@@ -427,7 +427,9 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
                   })}
                 </div>
               </div>
-              <Sparkline points={mover.sparkline} width={92} height={24} label={`${mover.competitor} ${metric}`} scale={sparklineScale} />
+              <div style={{ width: "100%", overflow: "hidden", display: "flex", alignItems: "center" }}>
+                <Sparkline points={mover.sparkline} width={76} height={24} label={`${mover.competitor} ${metric}`} scale={sparklineScale} />
+              </div>
               <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", justifySelf: "end", fontVariantNumeric: "tabular-nums" }}>{growthX(mover.from, mover.to)}</span>
             </button>
           ))}

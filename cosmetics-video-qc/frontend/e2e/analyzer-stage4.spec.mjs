@@ -180,7 +180,7 @@ test("Stage 4 plain-language forecast card, per-platform popup, collapsed sectio
   });
 
   const forecastCard = page.getByTestId("performance-forecast-card");
-  await expect(forecastCard).toContainText("Likely range after 7 days");
+  await expect(forecastCard).toContainText("likely range after 7 days");
   await expect(forecastCard).toContainText("Most likely around 8,200 views");
   await expect(forecastCard).toContainText("Estimate strength");
   await expect(forecastCard).toContainText("Overlap with recent posts");
@@ -230,7 +230,7 @@ test("Stage 4 plain-language forecast card, per-platform popup, collapsed sectio
   await expect(page.getByTestId("modal-selected-platform-summary")).toContainText("This video on TikTok");
   await expect(page.getByTestId("modal-selected-range")).toContainText("5,000 - 14,500 views");
   await expect(page.getByTestId("modal-global-history")).toContainText("Across all linked posts");
-  await expect(page.getByTestId("modal-global-history")).toContainText("No linked post results yet");
+  await expect(page.getByTestId("modal-global-history")).toContainText("No linked posts yet");
 
   await page.getByTestId("diagnostics-tab-platform").click();
   await expect(page.getByTestId("modal-platform-row-tiktok")).toContainText("TikTok");

@@ -192,13 +192,16 @@ export default function ReportFindingsSection({
               data-testid="technical-quality-summary"
               style={{
                 marginBottom: "14px",
-                padding: "8px 12px",
+                padding: "9px 12px",
                 borderRadius: "8px",
                 background: "rgba(255,255,255,0.03)",
                 border: "1px solid var(--border-subtle)",
                 fontSize: "12px",
                 fontWeight: "600",
                 color: "var(--text-secondary)",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "4px 10px",
               }}
             >
               {buildQualitySummary(reportData.quality.metrics)}

@@ -307,13 +307,16 @@ export default function ReportForecastCard({
                 <p style={{ fontSize: "11px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "8px" }}>
                   Prediction summary
                 </p>
-                <dl data-testid="forecast-summary-list" style={{ display: "grid", gridTemplateColumns: "minmax(115px, auto) minmax(0, 1fr)", gap: "6px 12px", margin: 0, fontSize: "12px" }}>
-                  {summaryParsed.rows.map((row) => (
-                    <div key={row.label} style={{ display: "contents" }}>
-                      <dt style={{ color: "var(--text-muted)", fontWeight: "700" }}>{row.label}</dt>
-                      <dd style={{ margin: 0, color: "var(--text-secondary)", lineHeight: 1.45 }}>{row.value}</dd>
-                    </div>
-                  ))}
+                <dl data-testid="forecast-summary-list" style={{ display: "flex", flexDirection: "column", gap: "8px", margin: 0, fontSize: "12px" }}>
+                  {summaryParsed.rows.map((row) => {
+                    const normalizedLabel = row.label.replace(/^Competitor Benchmark$/i, "Competitor benchmark").replace(/^Timing Fit$/i, "Timing fit");
+                    return (
+                      <div key={row.label} style={{ display: "grid", gridTemplateColumns: "104px minmax(0, 1fr)", gap: "8px", alignItems: "baseline" }}>
+                        <dt style={{ color: "var(--text-muted)", fontWeight: "700", fontSize: "11px" }}>{normalizedLabel}</dt>
+                        <dd style={{ margin: 0, color: "var(--text-secondary)", lineHeight: 1.45 }}>{row.value}</dd>
+                      </div>
+                    );
+                  })}
                 </dl>
               </div>
             ) : narrativeSlot}

@@ -585,8 +585,8 @@ option {
 }
 .analyzer-checks-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
+  grid-template-columns: repeat(2, minmax(200px, 300px));
+  gap: 12px 24px;
   min-width: 0;
 }
 .analyzer-check-item {
@@ -985,9 +985,19 @@ option {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.growth-mover-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 84px 42px;
+  align-items: center;
+  gap: 10px;
+}
 @media (max-width: 680px) {
   .technical-quality-grid {
     grid-template-columns: 1fr;
+  }
+  .growth-mover-row {
+    grid-template-columns: 30px minmax(0, 1fr) 64px 36px;
+    gap: 8px;
   }
 }
 .history-table td {
