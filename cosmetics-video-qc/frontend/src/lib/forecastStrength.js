@@ -1,10 +1,9 @@
-// Estimate strength thresholds (pending approval before wiring into UI in Stage 4):
-// - High: >= 30 comparable posts, exact category + format match (not fallback_pool),
-//   and repetition/novelty risk is not HIGH.
-// - Medium: >= 15 comparable posts, category + format or format-level match (not
-//   fallback_pool), and repetition/novelty risk is not HIGH.
-// - Low: < 15 comparable posts, platform-wide/fallback/unknown match tier, or HIGH
-//   repetition risk.
+// Provisional thresholds (pending approval before wiring into UI in Stage 4):
+// - Estimate strength: 30 (High), 15 (Medium); High requires exact category+format
+//   match, Medium requires category+format or format match. Repetition/novelty risk
+//   does not lower strength; it is returned separately via repetitionNote.
+// - Real-result accuracy gating: 5 (minimum linked posts), 10 (standard reading;
+//   5..9 is labelled an early reading).
 export const ESTIMATE_STRENGTH_THRESHOLDS = Object.freeze({
   HIGH_MIN_POOL: 30,
   MEDIUM_MIN_POOL: 15,
@@ -12,10 +11,6 @@ export const ESTIMATE_STRENGTH_THRESHOLDS = Object.freeze({
   FORMAT_TIERS: Object.freeze(["product_category+content_type", "content_type"]),
 });
 
-// Real-result accuracy gating thresholds:
-// - < 5 linked posts: not enough real results yet.
-// - 5..9 linked posts: early reading ("Typically off by ~X% — early reading, based on N linked posts").
-// - >= 10 linked posts: standard reading ("Typically off by ~X% — based on N linked posts").
 export const ACCURACY_READING_THRESHOLDS = Object.freeze({
   MIN_LINKED_POSTS: 5,
   STANDARD_LINKED_POSTS: 10,
@@ -36,30 +31,35 @@ function resolveActiveMatchTier(prediction) {
   return null;
 }
 
+function resolveRepetitionNote(noveltyRisk) {
+  const risk = noveltyRisk ? String(noveltyRisk).toUpperCase() : null;
+  if (risk === "HIGH") {
+    return "Very similar to a recent post. The forecast already lowers the estimate for this.";
+  }
+  if (risk === "MODERATE") {
+    return "Some overlap with a recent post. The forecast already adjusts slightly for this.";
+  }
+  return null;
+}
+
 export function evaluateEstimateStrength(prediction) {
   if (!prediction || String(prediction.status || "").toLowerCase() === "insufficient_data") {
     return {
       level: null,
       reason: "Not enough data yet to rate estimate strength.",
+      repetitionNote: null,
     };
   }
 
   const poolSize = Number(prediction.selectedPoolSize ?? 0);
   const tier = resolveActiveMatchTier(prediction);
-  const noveltyRisk = prediction.noveltyRisk ? String(prediction.noveltyRisk).toUpperCase() : null;
-  const isFallback = tier === "fallback_pool";
+  const repetitionNote = resolveRepetitionNote(prediction.noveltyRisk);
 
-  if (isFallback) {
+  if (tier === "fallback_pool") {
     return {
       level: "Low",
       reason: "Uses a built-in default pool rather than real tracked posts.",
-    };
-  }
-
-  if (noveltyRisk === "HIGH") {
-    return {
-      level: "Low",
-      reason: "Very similar to a recent post, which makes views harder to predict.",
+      repetitionNote,
     };
   }
 
@@ -71,6 +71,7 @@ export function evaluateEstimateStrength(prediction) {
     return {
       level: "High",
       reason: `Based on ${poolSize} similar posts in the same category and format.`,
+      repetitionNote,
     };
   }
 
@@ -85,6 +86,7 @@ export function evaluateEstimateStrength(prediction) {
     return {
       level: "Medium",
       reason: `Based on ${poolSize} similar posts ${scope}.`,
+      repetitionNote,
     };
   }
 
@@ -92,6 +94,15 @@ export function evaluateEstimateStrength(prediction) {
     return {
       level: "Low",
       reason: `Compared against ${poolSize} general posts on this platform (broad match).`,
+      repetitionNote,
+    };
+  }
+
+  if (poolSize >= ESTIMATE_STRENGTH_THRESHOLDS.MEDIUM_MIN_POOL) {
+    return {
+      level: "Low",
+      reason: `Match type unknown (${poolSize} posts)`,
+      repetitionNote,
     };
   }
 
@@ -99,12 +110,14 @@ export function evaluateEstimateStrength(prediction) {
     return {
       level: "Low",
       reason: `Small comparison group (${poolSize} similar posts).`,
+      repetitionNote,
     };
   }
 
   return {
     level: "Low",
     reason: "Limited comparison data available.",
+    repetitionNote,
   };
 }
 
@@ -127,7 +140,7 @@ export function formatAccuracyReading(errorPctValue, sampleCount) {
   return {
     status: isEarlyReading ? "early" : "ready",
     isEarlyReading,
-    label: `Typically off by ~${rounded}%`,
+    label: `On average off by ~${rounded}%`,
     detail: isEarlyReading
       ? `Early reading — based on ${count} linked posts`
       : `Based on ${count} linked posts`,

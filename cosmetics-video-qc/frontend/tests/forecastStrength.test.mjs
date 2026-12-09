@@ -7,9 +7,14 @@ import {
   formatAccuracyReading,
 } from "../src/lib/forecastStrength.js";
 
-test("evaluateEstimateStrength returns null level when prediction is missing or insufficient", () => {
-  assert.equal(evaluateEstimateStrength(null).level, null);
-  assert.equal(evaluateEstimateStrength({ status: "insufficient_data" }).level, null);
+test("evaluateEstimateStrength returns null level and null repetitionNote when missing or insufficient", () => {
+  const missing = evaluateEstimateStrength(null);
+  assert.equal(missing.level, null);
+  assert.equal(missing.repetitionNote, null);
+
+  const insufficient = evaluateEstimateStrength({ status: "insufficient_data", noveltyRisk: "HIGH" });
+  assert.equal(insufficient.level, null);
+  assert.equal(insufficient.repetitionNote, null);
 });
 
 test("evaluateEstimateStrength rates High for >=30 posts with exact category+format match", () => {
@@ -23,37 +28,72 @@ test("evaluateEstimateStrength rates High for >=30 posts with exact category+for
   });
   assert.equal(res.level, "High");
   assert.match(res.reason, /30 similar posts/);
+  assert.equal(res.repetitionNote, null);
 });
 
-test("evaluateEstimateStrength rates Medium for 15..29 exact or >=15 format-level match", () => {
-  const exactMedium = evaluateEstimateStrength({
+test("evaluateEstimateStrength keeps noveltyRisk separate from strength and returns repetitionNote for HIGH/MODERATE", () => {
+  const highRisk = evaluateEstimateStrength({
+    status: "ok",
+    selectedPoolSize: 50,
+    competitorMatchTier: "product_category+content_type",
+    noveltyRisk: "HIGH",
+  });
+  assert.equal(highRisk.level, "High");
+  assert.equal(
+    highRisk.repetitionNote,
+    "Very similar to a recent post. The forecast already lowers the estimate for this.",
+  );
+
+  const moderateRisk = evaluateEstimateStrength({
     status: "ok",
     selectedPoolSize: 20,
-    competitorMatchTier: "product_category+content_type",
+    competitorMatchTier: "content_type",
     noveltyRisk: "MODERATE",
   });
-  assert.equal(exactMedium.level, "Medium");
+  assert.equal(moderateRisk.level, "Medium");
+  assert.equal(
+    moderateRisk.repetitionNote,
+    "Some overlap with a recent post. The forecast already adjusts slightly for this.",
+  );
 
-  const formatMedium = evaluateEstimateStrength({
+  const lowRisk = evaluateEstimateStrength({
     status: "ok",
-    selectedPoolSize: 45,
+    selectedPoolSize: 20,
     competitorMatchTier: "content_type",
     noveltyRisk: "LOW",
   });
-  assert.equal(formatMedium.level, "Medium");
-  assert.match(formatMedium.reason, /same format/);
+  assert.equal(lowRisk.level, "Medium");
+  assert.equal(lowRisk.repetitionNote, null);
 });
 
-test("evaluateEstimateStrength rates Low for small pool, platform_only, fallback_pool, or HIGH novelty risk", () => {
-  assert.equal(
-    evaluateEstimateStrength({
-      status: "ok",
-      selectedPoolSize: 12,
-      competitorMatchTier: "product_category+content_type",
-      noveltyRisk: "LOW",
-    }).level,
-    "Low",
-  );
+test("evaluateEstimateStrength handles unknown match tier with >=15 posts as Match type unknown, never small group", () => {
+  const unknownLarge = evaluateEstimateStrength({
+    status: "ok",
+    selectedPoolSize: 42,
+    noveltyRisk: "LOW",
+  });
+  assert.equal(unknownLarge.level, "Low");
+  assert.equal(unknownLarge.reason, "Match type unknown (42 posts)");
+  assert.doesNotMatch(unknownLarge.reason, /Small comparison group/i);
+
+  const unknownBoundary = evaluateEstimateStrength({
+    status: "ok",
+    selectedPoolSize: 15,
+    competitorMatchTier: "unexpected_tier",
+  });
+  assert.equal(unknownBoundary.level, "Low");
+  assert.equal(unknownBoundary.reason, "Match type unknown (15 posts)");
+});
+
+test("evaluateEstimateStrength rates Low for small pool, platform_only, and fallback_pool", () => {
+  const small = evaluateEstimateStrength({
+    status: "ok",
+    selectedPoolSize: 12,
+    competitorMatchTier: "product_category+content_type",
+    noveltyRisk: "LOW",
+  });
+  assert.equal(small.level, "Low");
+  assert.match(small.reason, /Small comparison group \(12 similar posts\)/);
 
   const broad = evaluateEstimateStrength({
     status: "ok",
@@ -72,18 +112,9 @@ test("evaluateEstimateStrength rates Low for small pool, platform_only, fallback
   });
   assert.equal(fallback.level, "Low");
   assert.match(fallback.reason, /default pool/);
-
-  const repetitive = evaluateEstimateStrength({
-    status: "ok",
-    selectedPoolSize: 50,
-    competitorMatchTier: "product_category+content_type",
-    noveltyRisk: "HIGH",
-  });
-  assert.equal(repetitive.level, "Low");
-  assert.match(repetitive.reason, /Very similar to a recent post/);
 });
 
-test("formatAccuracyReading enforces <5 insufficient, 5..9 early reading, >=10 standard", () => {
+test("formatAccuracyReading uses 'On average off by ~X%' and enforces <5, 5..9 early, >=10 standard", () => {
   assert.equal(ACCURACY_READING_THRESHOLDS.MIN_LINKED_POSTS, 5);
   assert.equal(ACCURACY_READING_THRESHOLDS.STANDARD_LINKED_POSTS, 10);
 
@@ -100,7 +131,7 @@ test("formatAccuracyReading enforces <5 insufficient, 5..9 early reading, >=10 s
   const five = formatAccuracyReading(22.44, 5);
   assert.equal(five.status, "early");
   assert.equal(five.isEarlyReading, true);
-  assert.equal(five.label, "Typically off by ~22.4%");
+  assert.equal(five.label, "On average off by ~22.4%");
   assert.equal(five.detail, "Early reading — based on 5 linked posts");
 
   const nine = formatAccuracyReading(19.0, 9);
@@ -110,6 +141,6 @@ test("formatAccuracyReading enforces <5 insufficient, 5..9 early reading, >=10 s
   const ten = formatAccuracyReading(14.6, 10);
   assert.equal(ten.status, "ready");
   assert.equal(ten.isEarlyReading, false);
-  assert.equal(ten.label, "Typically off by ~14.6%");
+  assert.equal(ten.label, "On average off by ~14.6%");
   assert.equal(ten.detail, "Based on 10 linked posts");
 });
