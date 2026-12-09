@@ -873,35 +873,36 @@ export default function AnalyzerPage() {
         selectedFile={selectedFile}
         maxUploadMb={maxUploadMb}
         optionalChecksRow={(
-          <div className="analyzer-row-checks" data-testid="optional-checks">
-            <span className="analyzer-checks-label" style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-              OPTIONAL CHECKS
-            </span>
-            <div className="analyzer-checks-grid">
+          <div className="upload-checks-section" data-testid="optional-checks">
+            <p className="upload-checks-heading">Extra checks (optional)</p>
+            <div className="upload-checks-grid">
               {OPTIONAL_CHECKS.map((check) => {
                 const isOn = optionalCheckIds.includes(check.id);
                 return (
-                  <div key={check.id} className="analyzer-check-item">
-                    <button
-                      type="button"
-                      className="analyzer-chip"
-                      data-size="sm"
-                      title={check.hint}
-                      aria-pressed={isOn}
-                      data-testid={`optional-check-${check.id}`}
-                      onClick={() => setOptionalCheckIds((prev) => (
-                        prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
-                      ))}
-                    >
-                      {check.label}
-                    </button>
-                    <span
-                      data-testid={`optional-check-hint-${check.id}`}
-                      className="analyzer-check-desc"
-                    >
-                      {check.hint}
+                  <button
+                    key={check.id}
+                    type="button"
+                    className="upload-check-card"
+                    title={check.hint}
+                    aria-pressed={isOn}
+                    data-testid={`optional-check-${check.id}`}
+                    onClick={() => setOptionalCheckIds((prev) => (
+                      prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
+                    ))}
+                  >
+                    <span className="upload-check-circle" aria-hidden="true">
+                      {isOn ? "✓" : ""}
                     </span>
-                  </div>
+                    <span className="upload-check-body">
+                      <span className="upload-check-title">{check.label}</span>
+                      <span
+                        data-testid={`optional-check-hint-${check.id}`}
+                        className="upload-check-desc"
+                      >
+                        {check.hint}
+                      </span>
+                    </span>
+                  </button>
                 );
               })}
             </div>

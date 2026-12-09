@@ -96,54 +96,92 @@ export default function UploadAndStagePanel({
         </p>
       </div>
 
-      <div className="analyzer-controls" data-testid="analyzer-controls">
+      <div className="upload-actions-section" data-testid="analyzer-controls">
         {optionalChecksRow}
 
-        <div className="analyzer-row-action">
-          <button
-            data-testid="run-analysis"
-            disabled={analyzing}
-            onClick={() => onStartAnalysis()}
-            style={{
-              background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
-              color: "#fff",
-              padding: "10px 24px", borderRadius: "10px", border: "none",
-              fontWeight: "700", fontSize: "13px", display: "flex", alignItems: "center", gap: "8px",
-              cursor: analyzing ? "not-allowed" : "pointer",
-              boxShadow: analyzing ? "none" : "0 4px 14px rgba(244, 63, 94, 0.35)",
-            }}
-          >
-            {analyzing ? (
+        <div className="upload-footer-bar" data-testid="upload-footer-bar">
+          <div className="upload-file-summary" data-testid="upload-file-summary">
+            {selectedFile ? (
               <>
-                <Loader2 size={16} className="animate-spin" />
-                <span>Running Pipeline...</span>
+                <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={selectedFile.name}>
+                  {selectedFile.name}
+                </span>
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                  {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB
+                </span>
+                <button
+                  type="button"
+                  data-testid="upload-change-file"
+                  onClick={() => {
+                    const input = document.createElement("input");
+                    input.type = "file";
+                    input.accept = "video/mp4,video/quicktime";
+                    input.onchange = (e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        onSelectFile(e.target.files[0]);
+                      }
+                    };
+                    input.click();
+                  }}
+                  style={{
+                    fontSize: "11px", fontWeight: "700", color: "var(--accent-cyan)",
+                    background: "transparent", border: "none", padding: 0, cursor: "pointer",
+                  }}
+                >
+                  Change
+                </button>
               </>
             ) : (
-              <>
-                <Play size={16} fill="#fff" />
-                <span>Run Deep Analysis</span>
-              </>
+              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>No video selected</span>
             )}
-          </button>
-          {analyzing && activeJobId && (
+          </div>
+
+          <div className="analyzer-row-action">
             <button
-              type="button"
-              disabled={canceling}
-              onClick={onCancelAnalysis}
+              data-testid="run-analysis"
+              disabled={analyzing}
+              onClick={() => onStartAnalysis()}
               style={{
-                background: "rgba(239, 68, 68, 0.14)", color: "#fca5a5",
-                padding: "10px 18px", borderRadius: "10px",
-                border: "1px solid rgba(239, 68, 68, 0.55)",
-                fontWeight: "700", fontSize: "13px", display: "flex",
-                alignItems: "center", gap: "8px",
-                cursor: canceling ? "not-allowed" : "pointer",
-                opacity: canceling ? 0.65 : 1,
+                background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                color: "#fff",
+                padding: "10px 24px", borderRadius: "10px", border: "none",
+                fontWeight: "700", fontSize: "13px", display: "flex", alignItems: "center", gap: "8px",
+                cursor: analyzing ? "not-allowed" : "pointer",
+                boxShadow: analyzing ? "none" : "0 4px 14px rgba(244, 63, 94, 0.35)",
               }}
             >
-              {canceling ? <Loader2 size={16} className="animate-spin" /> : <Square size={14} fill="currentColor" />}
-              <span>{canceling ? "Stopping..." : stopLabel}</span>
+              {analyzing ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Running Pipeline...</span>
+                </>
+              ) : (
+                <>
+                  <Play size={16} fill="#fff" />
+                  <span>Run Deep Analysis</span>
+                </>
+              )}
             </button>
-          )}
+            {analyzing && activeJobId && (
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={onCancelAnalysis}
+                style={{
+                  background: "rgba(239, 68, 68, 0.14)", color: "#fca5a5",
+                  padding: "10px 18px", borderRadius: "10px",
+                  border: "1px solid rgba(239, 68, 68, 0.55)",
+                  fontWeight: "700", fontSize: "13px", display: "flex",
+                  alignItems: "center", gap: "8px",
+                  cursor: canceling ? "not-allowed" : "pointer",
+                  opacity: canceling ? 0.65 : 1,
+                }}
+              >
+                {canceling ? <Loader2 size={16} className="animate-spin" /> : <Square size={14} fill="currentColor" />}
+                <span>{canceling ? "Stopping..." : stopLabel}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

@@ -991,6 +991,132 @@ option {
   align-items: center;
   gap: 10px;
 }
+.growth-scroll-list {
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.growth-scroll-list::-webkit-scrollbar {
+  width: 5px;
+}
+.growth-scroll-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.growth-scroll-list::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+.growth-scroll-competitor {
+  max-height: 312px;
+}
+.growth-scroll-linked {
+  max-height: 222px;
+}
+.growth-scroll-fade {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 6px;
+  bottom: 0;
+  height: 28px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(to bottom, rgba(15, 23, 42, 0), rgba(15, 23, 42, 0.92));
+}
+.upload-actions-section {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.upload-checks-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.upload-checks-heading {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin: 0;
+}
+.upload-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.upload-check-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  min-width: 0;
+}
+.upload-check-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.upload-check-card[aria-pressed="true"] {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: var(--accent-pink);
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.28);
+}
+.upload-check-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.upload-check-card[aria-pressed="true"] .upload-check-circle {
+  background: var(--accent-pink);
+  border-color: var(--accent-pink);
+}
+.upload-check-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.upload-check-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.upload-check-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.upload-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+.upload-file-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
 @media (max-width: 680px) {
   .technical-quality-grid {
     grid-template-columns: 1fr;
@@ -998,6 +1124,20 @@ option {
   .growth-mover-row {
     grid-template-columns: 30px minmax(0, 1fr) 64px 36px;
     gap: 8px;
+  }
+  .upload-checks-grid {
+    grid-template-columns: 1fr;
+  }
+  .upload-footer-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .upload-footer-bar .analyzer-row-action {
+    justify-content: stretch;
+  }
+  .upload-footer-bar .analyzer-row-action > [data-testid="run-analysis"] {
+    width: 100%;
+    justify-content: center;
   }
 }
 .history-table td {
