@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildLeaderboard } from "@/lib/leaderboard";
+import { errorPct } from "@/lib/errorPct";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -140,7 +141,7 @@ export async function GET() {
           const actual = Number(item.actual_views || 0);
           const predicted = Number(pr.p50_views || 0);
           if (actual > 0 && predicted > 0) {
-            sumApe += (Math.abs(actual - predicted) / actual) * 100.0;
+            sumApe += errorPct(actual, predicted);
             count += 1;
           }
         }

@@ -477,7 +477,9 @@ export default function WhatIfSimulator({
           <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
             <div style={{ textAlign: "right" }}>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CONFIDENCE</span>
-              <p style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>{baseline.confidence}%</p>
+              <p style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>
+                {baseline.confidence != null ? `${baseline.confidence}%` : "--"}
+              </p>
             </div>
             <div style={{ textAlign: "right", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>RETRIEVAL TIER</span>

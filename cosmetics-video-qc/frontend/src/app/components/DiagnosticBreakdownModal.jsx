@@ -164,7 +164,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
               Global System MAPE
             </span>
             <span style={{ fontSize: "24px", fontWeight: "800", color: "#fff", marginTop: "4px", display: "block" }}>
-              {data?.overallMape !== undefined ? `${data.overallMape}%` : "--"}
+              {data?.overallMape != null ? `${data.overallMape}%` : "--"}
             </span>
             <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginTop: "2px" }}>
               Across all checkpoints
@@ -278,7 +278,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                         Established Talent
                       </span>
                       <span style={{ fontSize: "22px", fontWeight: "800", color: "var(--pass)" }}>
-                        {breakdown.by_presenter_tier?.established?.mape ?? 0}% MAPE
+                        {breakdown.by_presenter_tier?.established?.mape != null ? `${breakdown.by_presenter_tier.established.mape}% MAPE` : "--"}
                       </span>
                       <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                         Sample Count: <strong style={{ color: "#fff" }}>{breakdown.by_presenter_tier?.established?.count ?? 0}</strong>
@@ -300,7 +300,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                         New / Unvetted Presenter
                       </span>
                       <span style={{ fontSize: "22px", fontWeight: "800", color: "var(--recommended)" }}>
-                        {breakdown.by_presenter_tier?.new_presenter?.mape ?? 0}% MAPE
+                        {breakdown.by_presenter_tier?.new_presenter?.mape != null ? `${breakdown.by_presenter_tier.new_presenter.mape}% MAPE` : "--"}
                       </span>
                       <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                         Sample Count: <strong style={{ color: "#fff" }}>{breakdown.by_presenter_tier?.new_presenter?.count ?? 0}</strong>
@@ -321,7 +321,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                   </h4>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px" }}>
                     {["LOW", "MODERATE", "HIGH"].map((risk) => {
-                      const item = breakdown.by_novelty_risk?.[risk] || { count: 0, mape: 0 };
+                      const item = breakdown.by_novelty_risk?.[risk] || { count: 0, mape: null };
                       const riskColor = risk === "HIGH" ? "var(--must-fix)" : risk === "MODERATE" ? "var(--recommended)" : "var(--pass)";
                       return (
                         <div
@@ -337,7 +337,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                             {risk} Repetition Risk
                           </span>
                           <span style={{ fontSize: "22px", fontWeight: "800", color: riskColor }}>
-                            {item.mape}% MAPE
+                            {item.mape != null ? `${item.mape}% MAPE` : "--"}
                           </span>
                           <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                             Samples: <strong style={{ color: "#fff" }}>{item.count}</strong>
@@ -373,7 +373,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                           {fmt}
                         </span>
                         <span style={{ fontSize: "22px", fontWeight: "800", color: "var(--pass)" }}>
-                          {val.mape}% MAPE
+                          {val.mape != null ? `${val.mape}% MAPE` : "--"}
                         </span>
                         <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                           Sample Count: <strong style={{ color: "#fff" }}>{val.count}</strong>
@@ -401,7 +401,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                       { key: "baseline", label: "Baseline Window (0.95–1.05 score)" },
                       { key: "off_peak", label: "Off-Peak Window (<0.95 score)" },
                     ].map(({ key, label }) => {
-                      const item = breakdown.by_timing_fit?.[key] || { count: 0, mape: 0 };
+                      const item = breakdown.by_timing_fit?.[key] || { count: 0, mape: null };
                       return (
                         <div
                           key={key}
@@ -416,7 +416,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                             {label}
                           </span>
                           <span style={{ fontSize: "22px", fontWeight: "800", color: "var(--accent-cyan)" }}>
-                            {item.mape}% MAPE
+                            {item.mape != null ? `${item.mape}% MAPE` : "--"}
                           </span>
                           <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                             Samples: <strong style={{ color: "#fff" }}>{item.count}</strong>
@@ -449,7 +449,7 @@ export default function DiagnosticBreakdownModal({ isOpen = false, onClose = () 
                           {plat}
                         </span>
                         <span style={{ fontSize: "22px", fontWeight: "800", color: "var(--pass)" }}>
-                          {val.mape}% MAPE
+                          {val.mape != null ? `${val.mape}% MAPE` : "--"}
                         </span>
                         <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px" }}>
                           Samples: <strong style={{ color: "#fff" }}>{val.count}</strong>

@@ -79,7 +79,9 @@ export default function ReportForecastCard({
             <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "10px", fontSize: "12px" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-muted)" }}>Confidence Score:</span>
-                <span style={{ fontWeight: "700", color: "#fff" }}>{prediction.confidence}%</span>
+                <span style={{ fontWeight: "700", color: "#fff" }}>
+                  {prediction.confidence != null ? `${prediction.confidence}%` : "--"}
+                </span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: "var(--text-muted)" }}>Repetition Risk:</span>
