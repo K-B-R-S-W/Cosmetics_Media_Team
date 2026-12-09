@@ -153,11 +153,9 @@ class PerformancePredictor:
 
         base_multiplier = (1.0 - novelty_penalty) * timing_score * cal_factor
         adj_p50 = int(raw_p50 * base_multiplier)
-
-        half_range = (raw_p75 - raw_p25) / 2.0 * spread_mult
         # Real range only: no 500 floor and no +1000 minimum width.
-        adj_p25 = max(0, int(adj_p50 - half_range))
-        adj_p75 = max(adj_p50, int(adj_p50 + half_range))
+        adj_p25 = max(0, int((raw_p50 - (raw_p50 - raw_p25) * spread_mult) * base_multiplier))
+        adj_p75 = max(adj_p50, int((raw_p50 + (raw_p75 - raw_p50) * spread_mult) * base_multiplier))
 
         confidence = 0.85
         if presenter_signature.is_new_presenter:

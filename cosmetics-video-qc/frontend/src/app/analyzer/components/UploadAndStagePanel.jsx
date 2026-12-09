@@ -7,8 +7,6 @@ export default function UploadAndStagePanel({
   isDragging,
   selectedFile,
   maxUploadMb,
-  platforms,
-  selectedPlatforms,
   optionalChecksRow,
   analyzing,
   activeJobId,
@@ -22,7 +20,6 @@ export default function UploadAndStagePanel({
   onSetIsDragging,
   onSelectFile,
   onFileError,
-  onTogglePlatform,
   onStartAnalysis,
   onCancelAnalysis,
 }) {
@@ -100,31 +97,6 @@ export default function UploadAndStagePanel({
       </div>
 
       <div className="analyzer-controls" data-testid="analyzer-controls">
-        <div className="analyzer-row-platforms">
-          <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>TARGET PLATFORMS:</span>
-          <div className="analyzer-chip-group">
-            <div className="analyzer-chip-row">
-              {platforms.map(p => {
-                const isSelected = selectedPlatforms.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="analyzer-chip"
-                    data-selected={isSelected ? "true" : "false"}
-                    onClick={() => onTogglePlatform(p.id)}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <span className="analyzer-hint" data-testid="platforms-hint">
-            {selectedPlatforms.length === 0 ? "(All platforms active)" : ""}
-          </span>
-        </div>
-
         {optionalChecksRow}
 
         <div className="analyzer-row-action">

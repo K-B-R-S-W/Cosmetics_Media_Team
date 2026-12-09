@@ -152,6 +152,17 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
             "multi-column SET lists exceed its 160-character lookahead window. Additive and idempotent."
         ),
     ),
+    ReviewedMigration(
+        name="migration_061_unique_automated_prediction_run_per_job_platform.sql",
+        checksum="04cbb0384c722fee61e50189f54b76ab0d3efae7c4f10b9d8924d15796444458",
+        reason="DROP",
+        why_safe=(
+            "replaces the single-run-per-job unique index uq_prediction_runs_automated_job_id with a "
+            "strictly wider (job_id, platform) unique index uq_prediction_runs_automated_job_platform "
+            "using DROP INDEX IF EXISTS and CREATE UNIQUE INDEX IF NOT EXISTS; idempotent on rerun and "
+            "cannot reject any existing row."
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take

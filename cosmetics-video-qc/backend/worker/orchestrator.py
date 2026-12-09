@@ -1288,6 +1288,8 @@ class AnalysisOrchestrator:
             ctx.report_progress("prediction", 90)
             pred_res = run("prediction", self._run_prediction_engine, ctx, job_artifacts)
             job_artifacts["prediction"] = pred_res.output if pred_res.success else None
+            if not pred_res.success:
+                job_artifacts["predictions"] = None
             # RUN 11 / F-08: the stage raising is not "unlocked". It used to be
             # recorded as UNLOCKED with prediction=None, so the card looked
             # available while there was nothing behind it.
@@ -1295,6 +1297,7 @@ class AnalysisOrchestrator:
         else:
             logger.info("Job %s: Prediction LOCKED due to %d MUST FIX findings", ctx.job_id, must_fix_count)
             job_artifacts["prediction"] = None
+            job_artifacts["predictions"] = None
             job_artifacts["prediction_status"] = "LOCKED_MUST_FIX"
 
         # P3.4/P5: the deterministic quality thread was already joined and audited
@@ -2229,26 +2232,25 @@ class AnalysisOrchestrator:
             logger.exception("Intelligence stage failed for job %s", ctx.job_id)
             raise
 
-    def _run_prediction_engine(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
-        classification = artifacts.get("classification", {})
-        content_type = classification.get("content_type", "product")
-        product_category = classification.get("product_category", "general")
+    FORECAST_PLATFORMS: tuple[str, ...] = ("tiktok", "instagram", "facebook")
 
-        intel = artifacts.get("intelligence", {})
-        novelty_result = intel.get("novelty_result")
-        presenter_sig = intel.get("presenter_signature")
-
-        if not novelty_result:
-            novelty_result = NoveltyScoreResult(novelty_score=85.0, repetition_risk="LOW")
-        if not presenter_sig:
-            keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
-            presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
-
-        platform = ctx.target_platforms[0] if ctx.target_platforms else "instagram_reels"
+    def _forecast_single_platform(
+        self,
+        *,
+        ctx: JobContext,
+        artifacts: dict[str, Any],
+        platform: str,
+        content_type: str,
+        product_category: str,
+        novelty_result: NoveltyScoreResult,
+        presenter_sig: Any,
+        db: Any,
+    ) -> dict[str, Any]:
         norm_plat = normalize_platform(platform)
 
         timing_score = 1.0
         timing_note = ""
+        t_fit = None
         try:
             t_fit = get_timing_fit(platform=norm_plat, content_type=content_type)
             pct = t_fit.get("percentile_vs_other_buckets")
@@ -2264,14 +2266,7 @@ class AnalysisOrchestrator:
             else:
                 timing_note = f"Evaluates posting now, {evaluated}: no measurable window yet."
         except Exception as e:
-            logger.warning("Timing fit calculation failed: %s", e)
-
-        db = None
-        try:
-            from db.client import get_db
-            db = get_db()
-        except Exception as e:
-            logger.warning("Database client lookup failed: %s", e)
+            logger.warning("Timing fit calculation failed for %s: %s", norm_plat, e)
 
         calibration_factor = 1.0
         try:
@@ -2282,7 +2277,7 @@ class AnalysisOrchestrator:
                 db=db,
             )
         except Exception as e:
-            logger.warning("Calibration factor lookup failed, using 1.0: %s", e)
+            logger.warning("Calibration factor lookup failed for %s, using 1.0: %s", norm_plat, e)
 
         pools = fetch_comparable_pools(
             platform=norm_plat,
@@ -2292,7 +2287,7 @@ class AnalysisOrchestrator:
         )
 
         forecast = PerformancePredictor.predict_performance(
-            platform=platform,
+            platform=norm_plat,
             own_post_views=pools.own_post_views,
             competitor_post_views=pools.competitor_post_views,
             novelty_result=novelty_result,
@@ -2309,7 +2304,7 @@ class AnalysisOrchestrator:
             # leaves every stored prediction row untouched.
             return {
                 "prediction_run_id": None,
-                "platform": forecast.platform,
+                "platform": norm_plat,
                 "status": "insufficient_data",
                 "reason": forecast.reason,
                 "p25": None,
@@ -2336,6 +2331,7 @@ class AnalysisOrchestrator:
                 "competitor_match_tier": pools.competitor_match_tier,
                 "own_pool_size": len(pools.own_post_views),
                 "competitor_pool_size": len(pools.competitor_post_views),
+                "selected_pool": None,
                 "selected_pool_size": max(len(pools.own_post_views), len(pools.competitor_post_views)),
                 "min_sample": forecast.min_sample,
             }
@@ -2379,7 +2375,7 @@ class AnalysisOrchestrator:
         try:
             narrative = generate_prediction_narrative(
                 content_type=content_type,
-                platform=platform,
+                platform=norm_plat,
                 own_summary=own_summary,
                 competitor_summary=competitor_summary,
                 timing_fit=timing_fit_dict,
@@ -2392,7 +2388,7 @@ class AnalysisOrchestrator:
                 },
             )
         except Exception as e:
-            logger.warning("Prediction narrative generation failed, using scorer fallback: %s", e)
+            logger.warning("Prediction narrative generation failed for %s, using scorer fallback: %s", norm_plat, e)
             narrative = forecast.narrative_summary
 
         if timing_note and timing_note not in narrative:
@@ -2406,7 +2402,7 @@ class AnalysisOrchestrator:
                     "id": candidate_run_id,
                     "video_id": str(ctx.video_id),
                     "job_id": str(ctx.job_id) if ctx.job_id else None,
-                    "platform": platform,
+                    "platform": norm_plat,
                     "run_type": "automated_post_qc",
                     "status": "completed",
                     "p25_views": forecast.p25_views,
@@ -2503,11 +2499,11 @@ class AnalysisOrchestrator:
                     db.table("prediction_comparables").insert(comparables_to_insert).execute()
 
         except Exception as e:
-            logger.warning("Failed to persist prediction run to Supabase: %s", e)
+            logger.warning("Failed to persist prediction run for %s to Supabase: %s", norm_plat, e)
 
         return {
             "prediction_run_id": pred_run_id,
-            "platform": forecast.platform,
+            "platform": norm_plat,
             "p25": forecast.p25_views,
             "p50": forecast.p50_views,
             "p75": forecast.p75_views,
@@ -2544,9 +2540,84 @@ class AnalysisOrchestrator:
             "reason": None,
             "own_pool_size": len(pools.own_post_views),
             "competitor_pool_size": len(pools.competitor_post_views),
-            "selected_pool_size": max(len(pools.own_post_views), len(pools.competitor_post_views)),
+            "selected_pool": forecast.selected_pool,
+            "selected_pool_size": forecast.selected_pool_size,
             "min_sample": forecast.min_sample,
         }
+
+    def _run_prediction_engine(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
+        classification = artifacts.get("classification", {})
+        content_type = classification.get("content_type", "product")
+        product_category = classification.get("product_category", "general")
+
+        intel = artifacts.get("intelligence", {})
+        novelty_result = intel.get("novelty_result")
+        presenter_sig = intel.get("presenter_signature")
+
+        if not novelty_result:
+            novelty_result = NoveltyScoreResult(novelty_score=85.0, repetition_risk="LOW")
+        if not presenter_sig:
+            keyframes = artifacts.get("preprocessor", {}).get("keyframes", [])
+            presenter_sig = PresenterRegistry.match_or_register_presenter(keyframes=keyframes, idempotency_key=ctx.video_id)
+
+        db = None
+        try:
+            from db.client import get_db
+            db = get_db()
+        except Exception as e:
+            logger.warning("Database client lookup failed: %s", e)
+
+        predictions: dict[str, dict[str, Any]] = {}
+        for plat in self.FORECAST_PLATFORMS:
+            try:
+                predictions[plat] = self._forecast_single_platform(
+                    ctx=ctx,
+                    artifacts=artifacts,
+                    platform=plat,
+                    content_type=content_type,
+                    product_category=product_category,
+                    novelty_result=novelty_result,
+                    presenter_sig=presenter_sig,
+                    db=db,
+                )
+            except Exception as e:
+                logger.warning("Prediction failed for platform %s on job %s: %s", plat, ctx.job_id, e)
+                predictions[plat] = {
+                    "prediction_run_id": None,
+                    "platform": plat,
+                    "status": "error",
+                    "reason": str(e),
+                    "p25": None,
+                    "p50": None,
+                    "p75": None,
+                    "confidence": None,
+                    "confidence_range_width": None,
+                    "benchmark_own": None,
+                    "benchmark_competitor": None,
+                    "presenter_spread_multiplier": float(presenter_sig.confidence_spread_multiplier),
+                    "is_new_presenter": bool(presenter_sig.is_new_presenter),
+                    "novelty_risk": getattr(novelty_result, "repetition_risk", None),
+                    "novelty_penalty_pct": 0.0,
+                    "presenter_cluster_id": getattr(presenter_sig, "cluster_id", None),
+                    "timing_score": 1.0,
+                    "calibration_factor": 1.0,
+                    "timing_note": "",
+                    "narrative_summary": None,
+                    "key_positive_signals": [],
+                    "key_negative_signals": [],
+                    "content_type": content_type,
+                    "product_category": product_category,
+                    "own_match_tier": None,
+                    "competitor_match_tier": None,
+                    "own_pool_size": 0,
+                    "competitor_pool_size": 0,
+                    "selected_pool": None,
+                    "selected_pool_size": 0,
+                    "min_sample": 10,
+                }
+
+        artifacts["predictions"] = predictions
+        return predictions["tiktok"]
 
     def _run_final_report(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
         self._finalize_ai_suggestions(artifacts)
@@ -2566,6 +2637,7 @@ class AnalysisOrchestrator:
             "verdict": verdict,
             "prediction_status": status,
             "prediction": pred,
+            "predictions": artifacts.get("predictions"),
             "classification": artifacts.get("classification", {}),
             "must_fix_count": counts["MUST_FIX"],
             "recommended_count": counts["RECOMMENDED"],

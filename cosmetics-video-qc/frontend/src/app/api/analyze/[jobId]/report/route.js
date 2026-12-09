@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isUuid } from "@/lib/ids";
-import { findAutomatedPredictionRunByJobId } from "@/lib/predictionRunLookup";
+import {
+  FORECAST_PLATFORMS,
+  canonicalRunPlatform,
+  findAutomatedPredictionRunsByJobId,
+} from "@/lib/predictionRunLookup";
 import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
@@ -108,8 +112,17 @@ export async function GET(request, { params }) {
       artifacts.prediction_status ||
       (mustFixCount > 0 ? "LOCKED_MUST_FIX" : "UNLOCKED");
 
-    // Query prediction_runs and content_features to reconstruct complete base context
-    const { data: predRunRow } = await findAutomatedPredictionRunByJobId(supabase, jobId);
+    // Query all automated prediction_runs and content_features for this job
+    const { data: predRunRows } = await findAutomatedPredictionRunsByJobId(supabase, jobId);
+    const runsByPlatform = new Map();
+    const runsById = new Map();
+    for (const row of predRunRows || []) {
+      if (row?.id) runsById.set(row.id, row);
+      const key = canonicalRunPlatform(row?.platform);
+      if (key && !runsByPlatform.has(key)) {
+        runsByPlatform.set(key, row);
+      }
+    }
 
     const { data: contentFeaturesRow } = await supabase
       .from("content_features")
@@ -120,46 +133,136 @@ export async function GET(request, { params }) {
       .limit(1)
       .maybeSingle();
 
-    let spreadMult = predRunRow?.presenter_spread_multiplier ?? prediction?.presenter_spread_multiplier;
-    let isNewPresenter = predRunRow?.is_new_presenter ?? prediction?.is_new_presenter;
-    let isLegacyFallback = false;
-
-    if (spreadMult === null || spreadMult === undefined) {
-      const presenterApplied = Boolean(predRunRow?.presenter_adjustment_applied);
-      const clusterId = contentFeaturesRow?.presenter_cluster_id;
-      if (!presenterApplied) {
-        isNewPresenter = false;
-        spreadMult = 1.0;
-        isLegacyFallback = true;
-      } else if (clusterId) {
-        isNewPresenter = false;
-        spreadMult = 0.8;
-        isLegacyFallback = true;
-      } else {
-        isNewPresenter = true;
-        spreadMult = 1.45;
-        isLegacyFallback = true;
-      }
-    }
-
-    let actualCheckpoints = [];
-    if (predRunRow?.id) {
+    const actualsByRunId = new Map();
+    for (const row of predRunRows || []) {
+      if (!row?.id) continue;
       const { data: actuals } = await supabase
         .from("prediction_actuals")
         .select("*")
-        .eq("prediction_run_id", predRunRow.id)
-        .eq("link_generation", Number(predRunRow.link_generation ?? 0))
+        .eq("prediction_run_id", row.id)
+        .eq("link_generation", Number(row.link_generation ?? 0))
         .order("recorded_at", { ascending: true });
-      actualCheckpoints = actuals || [];
+      actualsByRunId.set(row.id, actuals || []);
     }
 
     const rawContentType = classification.content_type || null;
     const rawProductCategory = classification.product_category || null;
-    const contentType = rawContentType || prediction?.content_type || null;
-    const productCategory = rawProductCategory || prediction?.product_category || null;
-    const platform = predRunRow?.platform || prediction?.platform || "instagram";
-    const calFactor = Number(predRunRow?.calibration_factor ?? prediction?.calibration_factor ?? 1.0);
-    const predictionInsufficient = String(prediction?.status || "").toLowerCase() === "insufficient_data";
+    const rawPredictions = artifacts.predictions && typeof artifacts.predictions === "object"
+      ? artifacts.predictions
+      : null;
+
+    const buildPlatformPrediction = (prediction, fallbackPlatform) => {
+      if (!prediction) return null;
+      const plat = canonicalRunPlatform(prediction.platform || fallbackPlatform) || fallbackPlatform;
+      const runRow = (prediction.prediction_run_id && runsById.get(prediction.prediction_run_id))
+        || runsByPlatform.get(plat)
+        || null;
+
+      let spreadMult = runRow?.presenter_spread_multiplier ?? prediction.presenter_spread_multiplier;
+      let isNewPresenter = runRow?.is_new_presenter ?? prediction.is_new_presenter;
+      let isLegacyFallback = false;
+
+      if (spreadMult === null || spreadMult === undefined) {
+        const presenterApplied = Boolean(runRow?.presenter_adjustment_applied);
+        const clusterId = contentFeaturesRow?.presenter_cluster_id;
+        if (!presenterApplied) {
+          isNewPresenter = false;
+          spreadMult = 1.0;
+          isLegacyFallback = true;
+        } else if (clusterId) {
+          isNewPresenter = false;
+          spreadMult = 0.8;
+          isLegacyFallback = true;
+        } else {
+          isNewPresenter = true;
+          spreadMult = 1.45;
+          isLegacyFallback = true;
+        }
+      }
+
+      const calFactor = Number(runRow?.calibration_factor ?? prediction.calibration_factor ?? 1.0);
+      const predictionInsufficient =
+        String(prediction.status || "").toLowerCase() === "insufficient_data"
+        || String(prediction.status || "").toLowerCase() === "error";
+
+      return {
+        id: runRow?.id || null,
+        platform: plat,
+        contentType: rawContentType || prediction.content_type || null,
+        productCategory: rawProductCategory || prediction.product_category || null,
+        p25: predictionInsufficient ? null : prediction.p25,
+        p50: predictionInsufficient ? null : prediction.p50,
+        p75: predictionInsufficient ? null : prediction.p75,
+        confidence:
+          predictionInsufficient
+            ? null
+            : prediction.confidence !== undefined && prediction.confidence !== null
+              ? Math.round(
+                  prediction.confidence <= 1
+                    ? prediction.confidence * 100
+                    : prediction.confidence
+                )
+              : null,
+        status: prediction.status || "ok",
+        reason: prediction.reason || null,
+        ownMatchTier: prediction.own_match_tier || null,
+        competitorMatchTier: prediction.competitor_match_tier || null,
+        ownPoolSize: Number(prediction.own_pool_size ?? 0),
+        competitorPoolSize: Number(prediction.competitor_pool_size ?? 0),
+        selectedPool: prediction.selected_pool || null,
+        selectedPoolSize: Number(prediction.selected_pool_size ?? 0),
+        minSample: Number(prediction.min_sample ?? 10),
+        calibrationFactor: calFactor,
+        benchmarkOwn: predictionInsufficient
+          ? null
+          : (runRow?.benchmark_own ?? prediction.benchmark_own) != null
+            ? Number(runRow?.benchmark_own ?? prediction.benchmark_own)
+            : null,
+        benchmarkCompetitor: predictionInsufficient
+          ? null
+          : (runRow?.benchmark_competitor ?? prediction.benchmark_competitor) != null
+            ? Number(runRow?.benchmark_competitor ?? prediction.benchmark_competitor)
+            : null,
+        presenterClusterId: prediction.presenter_cluster_id || contentFeaturesRow?.presenter_cluster_id || intel.presenter_cluster || null,
+        presenterSpreadMultiplier: Number(spreadMult),
+        isNewPresenter: Boolean(isNewPresenter),
+        isLegacyFallback,
+        noveltyScore: (intel.novelty_score ?? prediction.novelty_score) != null
+          ? Number(intel.novelty_score ?? prediction.novelty_score)
+          : null,
+        noveltyRisk: prediction.novelty_risk || null,
+        timingScore: Number(prediction.timing_score || 1.0),
+        timingNote: prediction.timing_note || "",
+        narrative: prediction.narrative_summary,
+        // Step 6: the measured window, so the panel never invents a slot.
+        timingFit: prediction.timing_fit || null,
+        positiveSignals: prediction.key_positive_signals || [],
+        negativeSignals: prediction.key_negative_signals || [],
+        publishedPostUrl: runRow?.published_post_url || null,
+        publishedPlatformPostId: runRow?.published_platform_post_id || null,
+        postLinkedAt: runRow?.post_linked_at || null,
+        actualCheckpoints: runRow?.id ? (actualsByRunId.get(runRow.id) || []) : [],
+      };
+    };
+
+    let predictions = null;
+    let primaryPrediction = null;
+    if (rawPredictions) {
+      predictions = {};
+      for (const plat of FORECAST_PLATFORMS) {
+        predictions[plat] = buildPlatformPrediction(rawPredictions[plat] || null, plat);
+      }
+      primaryPrediction = predictions.tiktok || predictions.instagram || predictions.facebook || null;
+    } else if (prediction) {
+      const legacyPlatform = canonicalRunPlatform(
+        prediction.platform || (predRunRows && predRunRows[0]?.platform),
+      ) || "instagram";
+      primaryPrediction = buildPlatformPrediction(prediction, legacyPlatform);
+      predictions = {};
+      for (const plat of FORECAST_PLATFORMS) {
+        predictions[plat] = plat === legacyPlatform ? primaryPrediction : null;
+      }
+    }
 
     return NextResponse.json({
       success: true,
@@ -187,65 +290,8 @@ export async function GET(request, { params }) {
         reasoning: classification.reasoning || "",
         needsManualReview: classification.needs_manual_review || false,
       },
-      prediction: prediction
-        ? {
-            id: predRunRow?.id || null,
-            platform,
-            contentType,
-            productCategory,
-            p25: predictionInsufficient ? null : prediction.p25,
-            p50: predictionInsufficient ? null : prediction.p50,
-            p75: predictionInsufficient ? null : prediction.p75,
-            confidence:
-              predictionInsufficient
-                ? null
-                : prediction.confidence !== undefined && prediction.confidence !== null
-                  ? Math.round(
-                      prediction.confidence <= 1
-                        ? prediction.confidence * 100
-                        : prediction.confidence
-                    )
-                  : null,
-            status: prediction.status || "ok",
-            reason: prediction.reason || null,
-            ownMatchTier: prediction.own_match_tier || null,
-            competitorMatchTier: prediction.competitor_match_tier || null,
-            ownPoolSize: Number(prediction.own_pool_size ?? 0),
-            competitorPoolSize: Number(prediction.competitor_pool_size ?? 0),
-            selectedPoolSize: Number(prediction.selected_pool_size ?? 0),
-            minSample: Number(prediction.min_sample ?? 10),
-            calibrationFactor: calFactor,
-            benchmarkOwn: predictionInsufficient
-              ? null
-              : (predRunRow?.benchmark_own ?? prediction.benchmark_own) != null
-                ? Number(predRunRow?.benchmark_own ?? prediction.benchmark_own)
-                : null,
-            benchmarkCompetitor: predictionInsufficient
-              ? null
-              : (predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor) != null
-                ? Number(predRunRow?.benchmark_competitor ?? prediction.benchmark_competitor)
-                : null,
-            presenterClusterId: prediction.presenter_cluster_id || contentFeaturesRow?.presenter_cluster_id || intel.presenter_cluster || null,
-            presenterSpreadMultiplier: Number(spreadMult),
-            isNewPresenter: Boolean(isNewPresenter),
-            isLegacyFallback,
-            noveltyScore: (intel.novelty_score ?? prediction.novelty_score) != null
-              ? Number(intel.novelty_score ?? prediction.novelty_score)
-              : null,
-            noveltyRisk: prediction.novelty_risk || null,
-            timingScore: Number(prediction.timing_score || 1.0),
-            timingNote: prediction.timing_note || "",
-            narrative: prediction.narrative_summary,
-      // Step 6: the measured window, so the panel never invents a slot.
-      timingFit: prediction.timing_fit || null,
-            positiveSignals: prediction.key_positive_signals || [],
-            negativeSignals: prediction.key_negative_signals || [],
-            publishedPostUrl: predRunRow?.published_post_url || null,
-            publishedPlatformPostId: predRunRow?.published_platform_post_id || null,
-            postLinkedAt: predRunRow?.post_linked_at || null,
-            actualCheckpoints,
-          }
-        : null,
+      prediction: primaryPrediction,
+      predictions,
       intelligence: {
         noveltyScore: intel.novelty_score != null ? Number(intel.novelty_score) : null,
         presenterCluster: intel.presenter_cluster || null,

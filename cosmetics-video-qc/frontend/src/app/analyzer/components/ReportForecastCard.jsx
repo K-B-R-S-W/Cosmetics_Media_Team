@@ -3,26 +3,48 @@
 import { BarChart3, Eye, Lock, Sparkles, Unlock } from "lucide-react";
 import { FALLBACK_POOL_LABEL } from "@/lib/forecastDisplay";
 import { proposedSlot } from "@/lib/forecastNarrative";
-import { formatRepetitionRisk } from "../analyzerHelpers";
+import { FORECAST_PLATFORM_LIST, formatRepetitionRisk } from "../analyzerHelpers";
+
+function hasNumericRange(pred) {
+  return Boolean(
+    pred
+    && String(pred.status || "ok").toLowerCase() === "ok"
+    && pred.p50 !== null
+    && pred.p50 !== undefined
+    && Number.isFinite(Number(pred.p50)),
+  );
+}
 
 export default function ReportForecastCard({
-  prediction,
+  predictions = null,
+  selectedPlatform = "tiktok",
+  onSelectPlatform = null,
+  prediction = null,
   forecastState,
+  isLocked = false,
   forecastLocked,
   forecastLockedReason,
   narrativeSlot,
   onOpenDiagnostics,
 }) {
+  const hasAnyForecast = Boolean(
+    predictions
+      ? Object.values(predictions).some(Boolean)
+      : prediction,
+  );
+  const selectedIsMissingOlder = Boolean(!isLocked && hasAnyForecast && !prediction);
+  const showDetailLocked = isLocked || (!selectedIsMissingOlder && forecastLocked);
+
   return (
     <div>
       <div className="glass-panel" data-testid="performance-forecast-card" style={{ padding: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", gap: "8px", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <BarChart3 size={18} color="var(--accent-pink)" />
-            <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Performance Forecast</h3>
+            <h3 style={{ fontSize: "16px", fontWeight: "700" }}>Expected 7-day views</h3>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {forecastLocked ? (
+            {showDetailLocked ? (
               <span className="badge must-fix" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                 <Lock size={12} />
                 <span>LOCKED</span>
@@ -33,7 +55,7 @@ export default function ReportForecastCard({
                 <span>UNLOCKED</span>
               </span>
             )}
-            {forecastState.fallbackPool && (
+            {forecastState?.fallbackPool && (
               <span
                 data-testid="fallback-pool-label"
                 style={{
@@ -48,7 +70,90 @@ export default function ReportForecastCard({
           </div>
         </div>
 
-        {forecastLocked ? (
+        {!isLocked && hasAnyForecast && predictions && (
+          <div
+            data-testid="forecast-platform-rows"
+            style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}
+          >
+            {FORECAST_PLATFORM_LIST.map(({ id, label, autoTracking }) => {
+              const rowPred = predictions[id] || null;
+              const isSelected = selectedPlatform === id;
+              const ok = hasNumericRange(rowPred);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`forecast-platform-row-${id}`}
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectPlatform && onSelectPlatform(id)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    background: isSelected ? "rgba(244, 63, 94, 0.12)" : "rgba(0,0,0,0.22)",
+                    border: isSelected ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
+                    color: "#fff",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                    <span style={{ fontSize: "13px", fontWeight: "700" }}>{label}</span>
+                    {!autoTracking && (
+                      <span
+                        data-testid="facebook-no-tracking-note"
+                        style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "600" }}
+                      >
+                        No automatic tracking yet
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    {ok ? (
+                      <>
+                        <div style={{ fontSize: "13px", fontWeight: "800", color: "#fff" }}>
+                          {Number(rowPred.p25 || 0).toLocaleString()} - {Number(rowPred.p75 || 0).toLocaleString()}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "var(--text-secondary)" }}>
+                          typical ~{Number(rowPred.p50 || 0).toLocaleString()}
+                        </div>
+                      </>
+                    ) : rowPred ? (
+                      <span style={{ fontSize: "11px", color: "var(--recommended)", fontWeight: "600" }}>
+                        Not enough data
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                        No forecast for this older report
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {selectedIsMissingOlder ? (
+          <div
+            data-testid="forecast-older-report-missing"
+            style={{
+              padding: "18px 14px", textAlign: "center", borderRadius: "10px",
+              background: "rgba(148, 163, 184, 0.08)", border: "1px dashed var(--border-subtle)",
+            }}
+          >
+            <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+              No forecast for this older report
+            </p>
+            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
+              Select another platform above to view the forecast saved with this report.
+            </p>
+          </div>
+        ) : showDetailLocked ? (
           <div style={{
             padding: "20px 14px", textAlign: "center", borderRadius: "10px",
             background: "rgba(239, 68, 68, 0.08)", border: "1px dashed var(--must-fix)",

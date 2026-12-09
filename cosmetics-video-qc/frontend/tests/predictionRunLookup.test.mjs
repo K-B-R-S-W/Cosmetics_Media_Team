@@ -72,7 +72,7 @@ function makeFakeSupabase(rows) {
           limitCount = n;
           return builder;
         },
-        async maybeSingle() {
+        _exec() {
           seen.push({ table, filters: [...filters], orderCol, orderAsc, limitCount });
           let matched = rows.filter((row) =>
             filters.every(({ col, val }) => row[col] === val),
@@ -85,6 +85,18 @@ function makeFakeSupabase(rows) {
             });
           }
           if (limitCount != null) matched = matched.slice(0, limitCount);
+          return matched;
+        },
+        then(resolve, reject) {
+          try {
+            const matched = builder._exec();
+            return Promise.resolve({ data: matched, error: null }).then(resolve, reject);
+          } catch (err) {
+            return Promise.reject(err).then(resolve, reject);
+          }
+        },
+        async maybeSingle() {
+          const matched = builder._exec();
           return { data: matched[0] || null, error: null };
         },
       };
@@ -249,6 +261,25 @@ test("findAutomatedPredictionRunByJobId filters to automated_post_qc so a newer 
     { col: "job_id", val: JOB_ID },
     { col: "run_type", val: "automated_post_qc" },
   ]);
+});
+
+test("findAutomatedPredictionRunByJobId filters by platform and refuses ambiguous multi-platform lookup without platform", async () => {
+  const ttRun = { ...QC_RUN, id: "tt-run", platform: "tiktok", created_at: "2026-12-01T10:00:00.000Z" };
+  const igRun = { ...QC_RUN, id: "ig-run", platform: "instagram", created_at: "2026-12-01T10:01:00.000Z" };
+  const fbRun = { ...QC_RUN, id: "fb-run", platform: "facebook", created_at: "2026-12-01T10:02:00.000Z" };
+  const supabase = makeFakeSupabase([ttRun, igRun, fbRun]);
+
+  const igRes = await findAutomatedPredictionRunByJobId(supabase, JOB_ID, "*", "instagram");
+  assert.equal(igRes.error, null);
+  assert.equal(igRes.data.id, "ig-run");
+
+  const ttRes = await findAutomatedPredictionRunByJobId(supabase, JOB_ID, "*", "tiktok");
+  assert.equal(ttRes.error, null);
+  assert.equal(ttRes.data.id, "tt-run");
+
+  const ambiguous = await findAutomatedPredictionRunByJobId(supabase, JOB_ID);
+  assert.equal(ambiguous.data, null);
+  assert.equal(ambiguous.error?.code, "AMBIGUOUS_PREDICTION_RUN");
 });
 
 test("resolvePredictionRun by predictionRunId keeps current behaviour without run_type filter", async () => {

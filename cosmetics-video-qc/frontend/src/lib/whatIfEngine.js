@@ -346,10 +346,9 @@ export function predictPerformance({
 
   const baseMultiplier = (1.0 - noveltyPenalty) * timingScore * calibrationFactor;
   const adjP50 = Math.floor(rawP50 * baseMultiplier);
-  const halfRange = ((rawP75 - rawP25) / 2.0) * spreadMult;
   // Real range only. Zero is a valid lower bound; there is no 500/1000 floor.
-  const adjP25 = Math.max(0, Math.floor(adjP50 - halfRange));
-  const adjP75 = Math.max(adjP50, Math.floor(adjP50 + halfRange));
+  const adjP25 = Math.max(0, Math.floor((rawP50 - (rawP50 - rawP25) * spreadMult) * baseMultiplier));
+  const adjP75 = Math.max(adjP50, Math.floor((rawP50 + (rawP75 - rawP50) * spreadMult) * baseMultiplier));
 
   let confidence = 0.85;
   if (presenterSignature?.isNewPresenter) confidence -= 0.15;

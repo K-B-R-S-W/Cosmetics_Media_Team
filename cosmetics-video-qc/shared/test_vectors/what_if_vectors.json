@@ -17,9 +17,9 @@
     },
     "timing_score": 1.0,
     "expected_forecast": {
-      "p25": 29700,
+      "p25": 30900,
       "p50": 47500,
-      "p75": 65300,
+      "p75": 66500,
       "confidence_score": 0.85,
       "confidence_range_width": 35600.0,
       "benchmark_own": 47500,
@@ -36,9 +36,9 @@
         "confidence_spread_multiplier": 1.45
       },
       "expected_outcome": {
-        "p25": 15237,
+        "p25": 17412,
         "p50": 47500,
-        "p75": 79762,
+        "p75": 81937,
         "delta_p50_pct": 0.0,
         "delta_p50_views": 0,
         "confidence_score": 0.70
@@ -50,9 +50,9 @@
         "repetition_risk": "LOW"
       },
       "expected_outcome": {
-        "p25": 29700,
+        "p25": 30900,
         "p50": 47500,
-        "p75": 65300,
+        "p75": 66500,
         "delta_p50_pct": 0.0,
         "delta_p50_views": 0,
         "confidence_score": 0.85
@@ -61,9 +61,9 @@
     "timing_shift_peak": {
       "new_timing_score": 1.15,
       "expected_outcome": {
-        "p25": 36824,
+        "p25": 35535,
         "p50": 54624,
-        "p75": 72424,
+        "p75": 76475,
         "delta_p50_pct": 15.0,
         "delta_p50_views": 7124,
         "confidence_score": 0.85
@@ -78,9 +78,9 @@
         "competitor_match_tier": "product_category+content_type"
       },
       "expected_outcome": {
-        "p25": 65500,
+        "p25": 89000,
         "p50": 140000,
-        "p75": 214500,
+        "p75": 238000,
         "delta_p50_pct": 194.7,
         "delta_p50_views": 92500,
         "confidence_score": 0.85
@@ -95,9 +95,9 @@
         "competitor_match_tier": "content_type"
       },
       "expected_outcome": {
-        "p25": 43600,
+        "p25": 48500,
         "p50": 76500,
-        "p75": 109400,
+        "p75": 114300,
         "delta_p50_pct": 61.1,
         "delta_p50_views": 29000,
         "confidence_score": 0.85
@@ -106,9 +106,9 @@
     "calibration_factor_underprediction": {
       "calibration_factor": 1.12,
       "expected_outcome": {
-        "p25": 35400,
+        "p25": 34608,
         "p50": 53200,
-        "p75": 71000,
+        "p75": 74480,
         "delta_p50_pct": 12.0,
         "delta_p50_views": 5700,
         "confidence_score": 0.85
@@ -117,9 +117,9 @@
     "calibration_factor_overprediction": {
       "calibration_factor": 0.88,
       "expected_outcome": {
-        "p25": 24000,
+        "p25": 27192,
         "p50": 41800,
-        "p75": 59600,
+        "p75": 58520,
         "delta_p50_pct": -12.0,
         "delta_p50_views": -5700,
         "confidence_score": 0.85

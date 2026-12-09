@@ -16,7 +16,7 @@ import { renderNarrativeMarkdown } from "@/lib/forecastNarrative";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
 import { handleUnauthorized } from "@/lib/sessionFetch";
 import { AI_SUGGESTION_LABEL, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, intelligenceWarningMessages, presenterWarningMessages, classificationIncomplete, verdictTone } from "@/lib/reportMapping";
-import { ANALYZER_PLATFORMS, ANALYZER_STAGES, REPORT_CARD_GAP, startedByLabel } from "./analyzerHelpers";
+import { ANALYZER_PLATFORMS, ANALYZER_STAGES, REPORT_CARD_GAP, defaultForecastPlatform, normalizeReportPredictions, startedByLabel } from "./analyzerHelpers";
 import AiFindersCard from "./components/AiFindersCard";
 import ActiveJobsBanner from "./components/ActiveJobsBanner";
 import AnalyzerDialogs from "./components/AnalyzerDialogs";
@@ -27,13 +27,12 @@ import ReportFindingsSection from "./components/ReportFindingsSection";
 import ReportForecastCard from "./components/ReportForecastCard";
 
 export default function AnalyzerPage() {
-  const [selectedPlatforms, setSelectedPlatforms] = useState([]);
   // W8: optional QC checks the operator ticked for THIS job. Empty = none, which
   // is the same behaviour as before this feature existed.
   const [optionalCheckIds, setOptionalCheckIds] = useState([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [stageIndex, setStageIndex] = useState(-1);
-  const [activeTab, setActiveTab] = useState("tiktok");
+  const [selectedForecastPlatform, setSelectedForecastPlatform] = useState("tiktok");
   const [reportData, setReportData] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -99,7 +98,7 @@ export default function AnalyzerPage() {
     } catch (_) {}
   };
 
-  const pollJobStatus = (jobId, targetPlatforms = []) => {
+  const pollJobStatus = (jobId, _targetPlatforms = []) => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
     }
@@ -197,14 +196,8 @@ export default function AnalyzerPage() {
           }
 
           setReportData(reportJson);
+          setSelectedForecastPlatform(defaultForecastPlatform(reportJson));
           loadHistory();
-          const platformsToCheck = (targetPlatforms && targetPlatforms.length > 0)
-            ? targetPlatforms
-            : (data.targetPlatforms || ["tiktok"]);
-
-          if (platformsToCheck.length > 0 && !platformsToCheck.includes(activeTab)) {
-            setActiveTab(platformsToCheck[0]);
-          }
           setAnalyzing(false);
         } else if (data.status === "failed") {
           clearActiveJob();
@@ -257,12 +250,6 @@ export default function AnalyzerPage() {
       }
     };
   }, []);
-
-  const togglePlatform = (id) => {
-    setSelectedPlatforms(prev => 
-      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
-    );
-  };
 
   // P4.3: the History list reads the existing reports rows (one list route).
   const loadHistory = async () => {
@@ -423,11 +410,9 @@ export default function AnalyzerPage() {
         throw new Error(payload.error || "Unable to open the saved report");
       }
       setReportData(payload);
+      setSelectedForecastPlatform(defaultForecastPlatform(payload));
       setStageIndex(-1);
       setProgressPct(100);
-      if (Array.isArray(payload.platforms) && payload.platforms.length > 0) {
-        setActiveTab(payload.platforms[0]);
-      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setErrorMessage(err.message || "Unable to open the saved report");
@@ -500,9 +485,7 @@ export default function AnalyzerPage() {
     completedRef.current = false;
 
     try {
-      const targetPlatforms = selectedPlatforms.length > 0 
-        ? selectedPlatforms 
-        : platforms.map(p => p.id);
+      const targetPlatforms = platforms.map((p) => p.id);
 
       let jobId = null;
       let videoId = null;
@@ -748,15 +731,25 @@ export default function AnalyzerPage() {
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
   const classificationMissing = classificationIncomplete(reportData);
+  const platformPredictions = normalizeReportPredictions(reportData);
+  const activePrediction = platformPredictions[selectedForecastPlatform] || null;
   const forecastState = forecastDisplayState({
     isLocked,
     classificationMissing,
-    prediction: reportData?.prediction || null,
+    prediction: activePrediction,
     // RUN 11 / F-08: "the prediction stage raised" is not a lock and not a forecast.
     predictionStatus: reportData?.predictionStatus || null,
   });
   const forecastLocked = forecastState.locked;
   const forecastLockedReason = forecastState.reason;
+  const linkablePredictions = [platformPredictions.tiktok, platformPredictions.instagram].filter(
+    (pred) => Boolean(
+      pred
+      && String(pred.status || "ok").toLowerCase() === "ok"
+      && pred.p50 !== null
+      && pred.p50 !== undefined,
+    ),
+  );
   const analysisCompleted = jobStatus === "completed";
   const pipelineActive = Boolean(activeJobId) || analysisCompleted;
   const shownProgress = pipelineActive ? displayPct : progressPct;
@@ -886,8 +879,6 @@ export default function AnalyzerPage() {
         isDragging={isDragging}
         selectedFile={selectedFile}
         maxUploadMb={maxUploadMb}
-        platforms={platforms}
-        selectedPlatforms={selectedPlatforms}
         optionalChecksRow={(
           <div className="analyzer-row-checks" data-testid="optional-checks">
             <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>OPTIONAL CHECKS:</span>
@@ -935,7 +926,6 @@ export default function AnalyzerPage() {
           setNoticeMessage(null);
         }}
         onFileError={(msg) => setErrorMessage(msg)}
-        onTogglePlatform={togglePlatform}
         onStartAnalysis={startAnalysis}
         onCancelAnalysis={cancelAnalysis}
       />
@@ -946,7 +936,7 @@ export default function AnalyzerPage() {
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
-            Select your target platforms, choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions.
+            Choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions for TikTok, Instagram, and Facebook.
           </p>
         </div>
       )}
@@ -995,25 +985,6 @@ export default function AnalyzerPage() {
             pdfNotice={pdfNotice}
             onExportPdf={exportReportPdf}
           />
-
-          {/* Platform Report Tabs */}
-          <div data-testid="platform-report-tabs" style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap", rowGap: "8px" }}>
-            {(selectedPlatforms.length > 0 ? selectedPlatforms : platforms.map(p => p.id)).map(p => (
-              <button
-                key={p}
-                onClick={() => setActiveTab(p)}
-                style={{
-                  padding: "8px 20px", borderRadius: "10px", fontSize: "13px", fontWeight: "700",
-                  border: activeTab === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-                  background: activeTab === p ? "rgba(244, 63, 94, 0.15)" : "rgba(0,0,0,0.2)",
-                  color: activeTab === p ? "#fff" : "var(--text-secondary)",
-                  cursor: "pointer", textTransform: "capitalize"
-                }}
-              >
-                {p} Report
-              </button>
-            ))}
-          </div>
 
           {/* Report Body */}
           <div className="report-body-grid" style={{ display: "grid", gap: REPORT_CARD_GAP }}>
@@ -1172,11 +1143,15 @@ export default function AnalyzerPage() {
 
             {/* Prediction Panel */}
             <ReportForecastCard
-              prediction={reportData.prediction}
+              predictions={platformPredictions}
+              selectedPlatform={selectedForecastPlatform}
+              onSelectPlatform={setSelectedForecastPlatform}
+              prediction={activePrediction}
               forecastState={forecastState}
+              isLocked={isLocked}
               forecastLocked={forecastLocked}
               forecastLockedReason={forecastLockedReason}
-              narrativeSlot={reportData.prediction?.narrative && (
+              narrativeSlot={activePrediction?.narrative && (
                 <div
                   data-testid="forecast-narrative"
                   style={{
@@ -1185,7 +1160,7 @@ export default function AnalyzerPage() {
                     color: "var(--text-secondary)", lineHeight: 1.5,
                   }}
                   dangerouslySetInnerHTML={{
-                    __html: renderNarrativeMarkdown(reportData.prediction.narrative),
+                    __html: renderNarrativeMarkdown(activePrediction.narrative),
                   }}
                 />
               )}
@@ -1204,21 +1179,23 @@ export default function AnalyzerPage() {
             />
           )}
 
-          {/* Post Performance Linking & Checkpoint Tracking Panel */}
-          {!isLocked && reportData.prediction && (
-            <div style={{ marginTop: "24px" }}>
-              <PostLinkingPanel
-                key={reportData.prediction.id || reportData.jobId}
-                predictionRunId={reportData.prediction.id}
-                jobId={reportData.jobId}
-                platform={reportData.prediction.platform}
-                initialUrl={reportData.prediction.publishedPostUrl}
-                initialPlatformPostId={reportData.prediction.publishedPlatformPostId}
-                initialLinkedAt={reportData.prediction.postLinkedAt}
-                predictedP50={reportData.prediction.p50}
-                predictedP25={reportData.prediction.p25}
-                predictedP75={reportData.prediction.p75}
-              />
+          {/* Post Performance Linking & Checkpoint Tracking Panels (TikTok & Instagram only) */}
+          {!isLocked && linkablePredictions.length > 0 && (
+            <div style={{ marginTop: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
+              {linkablePredictions.map((pred) => (
+                <PostLinkingPanel
+                  key={`${reportData.jobId}-${pred.platform}-${pred.id || "run"}`}
+                  predictionRunId={pred.id}
+                  jobId={reportData.jobId}
+                  platform={pred.platform}
+                  initialUrl={pred.publishedPostUrl}
+                  initialPlatformPostId={pred.publishedPlatformPostId}
+                  initialLinkedAt={pred.postLinkedAt}
+                  predictedP50={pred.p50}
+                  predictedP25={pred.p25}
+                  predictedP75={pred.p75}
+                />
+              ))}
             </div>
           )}
 
