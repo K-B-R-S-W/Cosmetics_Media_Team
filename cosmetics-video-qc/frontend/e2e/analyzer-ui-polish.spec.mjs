@@ -127,11 +127,11 @@ test.describe("analyzer optional checks never move the layout", () => {
       }
 
       // The hint is present in EVERY state: its width is reserved, not removed.
-      await expect(page.getByTestId("optional-checks-hint")).toHaveCount(1);
+      await expect(page.getByTestId("optional-checks-hint")).toHaveCount(0);
       await setChecks(page, []);
-      await expect(page.getByTestId("optional-checks-hint")).toHaveText("Off by default");
+      await expect(page.getByTestId(`optional-check-${CHECK_IDS[0]}`)).toHaveAttribute("aria-pressed", "false");
       await setChecks(page, CHECK_IDS);
-      await expect(page.getByTestId("optional-checks-hint")).toHaveText("(2 selected)");
+      await expect(page.getByTestId(`optional-check-${CHECK_IDS[0]}`)).toHaveAttribute("aria-pressed", "true");
 
       // The Run button never falls below the two chip rows into a stray row.
       const runBox = await page.getByTestId("run-analysis").boundingBox();

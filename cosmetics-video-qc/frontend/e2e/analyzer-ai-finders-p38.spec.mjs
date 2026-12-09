@@ -69,7 +69,8 @@ async function mount(page, { initial = "off", failSave = false, reportState = "o
     body: JSON.stringify({ ...REPORT, qcAiFindings: reportState }),
   }));
   await page.goto("/analyzer");
-  await expect(page.getByTestId("ai-finders-state")).not.toHaveText("Loading…");
+  await expect(page.getByTestId("ai-finders-toggle")).toBeEnabled();
+  await expect(page.getByTestId("ai-finders-state")).toHaveCount(0);
 }
 
 async function shot(page, name, target = page.getByTestId("ai-finders-card"), { scroll = true } = {}) {
@@ -88,7 +89,7 @@ async function shot(page, name, target = page.getByTestId("ai-finders-card"), { 
 
 test("off -> confirm on -> off, and the confirm text is exact", async ({ page }) => {
   await mount(page, { initial: "off" });
-  await expect(page.getByTestId("ai-finders-state")).toHaveText("Off");
+  await expect(page.getByTestId("ai-finders-toggle")).toHaveAttribute("aria-checked", "false");
 
   await page.getByTestId("ai-finders-toggle").click();
   const dialog = page.getByRole("dialog");
@@ -97,13 +98,13 @@ test("off -> confirm on -> off, and the confirm text is exact", async ({ page })
   await shot(page, "confirm-on", dialog, { scroll: false });
 
   await dialog.getByRole("button", { name: "Turn on" }).click();
-  await expect(page.getByTestId("ai-finders-state")).toHaveText("On");
+  await expect(page.getByTestId("ai-finders-toggle")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shot(page, "on");
 
   await page.getByTestId("ai-finders-toggle").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("ai-finders-state")).toHaveText("Off");
+  await expect(page.getByTestId("ai-finders-toggle")).toHaveAttribute("aria-checked", "false");
   await shot(page, "off");
 });
 
@@ -112,7 +113,7 @@ test("a failed save shows an error and keeps the old state", async ({ page }) =>
   await page.getByTestId("ai-finders-toggle").click();
   await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByTestId("ai-finders-error")).toContainText("Could not save setting");
-  await expect(page.getByTestId("ai-finders-state")).toHaveText("Off");
+  await expect(page.getByTestId("ai-finders-toggle")).toHaveAttribute("aria-checked", "false");
   await shot(page, "save-error", page.getByRole("dialog"), { scroll: false });
 });
 

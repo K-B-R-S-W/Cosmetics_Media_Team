@@ -21,10 +21,7 @@ export default function AiFindersCard({
           <div>
             <div style={{ fontSize: "14px", fontWeight: "700" }}>AI review finders</div>
             <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-              Team-wide · applies to new analyses only ·{" "}
-              <span data-testid="ai-finders-state" style={{ color: aiFindersState === "on" ? "var(--pass)" : "var(--text-secondary)", fontWeight: "700" }}>
-                {aiFindersLoading ? "Loading…" : aiFindersState === "on" ? "On" : "Off"}
-              </span>
+              Team-wide · applies to new analyses only
             </div>
             {aiFindersError && (
               <div data-testid="ai-finders-error" style={{ fontSize: "11px", color: "var(--must-fix)", marginTop: "4px" }}>{aiFindersError}</div>

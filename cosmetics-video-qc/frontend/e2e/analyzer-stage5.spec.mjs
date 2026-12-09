@@ -255,10 +255,10 @@ test("Analyzer Stage 5: History scroll, optional checks, What-If clarity, timeli
           narrative: "Both ranges include the same adjustments, so they are directly comparable.",
         },
         {
-          scenario_name: "Shift Format to ugc_review",
+          scenario_name: "Shift Format to testimonial",
           scenario_type: "format",
           data_status: "no_data_for_format",
-          new_val: "ugc_review",
+          new_val: "testimonial",
           reason: "No data for this format",
         },
         {
@@ -282,7 +282,7 @@ test("Analyzer Stage 5: History scroll, optional checks, What-If clarity, timeli
   await page.goto("/analyzer");
   await expect(page.getByTestId("overall-verdict")).toBeVisible();
 
-  await expect(page.getByTestId("optional-checks-hint")).toHaveText("Off by default");
+  await expect(page.getByTestId("optional-checks-hint")).toHaveCount(0);
   await expect(page.getByTestId("optional-check-hint-duration_limit")).toContainText("YouTube Shorts (60s)");
 
   const historyScroll = page.getByTestId("history-scroll");
@@ -300,7 +300,7 @@ test("Analyzer Stage 5: History scroll, optional checks, What-If clarity, timeli
   await expect(whatIf).not.toContainText("Pre-Production Planner");
   await expect(page.getByTestId("whatif-estimate-strength")).toHaveText("High");
   await expect(page.getByTestId("timing-data-note")).toContainText("Thu 01:30–02:30 (Sri Lanka time)");
-  await expect(page.getByTestId("whatif-skipped-formats")).toContainText("Not enough real posts to compare: UGC Real Testimonial.");
+  await expect(page.getByTestId("whatif-skipped-formats")).toContainText("Not enough real posts to compare: Testimonial.");
   await expect(page.getByTestId("platform-shift-note")).toContainText("Both ranges include the same adjustments");
 
   await expect(page.getByTestId("timeline-chevron")).toBeVisible();

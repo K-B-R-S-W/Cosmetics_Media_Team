@@ -78,11 +78,11 @@ def build_prediction_narrative(
 
     if competitor.get("sufficient"):
         lines.append(
-            f"- **Competitor Benchmark:** competitor posts average "
+            f"- **Competitor Benchmark:** Typical competitor post: "
             f"{int(competitor.get('predicted_views_p25') or 0):,}-"
             f"{int(competitor.get('predicted_views_p75') or 0):,} views "
-            f"(category top: {int(competitor.get('top_post_views') or 0):,} views "
-            f"across {competitor.get('pool_size', 0)} posts)."
+            f"(middle half of {competitor.get('pool_size', 0)} posts); "
+            f"best post: {int(competitor.get('top_post_views') or 0):,} views."
         )
     else:
         lines.append(

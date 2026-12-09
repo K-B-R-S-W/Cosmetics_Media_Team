@@ -13,6 +13,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { formatAccuracyReading } from "@/lib/forecastStrength";
+import { formatUtcBucketToSriLanka } from "@/lib/timingBucket";
 import {
   FORECAST_PLATFORM_LIST,
   formatCalibrationAdjustment,
@@ -23,6 +24,37 @@ import {
 
 function formatMetricValue(val, fallback = "not available") {
   return val !== null && val !== undefined && val !== "" ? val : fallback;
+}
+
+const NO_LINKED_POSTS_LINE = "No linked posts yet. Link a published post from an Analyzer report to start measuring accuracy.";
+
+function ThisVideoBox({ label, value, detail }) {
+  return (
+    <div
+      data-testid="modal-tab-this-video"
+      style={{
+        padding: "14px 16px",
+        borderRadius: "10px",
+        background: "rgba(6, 182, 212, 0.08)",
+        border: "1px solid rgba(6, 182, 212, 0.25)",
+        marginBottom: "14px",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px", flexWrap: "wrap" }}>
+        <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--accent-cyan)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+          This video — {label}
+        </span>
+        <span data-testid="modal-tab-this-video-value" style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>
+          {value}
+        </span>
+      </div>
+      {detail && (
+        <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px", lineHeight: 1.45 }}>
+          {detail}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function DiagnosticBreakdownModal({
@@ -76,6 +108,7 @@ export default function DiagnosticBreakdownModal({
 
   const breakdown = data?.breakdown || {};
   const selectedPlatformName = formatPlatformDisplayName(platform || prediction?.platform);
+  const selectedPlatformKey = String(platform || prediction?.platform || "").toLowerCase();
   const hasRange = Boolean(
     prediction
     && String(prediction.status || "ok").toLowerCase() === "ok"
@@ -93,12 +126,22 @@ export default function DiagnosticBreakdownModal({
     && Number.isFinite(Number(prediction.presenterSpreadMultiplier)),
   );
   const repetition = prediction?.noveltyRisk ? formatRepetitionRisk(prediction.noveltyRisk) : null;
+  const noveltyPenaltyLabel = prediction?.noveltyRisk === "HIGH"
+    ? "-22% midpoint reduction"
+    : prediction?.noveltyRisk === "MODERATE"
+      ? "-10% midpoint reduction"
+      : prediction?.noveltyRisk === "LOW"
+        ? "0% reduction"
+        : null;
   const hasTiming = Boolean(
     prediction
     && prediction.timingScore !== null
     && prediction.timingScore !== undefined
     && Number.isFinite(Number(prediction.timingScore)),
   );
+  const timingBucketLk = prediction?.timingFit?.bucket
+    ? (formatUtcBucketToSriLanka(prediction.timingFit.bucket) || prediction.timingFit.bucket)
+    : null;
   const hasCalibration = Boolean(
     prediction
     && prediction.calibrationFactor !== null
@@ -166,10 +209,9 @@ export default function DiagnosticBreakdownModal({
           flexDirection: "column",
           boxShadow: "0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08)",
           overflow: "hidden",
-          animation: "fadeInUp 0.2s var(--ease-out) forwards",
         }}
       >
-        {/* Modal Header */}
+        {/* Header */}
         <div
           style={{
             display: "flex",
@@ -293,62 +335,49 @@ export default function DiagnosticBreakdownModal({
           <div
             data-testid="modal-global-history"
             style={{
-              padding: "18px 24px",
+              padding: "14px 24px",
               borderBottom: "1px solid var(--border-subtle)",
               background: "rgba(0, 0, 0, 0.15)",
             }}
           >
-            <div style={{ fontSize: "11px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "10px" }}>
-              Across all linked posts
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
-              <div style={{ padding: "14px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>
-                  Average accuracy
-                </span>
-                <span style={{ fontSize: "16px", fontWeight: "800", color: "#fff", marginTop: "4px", display: "block" }}>
-                  {hasGlobalSamples ? accuracyReading.label : "No linked post results yet"}
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginTop: "2px" }}>
-                  {hasGlobalSamples ? accuracyReading.detail : "Link published posts to measure real accuracy"}
-                </span>
-              </div>
-
-              <div style={{ padding: "14px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>
-                  Linked posts measured
-                </span>
-                <span style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-cyan)", marginTop: "4px", display: "block" }}>
-                  {data?.totalSamples !== undefined ? data.totalSamples.toLocaleString() : "not available"}
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginTop: "2px" }}>
+            {hasGlobalSamples ? (
+              <>
+                <div style={{ fontSize: "11px", fontWeight: "800", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: "10px" }}>
                   Across all linked posts
-                </span>
-              </div>
-
-              <div style={{ padding: "14px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>
-                  Active adjustment rules
-                </span>
-                <span style={{ fontSize: "20px", fontWeight: "800", color: "var(--pass)", marginTop: "4px", display: "block" }}>
-                  {data?.calibrationFactors ? data.calibrationFactors.length : "not available"}
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginTop: "2px" }}>
-                  Learned from past linked posts
-                </span>
-              </div>
-            </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                  <div style={{ padding: "12px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
+                    <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>Average accuracy</span>
+                    <span style={{ fontSize: "16px", fontWeight: "800", color: "#fff", marginTop: "4px", display: "block" }}>{accuracyReading.label}</span>
+                    <span style={{ fontSize: "11px", color: "var(--text-secondary)", display: "block", marginTop: "2px" }}>{accuracyReading.detail}</span>
+                  </div>
+                  <div style={{ padding: "12px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
+                    <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>Linked posts measured</span>
+                    <span style={{ fontSize: "20px", fontWeight: "800", color: "var(--accent-cyan)", marginTop: "4px", display: "block" }}>{totalSamples.toLocaleString()}</span>
+                  </div>
+                  <div style={{ padding: "12px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
+                    <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", display: "block" }}>Active adjustment rules</span>
+                    <span style={{ fontSize: "20px", fontWeight: "800", color: "var(--pass)", marginTop: "4px", display: "block" }}>{data?.calibrationFactors ? data.calibrationFactors.length : 0}</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p data-testid="modal-no-linked-posts" style={{ fontSize: "12px", color: "var(--text-muted)", margin: 0 }}>
+                <strong style={{ color: "var(--text-secondary)" }}>Across all linked posts:</strong> {NO_LINKED_POSTS_LINE}
+              </p>
+            )}
           </div>
 
-          {/* Segment Tabs */}
+          {/* Tab Navigation */}
           <div
+            role="tablist"
             style={{
               display: "flex",
-              borderBottom: "1px solid var(--border-subtle)",
               padding: "0 24px",
+              gap: "4px",
+              borderBottom: "1px solid var(--border-subtle)",
               background: "rgba(0, 0, 0, 0.2)",
               overflowX: "auto",
-              gap: "6px",
             }}
           >
             {tabs.map((tab) => {
@@ -358,12 +387,14 @@ export default function DiagnosticBreakdownModal({
                 <button
                   key={tab.id}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   data-testid={`diagnostics-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: "8px",
+                    gap: "6px",
                     padding: "12px 14px",
                     fontSize: "12px",
                     fontWeight: "700",
@@ -383,238 +414,236 @@ export default function DiagnosticBreakdownModal({
           </div>
 
           {/* Tab Content */}
-          <div style={{ padding: "24px" }}>
+          <div style={{ padding: "20px 24px" }}>
             {loading ? (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "36px 0", color: "var(--text-muted)", gap: "8px", fontSize: "13px" }}>
                 <RefreshCw size={16} className="animate-spin" /> Loading past results...
               </div>
             ) : fetchError ? (
-              <p style={{ fontSize: "13px", color: "var(--text-secondary)", padding: "16px 0" }}>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", padding: "12px 0" }}>
                 Past linked-post accuracy data is not available right now.
               </p>
             ) : (
               <>
                 {activeTab === "presenter" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      Videos with a familiar presenter get a narrower view range; a new presenter widens the range to reflect extra uncertainty.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "14px" }}>
-                      {[
-                        { key: "established", label: "Familiar presenter", color: "var(--pass)" },
-                        { key: "new_presenter", label: "New presenter", color: "var(--recommended)" },
-                      ].map(({ key, label, color }) => {
-                        const row = breakdown.by_presenter_tier?.[key] || { count: 0, mape: null };
-                        return (
-                          <div key={key} style={{ padding: "16px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                            <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "4px" }}>{label}</span>
-                            <span style={{ fontSize: "18px", fontWeight: "800", color }}>
-                              {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
-                            </span>
-                            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px" }}>
-                              Across all linked posts: <strong style={{ color: "#fff" }}>{row.count}</strong>
-                            </p>
-                          </div>
-                        );
-                      })}
+                    <ThisVideoBox
+                      label="Presenter spread"
+                      value={hasSpread ? `${prediction.isNewPresenter ? "New presenter" : "Established"} (${Number(prediction.presenterSpreadMultiplier).toFixed(2)}×)` : "not available"}
+                      detail="Videos with a familiar presenter get a narrower view range; a new presenter widens the range without changing the midpoint."
+                    />
+                    <div data-testid="modal-thresholds-presenter" style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.55 }}>
+                      <strong style={{ color: "var(--text-secondary)" }}>Rules used:</strong> Familiar presenter narrows spread (0.80×); voiceover / product-only is neutral (1.00×); new presenter widens spread (1.45×). Midpoint is unchanged.
                     </div>
-                    <details data-testid="tab-details-presenter" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        Established talent uses a 0.80× spread multiplier; new or unmatched presenters use a 1.45× spread multiplier. The midpoint is unchanged.
-                      </p>
-                    </details>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far
+                    </div>
+                    {!hasGlobalSamples ? (
+                      <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>{NO_LINKED_POSTS_LINE}</p>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+                        {[
+                          { key: "established", label: "Familiar presenter" },
+                          { key: "new_presenter", label: "New presenter" },
+                        ].map(({ key, label }) => {
+                          const row = breakdown.by_presenter_tier?.[key] || { count: 0, mape: null };
+                          return (
+                            <div key={key} style={{ padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
+                              <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", display: "block" }}>{label}</span>
+                              <span style={{ fontSize: "15px", fontWeight: "800", color: "var(--accent-cyan)" }}>
+                                {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
+                              </span>
+                              <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>{row.count} linked posts</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {activeTab === "novelty" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      When a video closely repeats a recent post, the forecast lowers the expected views to account for audience fatigue.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px" }}>
-                      {[
-                        { key: "LOW", label: "Low overlap", color: "var(--pass)" },
-                        { key: "MODERATE", label: "Moderate overlap", color: "var(--recommended)" },
-                        { key: "HIGH", label: "High overlap", color: "var(--must-fix)" },
-                      ].map(({ key, label, color }) => {
-                        const item = breakdown.by_novelty_risk?.[key] || { count: 0, mape: null };
-                        return (
-                          <div key={key} style={{ padding: "16px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                            <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "4px" }}>{label}</span>
-                            <span style={{ fontSize: "18px", fontWeight: "800", color }}>
-                              {item.mape != null ? `Off by ~${item.mape}%` : "No linked posts yet"}
-                            </span>
-                            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px" }}>
-                              Across all linked posts: <strong style={{ color: "#fff" }}>{item.count}</strong>
-                            </p>
-                          </div>
-                        );
-                      })}
+                    <ThisVideoBox
+                      label="Overlap with recent posts"
+                      value={repetition ? `${repetition.label}${noveltyPenaltyLabel ? ` (${noveltyPenaltyLabel})` : ""}` : "not available"}
+                      detail={repetition ? repetition.detail : "Overlap against recent posts was not recorded for this forecast."}
+                    />
+                    <div data-testid="modal-thresholds-novelty" style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.55 }}>
+                      <strong style={{ color: "var(--text-secondary)" }}>Rules used:</strong> Low overlap applies no reduction (1.00×); Moderate overlap reduces midpoint by 10% (0.90×); High overlap reduces midpoint by 22% (0.78×).
                     </div>
-                    <details data-testid="tab-details-novelty" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        High repetition applies a 22% reduction, moderate overlap applies a 10% reduction, and low overlap applies 0%.
-                      </p>
-                    </details>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far
+                    </div>
+                    {!hasGlobalSamples ? (
+                      <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>{NO_LINKED_POSTS_LINE}</p>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                        {[
+                          { key: "fresh", label: "Fresh topic (Low)" },
+                          { key: "moderate_overlap", label: "Some overlap (Moderate)" },
+                          { key: "repetitive", label: "Very similar (High)" },
+                        ].map(({ key, label }) => {
+                          const row = breakdown.by_novelty?.[key] || { count: 0, mape: null };
+                          return (
+                            <div key={key} style={{ padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
+                              <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", display: "block" }}>{label}</span>
+                              <span style={{ fontSize: "15px", fontWeight: "800", color: "var(--accent-cyan)" }}>
+                                {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
+                              </span>
+                              <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>{row.count} linked posts</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {activeTab === "format" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      Each video is compared against recent posts in the same format (such as product videos or tutorials) whenever enough examples exist.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "14px" }}>
-                      {Object.entries(breakdown.by_format || {}).map(([fmt, val]) => (
-                        <div key={fmt} style={{ padding: "16px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                          <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "4px", textTransform: "capitalize" }}>
-                            {fmt.replace(/_/g, " ")}
-                          </span>
-                          <span style={{ fontSize: "18px", fontWeight: "800", color: "var(--pass)" }}>
-                            {val.mape != null ? `Off by ~${val.mape}%` : "No linked posts yet"}
-                          </span>
-                          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px" }}>
-                            Across all linked posts: <strong style={{ color: "#fff" }}>{val.count}</strong>
-                          </p>
-                        </div>
-                      ))}
-                      {Object.keys(breakdown.by_format || {}).length === 0 && (
-                        <p style={{ fontSize: "12px", color: "var(--text-muted)", gridColumn: "1 / -1", padding: "12px 0" }}>
-                          No format-specific linked post results yet.
-                        </p>
-                      )}
+                    <ThisVideoBox
+                      label="Format & comparison group"
+                      value={hasPool ? `${poolSize} posts (${poolTier})` : "not available"}
+                      detail={`Video format: ${formatMetricValue(prediction?.contentType)} · Category: ${formatMetricValue(prediction?.productCategory)}.`}
+                    />
+                    <div data-testid="modal-thresholds-format" style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.55 }}>
+                      <strong style={{ color: "var(--text-secondary)" }}>Rules used:</strong> Own posts are used first when at least 10 match; otherwise competitor posts are used, cascading from same category &amp; format → same format → all posts on platform.
                     </div>
-                    <details data-testid="tab-details-format" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        Pool lookup cascades from same category and format, to same format, to all posts on the platform (minimum 10 real posts).
-                      </p>
-                    </details>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far
+                    </div>
+                    {!hasGlobalSamples ? (
+                      <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>{NO_LINKED_POSTS_LINE}</p>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                        {Object.entries(breakdown.by_format || {}).map(([key, row]) => (
+                          <div key={key} style={{ padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
+                            <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", display: "block", textTransform: "capitalize" }}>{key.replace(/_/g, " ")}</span>
+                            <span style={{ fontSize: "15px", fontWeight: "800", color: "var(--accent-cyan)" }}>
+                              {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
+                            </span>
+                            <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>{row.count} linked posts</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {activeTab === "timing" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      Posting during stronger historical day-and-hour slots nudges the estimate slightly upward; slower slots nudge it slightly downward.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px" }}>
-                      {[
-                        { key: "peak", label: "Strong posting slot" },
-                        { key: "baseline", label: "Average posting slot" },
-                        { key: "off_peak", label: "Slower posting slot" },
-                      ].map(({ key, label }) => {
-                        const item = breakdown.by_timing_fit?.[key] || { count: 0, mape: null };
-                        return (
-                          <div key={key} style={{ padding: "16px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}>
-                            <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "4px" }}>{label}</span>
-                            <span style={{ fontSize: "18px", fontWeight: "800", color: "var(--accent-cyan)" }}>
-                              {item.mape != null ? `Off by ~${item.mape}%` : "No linked posts yet"}
-                            </span>
-                            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px" }}>
-                              Across all linked posts: <strong style={{ color: "#fff" }}>{item.count}</strong>
-                            </p>
-                          </div>
-                        );
-                      })}
+                    <ThisVideoBox
+                      label="Posting time score"
+                      value={hasTiming ? `${Number(prediction.timingScore).toFixed(2)}×` : "not available"}
+                      detail={timingBucketLk
+                        ? `Window evaluated: ${timingBucketLk}.`
+                        : "No day/hour bucket with at least 5 real posts was available, so timing stayed neutral (1.00×)."}
+                    />
+                    <div data-testid="modal-thresholds-timing" style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.55 }}>
+                      <strong style={{ color: "var(--text-secondary)" }}>Rules used:</strong> Peak window (&gt;1.05), Baseline window (0.95–1.05), Off-peak (&lt;0.95). Bounded between 0.90× and 1.10× using percentile rank across buckets with at least 5 posts.
                     </div>
-                    <details data-testid="tab-details-timing" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        Peak Window (&gt;1.05 score), Baseline Window (0.95–1.05 score), Off-Peak Window (&lt;0.95 score). Bounded between 0.90 and 1.10 from buckets with at least 5 posts.
-                      </p>
-                    </details>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far
+                    </div>
+                    {!hasGlobalSamples ? (
+                      <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>{NO_LINKED_POSTS_LINE}</p>
+                    ) : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+                        {[
+                          { key: "peak", label: "Peak window" },
+                          { key: "baseline", label: "Baseline window" },
+                          { key: "off_peak", label: "Off-peak window" },
+                        ].map(({ key, label }) => {
+                          const row = breakdown.by_timing?.[key] || { count: 0, mape: null };
+                          return (
+                            <div key={key} style={{ padding: "12px", borderRadius: "8px", background: "rgba(0,0,0,0.25)", border: "1px solid var(--border-subtle)" }}>
+                              <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", display: "block" }}>{label}</span>
+                              <span style={{ fontSize: "15px", fontWeight: "800", color: "var(--accent-cyan)" }}>
+                                {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
+                              </span>
+                              <span style={{ fontSize: "11px", color: "var(--text-muted)", display: "block" }}>{row.count} linked posts</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {activeTab === "platform" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      Each platform is forecast separately using its own comparison pool and posting-time history.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: "14px" }}>
+                    <ThisVideoBox
+                      label={`Platform (${selectedPlatformName})`}
+                      value={hasPool ? `${poolSize} posts in pool` : "not available"}
+                      detail={selectedPlatformKey === "facebook" || selectedPlatformKey === "youtube"
+                        ? `${selectedPlatformName} forecasts use real historical posts; automatic 24h–30d tracking is not enabled yet.`
+                        : `${selectedPlatformName} forecasts use real historical posts and support automatic 24h / 72h / 7d / 30d checkpoint tracking.`}
+                    />
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far (all platforms)
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: "10px" }}>
                       {platformRows.map((row) => (
                         <div
                           key={row.id}
                           data-testid={`modal-platform-row-${row.id}`}
-                          style={{ padding: "16px", borderRadius: "10px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}
+                          style={{ padding: "12px", borderRadius: "8px", background: "rgba(0, 0, 0, 0.25)", border: "1px solid var(--border-subtle)" }}
                         >
-                          <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "4px" }}>
+                          <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", display: "block", marginBottom: "3px" }}>
                             {row.label}
                           </span>
-                          <span style={{ fontSize: "18px", fontWeight: "800", color: "var(--pass)" }}>
+                          <span style={{ fontSize: "14px", fontWeight: "800", color: row.mape != null ? "var(--pass)" : "var(--text-muted)" }}>
                             {row.mape != null ? `Off by ~${row.mape}%` : "No linked posts yet"}
                           </span>
-                          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "6px" }}>
-                            Across all linked posts: <strong style={{ color: "#fff" }}>{row.count}</strong>
+                          <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+                            {row.count} linked posts
                           </p>
                         </div>
                       ))}
                     </div>
-                    <details data-testid="tab-details-platform" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        Automatic 24h / 72h / 7d / 30d checkpoint tracking currently runs for TikTok and Instagram; Facebook and YouTube links are saved without automatic tracking.
-                      </p>
-                    </details>
                   </div>
                 )}
 
                 {activeTab === "calibration" && (
                   <div>
-                    <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                      Once enough linked posts finish tracking, past over- or under-estimates gently nudge future forecasts up or down.
-                    </p>
+                    <ThisVideoBox
+                      label="Past-result adjustment"
+                      value={formatMetricValue(calDisplay?.label)}
+                      detail={calDisplay?.detail || "No past-result adjustment recorded for this forecast."}
+                    />
+                    <div data-testid="modal-thresholds-calibration" style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "14px", lineHeight: 1.55 }}>
+                      <strong style={{ color: "var(--text-secondary)" }}>Rules used:</strong> Calibration starts once at least 5 linked posts finish 7-day tracking on a platform/format, gently nudging future midpoints up or down (bounded 0.70× to 1.30×).
+                    </div>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: "8px" }}>
+                      Accuracy so far
+                    </div>
                     {(!data?.calibrationFactors || data.calibrationFactors.length === 0) ? (
-                      <p style={{ fontSize: "13px", color: "var(--text-muted)", padding: "12px 0" }}>
-                        No past-result adjustments are active yet.
-                      </p>
+                      <p style={{ fontSize: "12px", color: "var(--text-muted)" }}>{NO_LINKED_POSTS_LINE}</p>
                     ) : (
                       <div style={{ overflowX: "auto", borderRadius: "10px", border: "1px solid var(--border-subtle)", background: "rgba(0, 0, 0, 0.2)" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "12px" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
                           <thead>
-                            <tr style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--text-muted)", fontSize: "11px", fontWeight: "700", borderBottom: "1px solid var(--border-subtle)" }}>
-                              <th style={{ padding: "10px 14px" }}>Platform</th>
-                              <th style={{ padding: "10px 14px" }}>Format</th>
-                              <th style={{ padding: "10px 14px" }}>Category</th>
-                              <th style={{ padding: "10px 14px", textAlign: "right" }}>Adjustment</th>
-                              <th style={{ padding: "10px 14px", textAlign: "right" }}>Linked posts</th>
-                              <th style={{ padding: "10px 14px", textAlign: "right" }}>Avg error</th>
+                            <tr style={{ borderBottom: "1px solid var(--border-subtle)", color: "var(--text-muted)" }}>
+                              <th style={{ padding: "8px 12px" }}>Platform</th>
+                              <th style={{ padding: "8px 12px" }}>Format</th>
+                              <th style={{ padding: "8px 12px" }}>Adjustment</th>
+                              <th style={{ padding: "8px 12px" }}>Linked posts</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {data.calibrationFactors.map((row) => (
-                              <tr key={row.id} style={{ borderBottom: "1px solid rgba(255, 255, 255, 0.04)" }}>
-                                <td style={{ padding: "10px 14px", fontWeight: "700", color: "#fff" }}>{formatPlatformDisplayName(row.platform)}</td>
-                                <td style={{ padding: "10px 14px", color: "var(--text-secondary)" }}>
-                                  {row.content_type === "__ALL__" ? "All formats" : (row.content_type || "\u2014")}
-                                </td>
-                                <td style={{ padding: "10px 14px", color: "var(--text-secondary)" }}>
-                                  {row.product_category === "__ALL__" ? "All categories" : (row.product_category || "\u2014")}
-                                </td>
-                                <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: "700", color: "var(--accent-cyan)" }}>
-                                  {formatCalibrationAdjustment(row.calibration_factor).label}
-                                </td>
-                                <td style={{ padding: "10px 14px", textAlign: "right", color: "#fff" }}>{row.sample_count}</td>
-                                <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: "600", color: "var(--pass)" }}>
-                                  {row.mean_absolute_percentage_error !== null && row.mean_absolute_percentage_error !== undefined
-                                    ? `${Number(row.mean_absolute_percentage_error).toFixed(1)}%`
-                                    : "not available"}
-                                </td>
+                            {data.calibrationFactors.map((cf, i) => (
+                              <tr key={i} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                                <td style={{ padding: "8px 12px", fontWeight: "700", color: "#fff" }}>{formatPlatformDisplayName(cf.platform)}</td>
+                                <td style={{ padding: "8px 12px", color: "var(--text-secondary)" }}>{cf.content_type}</td>
+                                <td style={{ padding: "8px 12px", fontWeight: "700", color: "var(--accent-cyan)" }}>{formatCalibrationAdjustment(cf.calibration_factor).label}</td>
+                                <td style={{ padding: "8px 12px", color: "var(--text-secondary)" }}>{cf.sample_count}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     )}
-                    <details data-testid="tab-details-calibration" style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)" }}>
-                      <summary style={{ cursor: "pointer", fontWeight: "700", color: "var(--text-secondary)" }}>Show details</summary>
-                      <p style={{ marginTop: "8px", lineHeight: 1.5 }}>
-                        Stored in prediction_calibration with a 3-tier cascade requiring at least 5 evaluated linked posts. Discrete adjustments are +12% (1.12×) when underpredicting by &gt;35%, -12% (0.88×) when overpredicting by &gt;35%, else 1.00×.
-                      </p>
-                    </details>
                   </div>
                 )}
               </>

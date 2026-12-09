@@ -874,40 +874,37 @@ export default function AnalyzerPage() {
         maxUploadMb={maxUploadMb}
         optionalChecksRow={(
           <div className="analyzer-row-checks" data-testid="optional-checks">
-            <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>OPTIONAL CHECKS:</span>
-            <div className="analyzer-chip-group">
-              <div className="analyzer-chip-row" style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "flex-start" }}>
-                {OPTIONAL_CHECKS.map((check) => {
-                  const isOn = optionalCheckIds.includes(check.id);
-                  return (
-                    <div key={check.id} style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
-                      <button
-                        type="button"
-                        className="analyzer-chip"
-                        data-size="sm"
-                        title={check.hint}
-                        aria-pressed={isOn}
-                        data-testid={`optional-check-${check.id}`}
-                        onClick={() => setOptionalCheckIds((prev) => (
-                          prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
-                        ))}
-                      >
-                        {check.label}
-                      </button>
-                      <span
-                        data-testid={`optional-check-hint-${check.id}`}
-                        style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35, maxWidth: "280px" }}
-                      >
-                        {check.hint}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <span className="analyzer-hint" data-testid="optional-checks-hint">
-              {optionalCheckIds.length === 0 ? "Off by default" : `(${optionalCheckIds.length} selected)`}
+            <span className="analyzer-checks-label" style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+              OPTIONAL CHECKS
             </span>
+            <div className="analyzer-checks-grid">
+              {OPTIONAL_CHECKS.map((check) => {
+                const isOn = optionalCheckIds.includes(check.id);
+                return (
+                  <div key={check.id} className="analyzer-check-item">
+                    <button
+                      type="button"
+                      className="analyzer-chip"
+                      data-size="sm"
+                      title={check.hint}
+                      aria-pressed={isOn}
+                      data-testid={`optional-check-${check.id}`}
+                      onClick={() => setOptionalCheckIds((prev) => (
+                        prev.includes(check.id) ? prev.filter((id) => id !== check.id) : [...prev, check.id]
+                      ))}
+                    >
+                      {check.label}
+                    </button>
+                    <span
+                      data-testid={`optional-check-hint-${check.id}`}
+                      className="analyzer-check-desc"
+                    >
+                      {check.hint}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         analyzing={analyzing}

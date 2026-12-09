@@ -129,7 +129,7 @@ test("ReportForecastCard renders plain-language forecast, older report, and lock
     onOpenDiagnostics: () => {},
   }));
 
-  assert.ok(screen.getByText("Likely range after 7 days"));
+  assert.ok(screen.getByText(/TikTok — likely range after 7 days/));
   assert.ok(screen.getByText(/Most likely around 8,200 views/));
   assert.ok(screen.getByText("Estimate strength"));
   assert.ok(screen.getByText("Overlap with recent posts"));
@@ -225,19 +225,13 @@ test("DiagnosticBreakdownModal renders selected platform summary for all four pl
   }));
 
   await waitFor(() => assert.ok(!screen.queryByText(/Loading past results/)));
-  assert.ok(screen.getByText(/No linked post results yet/));
+  assert.ok(screen.getByTestId("modal-no-linked-posts").textContent.includes("No linked posts yet"));
   assert.equal(screen.getByTestId("diagnostics-modal-title").textContent, "How this forecast is calculated");
   assert.ok(screen.getByText("This video on TikTok"));
   assert.match(screen.getByTestId("modal-selected-range").textContent, /5,000 - 14,500 views/);
   assert.match(screen.getByTestId("modal-factor-pool").textContent, /32 posts/);
   assert.match(screen.getByTestId("modal-factor-calibration").textContent, /Not adjusted yet/);
   assert.ok(screen.getAllByText(/Across all linked posts/).length > 0);
-
-  const detailsEls = document.querySelectorAll("details");
-  assert.ok(detailsEls.length > 0);
-  for (const el of detailsEls) {
-    assert.equal(el.open, false);
-  }
 
   fireEvent.click(screen.getByTestId("diagnostics-tab-platform"));
   assert.ok(screen.getByTestId("modal-platform-row-tiktok").textContent.includes("TikTok"));
