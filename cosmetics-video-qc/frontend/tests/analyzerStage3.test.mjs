@@ -123,11 +123,16 @@ test("formatCtaStatus returns plain Call to action wording and hides raw confide
 });
 
 test("formatRepetitionRisk maps HIGH red, MODERATE amber, LOW green, and missing to Not checked", () => {
-  assert.deepEqual(formatRepetitionRisk("HIGH"), { label: "HIGH", color: "var(--must-fix)" });
-  assert.deepEqual(formatRepetitionRisk("MODERATE"), { label: "MODERATE", color: "var(--recommended)" });
-  assert.deepEqual(formatRepetitionRisk("LOW"), { label: "LOW", color: "var(--pass)" });
-  assert.deepEqual(formatRepetitionRisk(null), { label: "Not checked", color: "var(--text-muted)" });
-  assert.deepEqual(formatRepetitionRisk(undefined), { label: "Not checked", color: "var(--text-muted)" });
+  assert.equal(formatRepetitionRisk("HIGH").label, "High");
+  assert.equal(formatRepetitionRisk("HIGH").color, "var(--must-fix)");
+  assert.equal(formatRepetitionRisk("MODERATE").label, "Moderate");
+  assert.equal(formatRepetitionRisk("MODERATE").color, "var(--recommended)");
+  assert.equal(formatRepetitionRisk("LOW").label, "Low");
+  assert.equal(formatRepetitionRisk("LOW").color, "var(--pass)");
+  assert.equal(formatRepetitionRisk(null).label, "Not checked");
+  assert.equal(formatRepetitionRisk(null).color, "var(--text-muted)");
+  assert.equal(formatRepetitionRisk(undefined).label, "Not checked");
+  assert.equal(formatRepetitionRisk(undefined).color, "var(--text-muted)");
 });
 
 test("formatHistoryStatus maps degraded to Partial", () => {

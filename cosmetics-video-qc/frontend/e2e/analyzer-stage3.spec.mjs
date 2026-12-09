@@ -173,7 +173,7 @@ test("Stage 3 verdict, grouped findings, CTA, AI suggestions order, repetition r
   await expect(page.getByTestId("cta-status")).not.toContainText("confidence:");
   await expect(page.getByTestId("cta-status")).not.toContainText("narrative=present");
 
-  await expect(page.getByTestId("repetition-risk-value")).toHaveText("HIGH");
+  await expect(page.getByTestId("repetition-risk-value")).toHaveText("High");
   await expect(page.getByTestId("repetition-risk-value")).toHaveCSS("color", "rgb(239, 68, 68)");
 
   await expect(page.getByTestId("whatif-pool-tier")).toHaveText("Same format");

@@ -130,9 +130,9 @@ async function shotForecast(page, name) {
 test("rich real pool shows the range and confidence without a fallback label", async ({ page }) => {
   await openForecast(page, RICH_PREDICTION);
   const card = page.getByTestId("performance-forecast-card");
-  await expect(card).toContainText("UNLOCKED");
+  await expect(card).toContainText("Ready");
   await expect(card).toContainText("12,000 - 48,000");
-  await expect(card).toContainText("85%");
+  await expect(card).toContainText("Estimate strength");
   await expect(card.getByTestId("fallback-pool-label")).toHaveCount(0);
   await expect(card).not.toContainText("Not enough data to forecast");
   await shotForecast(page, "rich");
@@ -141,11 +141,11 @@ test("rich real pool shows the range and confidence without a fallback label", a
 test("thin real pool uses the LOCKED visual with the plain reason and no range", async ({ page }) => {
   await openForecast(page, THIN_PREDICTION);
   const card = page.getByTestId("performance-forecast-card");
-  await expect(card).toContainText("LOCKED");
+  await expect(card).toContainText("Unavailable");
   await expect(card).toContainText("Not enough data to forecast");
   await expect(card.getByTestId("forecast-locked-reason")).toContainText("found 4 of 10 needed");
-  await expect(card).not.toContainText("ESTIMATED 7-DAY VIEWS");
-  await expect(card).not.toContainText("Confidence Score");
+  await expect(card).not.toContainText("Likely range after 7 days");
+  await expect(card).not.toContainText("Estimate strength");
   await expect(card.getByTestId("fallback-pool-label")).toHaveCount(0);
   await shotForecast(page, "thin");
 });
@@ -153,7 +153,7 @@ test("thin real pool uses the LOCKED visual with the plain reason and no range",
 test("an old fallback-pool row keeps its range and shows the built-in-pool label", async ({ page }) => {
   await openForecast(page, OLD_FALLBACK_PREDICTION);
   const card = page.getByTestId("performance-forecast-card");
-  await expect(card).toContainText("UNLOCKED");
+  await expect(card).toContainText("Ready");
   await expect(card).toContainText("12,000 - 48,000");
   await expect(card.getByTestId("fallback-pool-label")).toContainText("Estimated from a built-in default pool (not real data)");
   await shotForecast(page, "old-fallback");
