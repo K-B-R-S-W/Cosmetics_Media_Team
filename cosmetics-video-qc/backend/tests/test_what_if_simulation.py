@@ -198,6 +198,30 @@ def test_cross_environment_parity_against_vectors(test_vectors):
     assert s7_fc.p75_views == s7_spec["expected_outcome"]["p75"]
 
 
+def test_skewed_right_tail_pool_keeps_low_end_above_zero():
+    skewed = [1000, 1200, 1500, 1800, 2000, 2200, 3000, 20000, 50000, 100000]
+    fc = PerformancePredictor.predict_performance(
+        platform="tiktok",
+        own_post_views=skewed,
+        competitor_post_views=[],
+        novelty_result=NoveltyScoreResult(novelty_score=55.0, repetition_risk="MODERATE"),
+        presenter_signature=PresenterSignature(
+            cluster_id=None,
+            is_new_presenter=True,
+            confidence_spread_multiplier=1.45,
+            narrative_note="New presenter",
+        ),
+        timing_score=1.0,
+        calibration_factor=1.0,
+        qc_passed=True,
+        product_category="skincare",
+    )
+    assert fc.p25_views == 1204
+    assert fc.p50_views == 1890
+    assert fc.p75_views == 19703
+    assert fc.p25_views > 0
+
+
 def test_fetch_comparable_pools_cascades():
     mock_supabase = MagicMock()
     mock_builder = MagicMock()

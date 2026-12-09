@@ -146,6 +146,26 @@ test("calibration factor still scales the real median multiplicatively", () => {
   assert.equal(Math.round(calibrated.p50_views / 1.2), uncalibrated.p50_views);
 });
 
+test("skewed right-tail pool keeps low end above 0 and matches backend formula", () => {
+  const skewed = [1000, 1200, 1500, 1800, 2000, 2200, 3000, 20000, 50000, 100000];
+  const res = predictPerformance({
+    platform: "tiktok",
+    productCategory: "skincare",
+    ownPostViews: skewed,
+    competitorPostViews: [],
+    noveltyRisk: "MODERATE",
+    noveltyScore: 55,
+    presenterSignature: { clusterId: null, isNewPresenter: true, confidenceSpreadMultiplier: 1.45 },
+    timingScore: 1.0,
+    calibrationFactor: 1.0,
+    qcPassed: true,
+  });
+  assert.equal(res.p25_views, 1204);
+  assert.equal(res.p50_views, 1890);
+  assert.equal(res.p75_views, 19703);
+  assert.ok(res.p25_views > 0);
+});
+
 test("the small-sample badge only appears near the minimum or beside a thin pool", () => {
   assert.equal(SMALL_SAMPLE_LABEL, "Estimate based on a small sample");
   assert.equal(isSmallSample({ ownMatchTier: "fallback_pool" }), true);
