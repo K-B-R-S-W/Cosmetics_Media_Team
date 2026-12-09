@@ -983,6 +983,7 @@ export default function AnalyzerPage() {
             reportData={reportData}
             verdictView={verdictView}
             verdictColors={verdictColors}
+            classificationMissing={classificationMissing}
             reportIsDegraded={reportIsDegraded}
             degradedCount={degradedCount}
             unavailableNames={unavailableNames}
@@ -994,40 +995,6 @@ export default function AnalyzerPage() {
             pdfNotice={pdfNotice}
             onExportPdf={exportReportPdf}
           />
-
-          {reportData.aiSuggestions?.items?.length > 0 && (
-            <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "24px", marginBottom: REPORT_CARD_GAP }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions</h3>
-                <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  {reportData.aiSuggestions.items.length} suggestion{reportData.aiSuggestions.items.length === 1 ? "" : "s"}
-                </span>
-              </div>
-              <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "14px" }}>
-                These are AI-written suggestions, not measured checks. They do not change the verdict, the FIX/CHECK counts or the prediction lock.
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                {reportData.aiSuggestions.items.map(item => (
-                  <div key={item.id} data-testid="ai-suggestion" style={{
-                    padding: "16px 18px", borderRadius: "8px", background: "rgba(0,0,0,0.25)",
-                    border: "1px dashed var(--border-subtle)",
-                  }}>
-                    <div style={{ display: "flex", gap: "10px", alignItems: "baseline", marginBottom: "4px", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                        {item.timestamp}
-                      </span>
-                      <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                        {item.agentLabel || item.agent}
-                      </span>
-                      <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{AI_SUGGESTION_LABEL}</span>
-                    </div>
-                    <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#fff", marginBottom: "4px" }}>{item.title}</h4>
-                    <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{item.evidence}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Platform Report Tabs */}
           <div data-testid="platform-report-tabs" style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap", rowGap: "8px" }}>
@@ -1052,7 +1019,45 @@ export default function AnalyzerPage() {
           <div className="report-body-grid" style={{ display: "grid", gap: REPORT_CARD_GAP }}>
             <div style={{ display: "flex", flexDirection: "column", gap: REPORT_CARD_GAP, minWidth: 0 }}>
             {/* Findings List & Technical quality */}
-            <ReportFindingsSection reportData={reportData} />
+            <ReportFindingsSection
+              reportData={reportData}
+              reportIsDegraded={reportIsDegraded}
+              degradedCount={degradedCount}
+              unavailableNames={unavailableNames}
+              aiSuggestionsSlot={reportData.aiSuggestions?.items?.length > 0 ? (
+                <div data-testid="ai-suggestions" className="glass-panel" style={{ padding: "24px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <h3 style={{ fontSize: "15px", fontWeight: "700" }}>AI suggestions</h3>
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                      {reportData.aiSuggestions.items.length} suggestion{reportData.aiSuggestions.items.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginBottom: "14px" }}>
+                    These are AI-written suggestions, not measured checks. They do not change the verdict, the Must fix / To check counts or the prediction lock.
+                  </p>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                    {reportData.aiSuggestions.items.map(item => (
+                      <div key={item.id} data-testid="ai-suggestion" style={{
+                        padding: "16px 18px", borderRadius: "8px", background: "rgba(0,0,0,0.25)",
+                        border: "1px dashed var(--border-subtle)",
+                      }}>
+                        <div style={{ display: "flex", gap: "10px", alignItems: "baseline", marginBottom: "4px", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                            {item.timestamp}
+                          </span>
+                          <span style={{ fontSize: "10px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                            {item.agentLabel || item.agent}
+                          </span>
+                          <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{AI_SUGGESTION_LABEL}</span>
+                        </div>
+                        <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#fff", marginBottom: "4px" }}>{item.title}</h4>
+                        <p style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{item.evidence}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            />
 
             <div className="glass-panel" data-testid="timeline-card" style={{ padding: "24px" }}>
               {/* Camera & Transition Timeline (P3.2 whole-video events) */}

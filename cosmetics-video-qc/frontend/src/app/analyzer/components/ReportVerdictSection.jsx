@@ -2,11 +2,13 @@
 
 import { AlertCircle, AlertTriangle, Check, Download, Sparkles, XCircle } from "lucide-react";
 import { shouldShowAiFindersOffNote } from "@/lib/reportMapping";
+import { buildVerdictSummary, formatAudioLevel, formatClassificationLabel } from "../analyzerHelpers";
 
 export default function ReportVerdictSection({
   reportData,
   verdictView,
   verdictColors,
+  classificationMissing = false,
   reportIsDegraded,
   degradedCount,
   unavailableNames,
@@ -18,6 +20,18 @@ export default function ReportVerdictSection({
   pdfNotice,
   onExportPdf,
 }) {
+  const verdictSummary = buildVerdictSummary({
+    mustFixCount: reportData.mustFixCount,
+    recommendedCount: reportData.recommendedCount,
+    reportIsDegraded,
+  });
+  const classificationLabel = formatClassificationLabel(reportData.classification, classificationMissing);
+  const audioLevel = formatAudioLevel(reportData.audioLoudness, reportData.audioTruePeak);
+  const audioColor = audioLevel.tone === "pass"
+    ? "var(--pass)"
+    : audioLevel.tone === "warn"
+      ? "var(--recommended)"
+      : "#fff";
   return (
     <>
       <div className="glass-panel" data-testid="verdict-card" style={{ padding: "24px", marginTop: "24px", marginBottom: "24px" }}>
@@ -38,60 +52,47 @@ export default function ReportVerdictSection({
                 <h2 data-testid="overall-verdict" style={{ fontSize: "20px", fontWeight: "800", color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>
                   Overall Verdict: {verdictView.label}
                 </h2>
-                <span data-testid="verdict-tone-badge" style={{
+                <span data-testid="classification-badge" style={{
                   fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
-                  background: verdictColors.background,
-                  color: verdictColors.color,
-                  border: `1px solid ${verdictColors.border}`,
+                  background: "rgba(6, 182, 212, 0.15)",
+                  color: "var(--brand)",
+                  border: "1px solid rgba(6, 182, 212, 0.3)",
                 }}>
-                  {verdictView.label}
+                  {classificationLabel}
                 </span>
-                {reportData.classification && (
-                  <span data-testid="classification-badge" style={{
-                    fontSize: "11px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px",
-                    background: "rgba(6, 182, 212, 0.15)",
-                    color: "var(--brand)",
-                    border: "1px solid rgba(6, 182, 212, 0.3)",
-                  }}>
-                    {reportData.classification.contentType?.toUpperCase()}
-                    {reportData.classification.confidence != null && ` (${reportData.classification.confidence}%)`}
-                  </span>
-                )}
               </div>
-              <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
-                {reportIsDegraded ? "Results below are partial." : reportData.summary}
+              <p data-testid="verdict-summary" style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "4px" }}>
+                {verdictSummary}
               </p>
             </div>
           </div>
 
           <div style={{ display: "flex", gap: "20px", alignItems: "flex-start", flexWrap: "wrap", justifyContent: "flex-end", minWidth: 0, rowGap: "10px" }}>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-fix-block">
-              <span data-testid="verdict-fix-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>FIX</span>
+              <span data-testid="verdict-fix-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>Must fix</span>
               <p data-testid="verdict-fix-count" style={{ fontSize: "20px", lineHeight: "26px", fontWeight: "800", color: reportData.mustFixCount > 0 ? "var(--must-fix)" : "#fff" }}>
                 {reportData.mustFixCount}
               </p>
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center" }} data-testid="verdict-check-block">
-              <span data-testid="verdict-check-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>CHECK</span>
+              <span data-testid="verdict-check-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>To check</span>
               <p data-testid="verdict-check-count" style={{
                 fontSize: "20px",
                 lineHeight: "26px",
                 fontWeight: "800",
-                color: reportIsDegraded && reportData.mustFixCount === 0 ? "var(--recommended)" : "var(--accent-pink)",
+                color: "var(--recommended)",
               }}>
                 {reportData.recommendedCount}
               </p>
             </div>
             <div data-testid="verdict-loudness" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", textAlign: "center", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
-              <span data-testid="verdict-loudness-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>LOUDNESS</span>
-              <p data-testid="verdict-loudness-value" style={{ fontSize: "14px", lineHeight: "26px", fontWeight: "700", color: "#fff" }}>
-                {reportData.audioLoudness !== null && reportData.audioLoudness !== undefined && !isNaN(reportData.audioLoudness)
-                  ? `${reportData.audioLoudness} LUFS`
-                  : "Not measured"}
+              <span data-testid="verdict-loudness-label" style={{ fontSize: "11px", lineHeight: "14px", color: "var(--text-muted)", fontWeight: "700" }}>Audio</span>
+              <p data-testid="verdict-loudness-value" style={{ fontSize: "14px", lineHeight: "26px", fontWeight: "700", color: audioColor }}>
+                {audioLevel.label}
               </p>
-              {reportData.audioTruePeak !== null && reportData.audioTruePeak !== undefined && (
-                <p style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
-                  {reportData.audioTruePeak} dBTP true peak
+              {audioLevel.detail && (
+                <p data-testid="verdict-loudness-detail" style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
+                  {audioLevel.detail}
                 </p>
               )}
             </div>
