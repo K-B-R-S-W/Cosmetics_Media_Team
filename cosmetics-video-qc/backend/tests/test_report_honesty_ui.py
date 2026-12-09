@@ -78,13 +78,21 @@ def test_a_report_without_the_flag_gets_no_note():
     assert not [s for s in sections if s["kind"] == "note"]
 
 
+def _analyzer_source() -> str:
+    analyzer_dir = BACKEND.parent / "frontend" / "src" / "app" / "analyzer"
+    files = [
+        analyzer_dir / "page.jsx",
+        analyzer_dir / "analyzerHelpers.js",
+        *sorted((analyzer_dir / "components").glob("*.jsx")),
+    ]
+    return "\n".join(path.read_text(encoding="utf-8") for path in files if path.exists())
+
+
 # --------------------------------------------------------------------------- #
 # the analyzer: badge only for a real measurement
 # --------------------------------------------------------------------------- #
 def test_the_analyzer_does_not_badge_a_null_metric():
-    page = (BACKEND.parent / "frontend" / "src" / "app" / "analyzer" / "page.jsx").read_text(
-        encoding="utf-8"
-    )
+    page = _analyzer_source()
     # RUN 7: the metric row always has one pill, but a null value never gets a
     # measured rating: it gets the neutral NOT MEASURED pill, and a measured
     # value with no rating gets NOT RATED.
@@ -95,9 +103,7 @@ def test_the_analyzer_does_not_badge_a_null_metric():
 
 
 def test_the_analyzer_lists_the_check_names():
-    page = (BACKEND.parent / "frontend" / "src" / "app" / "analyzer" / "page.jsx").read_text(
-        encoding="utf-8"
-    )
+    page = _analyzer_source()
     assert 'data-testid="unavailable-check-names"' in page
     assert "unavailableNames.join" in page
 
