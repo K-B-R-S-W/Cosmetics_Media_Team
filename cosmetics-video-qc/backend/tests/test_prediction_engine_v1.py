@@ -74,7 +74,7 @@ def test_orchestrator_prediction_pipeline_cascading_and_persistence():
 
     assert "prediction_run_id" in res
     assert res["platform"] == "tiktok"
-    assert set(artifacts["predictions"].keys()) == {"tiktok", "instagram", "facebook"}
+    assert set(artifacts["predictions"].keys()) == {"tiktok", "instagram", "facebook", "youtube"}
     assert res["p50"] > 0
     assert res["own_match_tier"] in ("product_category+content_type", "content_type", "platform_only", "fallback_pool")
     assert res["novelty_penalty_pct"] == 0.0

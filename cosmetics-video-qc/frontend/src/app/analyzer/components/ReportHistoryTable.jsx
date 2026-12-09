@@ -56,7 +56,6 @@ export default function ReportHistoryTable({
               <col style={{ width: "112px" }} />
               <col style={{ width: "164px" }} />
               <col style={{ width: "88px" }} />
-              <col style={{ width: "150px" }} />
             </colgroup>
             <thead>
               <tr>
@@ -149,14 +148,6 @@ export default function ReportHistoryTable({
                         }}
                       >
                         {job.mustFixCount}
-                      </span>
-                    </td>
-                    <td style={{ minWidth: 0 }}>
-                      <span
-                        className="history-truncate"
-                        title={job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
-                      >
-                        {job.platformsLabel || (job.platforms.length > 0 ? job.platforms.join(", ") : "unknown")}
                       </span>
                     </td>
                   </tr>

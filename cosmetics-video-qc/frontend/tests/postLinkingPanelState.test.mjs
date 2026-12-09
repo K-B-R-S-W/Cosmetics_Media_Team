@@ -88,12 +88,12 @@ test("PostLinkingPanel resets link state and platform badge when switching repor
   assertNoUndefinedErrors();
 });
 
-test("analyzer/page.jsx passes report-scoped key and platform, and PostLinkingPanel anchors publishedAt empty", () => {
+test("analyzer/page.jsx passes report-scoped key and predictions, and PostLinkingPanel anchors publishedAt empty", () => {
   const match = analyzerSrc.match(/<PostLinkingPanel[\s\S]*?\/>/);
   assert.ok(match, "Expected <PostLinkingPanel ... /> in analyzer/page.jsx");
   const jsx = match[0];
   assert.match(jsx, /\bkey=\{/, "PostLinkingPanel must have a key prop so state never carries over between saved reports");
-  assert.match(jsx, /\bplatform=\{/, "PostLinkingPanel must receive the prediction platform prop");
+  assert.match(jsx, /\bpredictions=\{/, "PostLinkingPanel must receive the per-platform predictions map");
   assert.match(panelSrc, /\[publishedAt, setPublishedAt\] = useState\(""\)/);
   assert.doesNotMatch(panelSrc, /getDefaultPublishDateTime/);
 });

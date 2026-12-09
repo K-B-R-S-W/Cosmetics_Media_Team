@@ -19,6 +19,8 @@ import {
   Share2,
 } from "lucide-react";
 
+import { FORECAST_PLATFORM_LIST } from "../analyzer/analyzerHelpers";
+
 function getCheckpointBadge(cp, isLinked) {
   const actualStatus = cp?.actualStatus || cp?.data?.status || null;
   const jobStatus = cp?.jobStatus || null;
@@ -55,10 +57,12 @@ function formatPlatformLabel(platform) {
   return platform ? String(platform) : null;
 }
 
-export default function PostLinkingPanel({
+function SinglePlatformLinkRow({
   predictionRunId = null,
   jobId = null,
   platform = null,
+  autoTracking = true,
+  embedded = false,
   initialUrl = null,
   initialPlatformPostId = null,
   initialLinkedAt = null,
@@ -91,6 +95,7 @@ export default function PostLinkingPanel({
 
   const fetchCheckpoints = async (isActive = null) => {
     const checkActive = typeof isActive === "function" ? isActive : () => true;
+    if (!autoTracking) return;
     if (!predictionRunId && !jobId) return;
     setCheckpointsLoading(true);
     try {
@@ -125,13 +130,13 @@ export default function PostLinkingPanel({
     setUnlinkError(null);
     setCheckpoints([]);
 
-    if (predictionRunId || jobId) {
+    if (autoTracking && (predictionRunId || jobId)) {
       fetchCheckpoints(() => active);
     }
     return () => {
       active = false;
     };
-  }, [predictionRunId, jobId, initialUrl, initialPlatformPostId, initialLinkedAt]);
+  }, [predictionRunId, jobId, initialUrl, initialPlatformPostId, initialLinkedAt, autoTracking]);
 
   const handleLinkPost = async (e) => {
     e.preventDefault();
@@ -178,8 +183,12 @@ export default function PostLinkingPanel({
 
       setLinkedUrl(data.publishedPostUrl);
       setLinkedAt(data.postLinkedAt);
-      setSuccessMsg("Video successfully linked to published post! Actual tracking activated.");
-      fetchCheckpoints();
+      setSuccessMsg(
+        autoTracking
+          ? "Video successfully linked to published post! Actual tracking activated."
+          : "Video successfully linked to published post. No automatic tracking yet for this platform.",
+      );
+      if (autoTracking) fetchCheckpoints();
       if (onLinkUpdated) onLinkUpdated(data);
     } catch (err) {
       setError(err.message);
@@ -226,7 +235,7 @@ export default function PostLinkingPanel({
       setShowUnlinkModal(false);
       setAdminKey("");
       setSuccessMsg("Post unlinked by admin override.");
-      fetchCheckpoints();
+      if (autoTracking) fetchCheckpoints();
       if (onLinkUpdated) onLinkUpdated({ publishedPostUrl: null, postLinkedAt: null });
     } catch (err) {
       setUnlinkError(err.message);
@@ -238,9 +247,16 @@ export default function PostLinkingPanel({
 
   return (
     <div
-      className="glass-panel"
+      className={embedded ? undefined : "glass-panel"}
       data-testid={`post-linking-panel-${String(platform || "unknown").toLowerCase()}`}
-      style={{ padding: "24px" }}
+      style={embedded
+        ? {
+            padding: "18px",
+            borderRadius: "12px",
+            background: "rgba(0, 0, 0, 0.22)",
+            border: "1px solid var(--border-subtle)",
+          }
+        : { padding: "24px" }}
     >
       {/* Header */}
       <div
@@ -561,38 +577,59 @@ export default function PostLinkingPanel({
               <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
                 <span>Linked: {linkedAt ? new Date(linkedAt).toLocaleString() : "Recently"}</span>
                 <span>•</span>
-                <span style={{ color: "var(--pass)", fontWeight: "600" }}>Automatic refetch active</span>
+                {autoTracking ? (
+                  <span style={{ color: "var(--pass)", fontWeight: "600" }}>Automatic refetch active</span>
+                ) : (
+                  <span
+                    data-testid={`link-row-no-tracking-${String(platform || "unknown").toLowerCase()}`}
+                    style={{ color: "var(--text-muted)", fontWeight: "600" }}
+                  >
+                    No automatic tracking yet
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-            <button
-              onClick={fetchCheckpoints}
-              disabled={checkpointsLoading}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "8px",
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-secondary)",
-                fontSize: "12px",
-                fontWeight: "600",
-                cursor: checkpointsLoading ? "not-allowed" : "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                transition: "all var(--duration-fast) var(--ease-out)",
-              }}
-            >
-              <RefreshCw size={14} className={checkpointsLoading ? "animate-spin" : ""} /> Refresh Actuals
-            </button>
-          </div>
+          {autoTracking && (
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
+              <button
+                onClick={fetchCheckpoints}
+                disabled={checkpointsLoading}
+                style={{
+                  padding: "6px 14px",
+                  borderRadius: "8px",
+                  background: "rgba(255, 255, 255, 0.06)",
+                  border: "1px solid var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  cursor: checkpointsLoading ? "not-allowed" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  transition: "all var(--duration-fast) var(--ease-out)",
+                }}
+              >
+                <RefreshCw size={14} className={checkpointsLoading ? "animate-spin" : ""} /> Refresh Actuals
+              </button>
+            </div>
+          )}
         </div>
       )}
 
+      {!autoTracking && !isLinked && (
+        <p
+          data-testid={`link-row-no-tracking-${String(platform || "unknown").toLowerCase()}`}
+          style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "10px" }}
+        >
+          No automatic tracking yet — your link will still be saved.
+        </p>
+      )}
+
       {/* 4-Checkpoint Tracking Grid */}
-      <div style={{ marginTop: "20px" }}>
+      {autoTracking && (
+      <div data-testid="checkpoints-grid" style={{ marginTop: "20px" }}>
         <h4 style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
           <Calendar size={14} color="var(--accent-cyan)" /> Checkpoint Schedule (24h, 72h, 7d, 30d)
         </h4>
@@ -740,6 +777,7 @@ export default function PostLinkingPanel({
           })}
         </div>
       </div>
+      )}
 
       {/* Admin Unlink Modal */}
       {showUnlinkModal && (
@@ -891,4 +929,171 @@ export default function PostLinkingPanel({
       )}
     </div>
   );
+}
+
+function MultiPlatformPostLinkingPanel({ jobId = null, predictions }) {
+  const initialLinked = () => {
+    const map = {};
+    for (const { id } of FORECAST_PLATFORM_LIST) {
+      map[id] = Boolean(predictions?.[id]?.publishedPostUrl);
+    }
+    return map;
+  };
+
+  const [selectedPlatforms, setSelectedPlatforms] = useState([]);
+  const [linkedMap, setLinkedMap] = useState(initialLinked);
+
+  useEffect(() => {
+    setSelectedPlatforms([]);
+    setLinkedMap(() => {
+      const map = {};
+      for (const { id } of FORECAST_PLATFORM_LIST) {
+        map[id] = Boolean(predictions?.[id]?.publishedPostUrl);
+      }
+      return map;
+    });
+  }, [jobId, predictions]);
+
+  const isSelected = (id) => Boolean(linkedMap[id] || selectedPlatforms.includes(id));
+
+  const togglePlatform = (id) => {
+    const pred = predictions?.[id] || null;
+    if (!pred || !pred.id) return;
+    if (linkedMap[id]) return;
+    setSelectedPlatforms((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const activeRows = FORECAST_PLATFORM_LIST.filter(({ id }) => {
+    const pred = predictions?.[id] || null;
+    return Boolean(pred && pred.id && isSelected(id));
+  });
+
+  return (
+    <div className="glass-panel" data-testid="video-post-linking-panel" style={{ padding: "24px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div
+            style={{
+              padding: "10px",
+              borderRadius: "10px",
+              background: "rgba(6, 182, 212, 0.12)",
+              color: "var(--accent-cyan)",
+              border: "1px solid rgba(6, 182, 212, 0.25)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Link2 size={18} />
+          </div>
+          <div>
+            <h3 style={{ fontSize: "16px", fontWeight: "700", color: "#fff" }}>
+              Video &amp; Post Performance Linking
+            </h3>
+            <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "2px" }}>
+              Select the platforms where you posted this video to link URLs and track results.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div
+        data-testid="link-platform-chips"
+        style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: activeRows.length > 0 ? "20px" : "0" }}
+      >
+        {FORECAST_PLATFORM_LIST.map(({ id, label }) => {
+          const pred = predictions?.[id] || null;
+          const hasRun = Boolean(pred && pred.id);
+          const isLinked = Boolean(linkedMap[id]);
+          const active = hasRun && isSelected(id);
+          const disabledNote = !pred
+            ? "No forecast for this older report"
+            : !pred.id
+              ? "Not enough data"
+              : null;
+
+          return (
+            <button
+              key={id}
+              type="button"
+              data-testid={`link-platform-chip-${id}`}
+              aria-pressed={active}
+              disabled={!hasRun}
+              title={disabledNote || (isLinked ? `${label} is linked (unlink to remove)` : `Toggle ${label}`)}
+              onClick={() => togglePlatform(id)}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: "2px",
+                padding: "8px 14px",
+                borderRadius: "10px",
+                fontSize: "12px",
+                fontWeight: "700",
+                cursor: !hasRun ? "not-allowed" : isLinked ? "default" : "pointer",
+                opacity: !hasRun ? 0.5 : 1,
+                background: active ? "rgba(6, 182, 212, 0.16)" : "rgba(255, 255, 255, 0.04)",
+                border: active ? "1px solid var(--accent-cyan)" : "1px solid var(--border-subtle)",
+                color: active ? "#fff" : "var(--text-secondary)",
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <span>{label}</span>
+                {isLinked && (
+                  <span style={{ fontSize: "10px", color: "var(--pass)", fontWeight: "700" }}>
+                    Linked
+                  </span>
+                )}
+              </span>
+              {disabledNote && (
+                <span style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "500" }}>
+                  {disabledNote}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeRows.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {activeRows.map(({ id, autoTracking }) => {
+            const pred = predictions[id];
+            return (
+              <SinglePlatformLinkRow
+                key={`${jobId || "job"}-${id}-${pred.id}`}
+                predictionRunId={pred.id}
+                jobId={jobId}
+                platform={id}
+                autoTracking={autoTracking}
+                embedded={true}
+                initialUrl={pred.publishedPostUrl}
+                initialPlatformPostId={pred.publishedPlatformPostId}
+                initialLinkedAt={pred.postLinkedAt}
+                predictedP50={pred.p50}
+                predictedP25={pred.p25}
+                predictedP75={pred.p75}
+                onLinkUpdated={(data) => {
+                  const nowLinked = Boolean(data?.publishedPostUrl);
+                  setLinkedMap((prev) => ({ ...prev, [id]: nowLinked }));
+                  if (nowLinked) {
+                    setSelectedPlatforms((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                  }
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PostLinkingPanel(props) {
+  if (props.predictions && typeof props.predictions === "object") {
+    return <MultiPlatformPostLinkingPanel jobId={props.jobId} predictions={props.predictions} />;
+  }
+  return <SinglePlatformLinkRow {...props} />;
 }

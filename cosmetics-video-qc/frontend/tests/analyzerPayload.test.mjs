@@ -13,7 +13,7 @@ setupDom();
 const { render, screen, fireEvent, waitFor, cleanup } = await import("@testing-library/react");
 const AnalyzerPage = (await import("../src/app/analyzer/page.jsx")).default;
 
-const ALL_PLATFORMS = ["tiktok", "instagram", "facebook"];
+const ALL_PLATFORMS = ["tiktok", "instagram", "facebook", "youtube"];
 
 class FakeXHR {
   constructor() {

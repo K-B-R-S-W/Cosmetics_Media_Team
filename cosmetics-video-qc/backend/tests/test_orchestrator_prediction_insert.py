@@ -117,11 +117,11 @@ def test_orchestrator_creates_three_platform_runs_with_canonical_names():
         result = orchestrator._run_prediction_engine(ctx, artifacts)
 
     assert mock_pres.call_count == 1
-    assert set(artifacts["predictions"].keys()) == {"tiktok", "instagram", "facebook"}
+    assert set(artifacts["predictions"].keys()) == {"tiktok", "instagram", "facebook", "youtube"}
     assert result == artifacts["predictions"]["tiktok"]
-    assert [row["platform"] for row in inserted_runs] == ["tiktok", "instagram", "facebook"]
+    assert [row["platform"] for row in inserted_runs] == ["tiktok", "instagram", "facebook", "youtube"]
     assert all(row["run_type"] == "automated_post_qc" for row in inserted_runs)
-    assert len(inserted_features) == 3
+    assert len(inserted_features) == 4
 
 
 def test_orchestrator_isolates_insufficient_data_and_errors_per_platform():
@@ -186,4 +186,65 @@ def test_orchestrator_isolates_insufficient_data_and_errors_per_platform():
     assert artifacts["predictions"]["instagram"]["prediction_run_id"] is None
     assert artifacts["predictions"]["facebook"]["status"] == "error"
     assert artifacts["predictions"]["facebook"]["prediction_run_id"] is None
-    assert [row["platform"] for row in inserted_runs] == ["tiktok"]
+    assert artifacts["predictions"]["youtube"]["status"] == "ok"
+    assert [row["platform"] for row in inserted_runs] == ["tiktok", "youtube"]
+
+
+def test_orchestrator_youtube_insufficient_still_saves_other_three():
+    inserted_runs = []
+    db = MagicMock()
+
+    def _table(name):
+        tbl = MagicMock()
+        if name == "prediction_runs":
+            tbl.insert.side_effect = lambda row: (inserted_runs.append(row), MagicMock())[1]
+        return tbl
+
+    db.table.side_effect = _table
+
+    def _pools_for(*, platform, **_kwargs):
+        if platform == "youtube":
+            return SimpleNamespace(
+                own_post_views=[],
+                competitor_post_views=[1000, 2000],
+                own_match_tier="no_data",
+                competitor_match_tier="insufficient",
+                matched_own_posts=[],
+                matched_comp_posts=[],
+            )
+        return _make_pools()
+
+    ctx = JobContext(
+        job_id="11111111-1111-4111-8111-111111111111",
+        video_id="22222222-2222-4222-8222-222222222222",
+        video_path="dummy.mp4",
+        target_platforms=["tiktok", "instagram", "facebook", "youtube"],
+    )
+    artifacts = {
+        "classification": {"content_type": "product", "product_category": "skincare"},
+        "intelligence": {
+            "novelty_result": NoveltyScoreResult(novelty_score=85.0, repetition_risk="LOW"),
+            "presenter_signature": PresenterSignature(
+                cluster_id=None,
+                is_new_presenter=False,
+                confidence_spread_multiplier=1.0,
+                narrative_note="Voiceover",
+            ),
+        },
+        "findings": {"items": []},
+    }
+
+    orchestrator = AnalysisOrchestrator()
+    with (
+        patch("db.client.get_db", return_value=db),
+        patch("worker.orchestrator.fetch_calibration_factor", return_value=1.0),
+        patch("worker.orchestrator.fetch_comparable_pools", side_effect=_pools_for),
+        patch("worker.orchestrator.get_timing_fit", return_value={"note": ""}),
+        patch("worker.orchestrator.generate_prediction_narrative", return_value="Forecast."),
+    ):
+        primary = orchestrator._run_prediction_engine(ctx, artifacts)
+
+    assert primary["platform"] == "tiktok"
+    assert artifacts["predictions"]["youtube"]["status"] == "insufficient_data"
+    assert artifacts["predictions"]["youtube"]["prediction_run_id"] is None
+    assert [row["platform"] for row in inserted_runs] == ["tiktok", "instagram", "facebook"]

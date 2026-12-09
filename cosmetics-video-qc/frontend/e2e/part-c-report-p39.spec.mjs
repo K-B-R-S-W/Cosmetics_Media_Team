@@ -274,8 +274,7 @@ test("F8 history shows the date, platforms and stripped filename", async ({ page
   const table = page.locator("table");
   await expect(table).toContainText("blur-heavy.mp4");
   await expect(table).toContainText("2026-11-04");
-  await expect(table).toContainText("tiktok");
-  await expect(table).toContainText("instagram, tiktok");
+  await expect(table).not.toContainText("PLATFORMS");
   await expect(table).toContainText("Incomplete review");
   await expect(table).not.toContainText("123e4567-e89b-12d3-a456-426614174000_");
 

@@ -38,24 +38,27 @@ export const ANALYZER_PLATFORMS = [
   { id: "tiktok", label: "TikTok" },
   { id: "instagram", label: "Instagram" },
   { id: "facebook", label: "Facebook" },
+  { id: "youtube", label: "YouTube" },
 ];
 
 export const FORECAST_PLATFORM_LIST = [
   { id: "tiktok", label: "TikTok", autoTracking: true },
   { id: "instagram", label: "Instagram", autoTracking: true },
   { id: "facebook", label: "Facebook", autoTracking: false },
+  { id: "youtube", label: "YouTube", autoTracking: false },
 ];
 
-function canonicalAnalyzerPlatform(platform) {
+export function canonicalAnalyzerPlatform(platform) {
   const raw = String(platform || "").trim().toLowerCase();
   if (raw === "tiktok" || raw === "tt") return "tiktok";
   if (raw === "instagram" || raw === "ig" || raw === "instagram_reels" || raw === "instagram_reel") return "instagram";
   if (raw === "facebook" || raw === "fb" || raw === "facebook_reels" || raw === "facebook_reel") return "facebook";
+  if (raw === "youtube" || raw === "yt" || raw === "youtube_shorts" || raw === "youtube_short") return "youtube";
   return null;
 }
 
 export function normalizeReportPredictions(reportData) {
-  const result = { tiktok: null, instagram: null, facebook: null };
+  const result = { tiktok: null, instagram: null, facebook: null, youtube: null };
   if (!reportData || typeof reportData !== "object") return result;
 
   if (reportData.predictions && typeof reportData.predictions === "object") {
@@ -77,6 +80,7 @@ export function defaultForecastPlatform(reportData) {
   if (preds.tiktok) return "tiktok";
   if (preds.instagram) return "instagram";
   if (preds.facebook) return "facebook";
+  if (preds.youtube) return "youtube";
   return "tiktok";
 }
 

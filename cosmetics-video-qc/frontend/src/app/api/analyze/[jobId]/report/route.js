@@ -252,7 +252,7 @@ export async function GET(request, { params }) {
       for (const plat of FORECAST_PLATFORMS) {
         predictions[plat] = buildPlatformPrediction(rawPredictions[plat] || null, plat);
       }
-      primaryPrediction = predictions.tiktok || predictions.instagram || predictions.facebook || null;
+      primaryPrediction = predictions.tiktok || predictions.instagram || predictions.facebook || predictions.youtube || null;
     } else if (prediction) {
       const legacyPlatform = canonicalRunPlatform(
         prediction.platform || (predRunRows && predRunRows[0]?.platform),

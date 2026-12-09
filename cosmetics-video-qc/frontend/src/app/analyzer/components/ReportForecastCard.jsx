@@ -105,7 +105,7 @@ export default function ReportForecastCard({
                     <span style={{ fontSize: "13px", fontWeight: "700" }}>{label}</span>
                     {!autoTracking && (
                       <span
-                        data-testid="facebook-no-tracking-note"
+                        data-testid={`${id}-no-tracking-note`}
                         style={{ fontSize: "10px", color: "var(--text-muted)", fontWeight: "600" }}
                       >
                         No automatic tracking yet

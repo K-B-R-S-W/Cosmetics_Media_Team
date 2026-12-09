@@ -148,8 +148,10 @@ test("PostLinkingPanel shows platform badge, empty required publish date, and re
 
   await page.getByText("report-b-unlinked.mp4").click();
 
-  await expect(badge).toHaveText("TikTok");
   await expect(page.getByText("https://www.instagram.com/reel/SAVED_A/")).toHaveCount(0);
+  await page.getByTestId("link-platform-chip-tiktok").click();
+
+  await expect(badge).toHaveText("TikTok");
 
   const dtInput = page.locator('input[type="datetime-local"]');
   await expect(dtInput).toBeVisible();

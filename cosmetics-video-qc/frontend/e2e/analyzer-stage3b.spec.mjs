@@ -10,12 +10,11 @@ const BASE_REPORT = JSON.parse(
     "utf8",
   ),
 );
-const JOB_ID = BASE_REPORT.jobId;
-const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function mountReport(page, { report, onLinkPost = null } = {}) {
+async function mountReport(page, { report, historyJobs = [], onLinkPost = null } = {}) {
   await page.addInitScript((jobId) => {
-    window.localStorage.setItem("qc_active_job", JSON.stringify({ jobId, platforms: ["tiktok", "instagram", "facebook"] }));
+    window.localStorage.setItem("qc_active_job", JSON.stringify({ jobId, platforms: ["tiktok", "instagram", "facebook", "youtube"] }));
   }, report.jobId);
   await page.route(new RegExp(`/api/analyze/${report.jobId}/status(\\?.*)?$`), (route) => route.fulfill(json({
     status: "completed",
@@ -23,10 +22,10 @@ async function mountReport(page, { report, onLinkPost = null } = {}) {
     progressPct: 100,
     createdAt: "2026-11-23T03:04:00Z",
     onDemandWorker: false,
-    targetPlatforms: ["tiktok", "instagram", "facebook"],
+    targetPlatforms: ["tiktok", "instagram", "facebook", "youtube"],
   })));
   await page.route(new RegExp(`/api/analyze/${report.jobId}/report(\\?.*)?$`), (route) => route.fulfill(json(report)));
-  await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: [] })));
+  await page.route(/\/api\/analyze\/history(\?.*)?$/, (route) => route.fulfill(json({ jobs: historyJobs })));
   await page.route(/\/api\/settings\/qc-ai-findings(\?.*)?$/, (route) => route.fulfill(json({ state: "off" })));
   await page.route(/\/api\/health(\?.*)?$/, (route) => route.fulfill(json({
     status: "ok",
@@ -37,7 +36,10 @@ async function mountReport(page, { report, onLinkPost = null } = {}) {
   await page.route(/\/api\/prediction\/checkpoints(\?.*)?$/, (route) => route.fulfill(json({ success: true, checkpoints: [], statusGrid: [] })));
   await page.route(/\/api\/prediction\/link-post(\?.*)?$/, async (route) => {
     const body = route.request().postDataJSON();
-    if (onLinkPost) onLinkPost(body);
+    if (onLinkPost) {
+      const override = onLinkPost(body);
+      if (override) return route.fulfill(override);
+    }
     return route.fulfill(json({
       success: true,
       predictionRunId: body.predictionRunId,
@@ -78,7 +80,7 @@ async function mountReport(page, { report, onLinkPost = null } = {}) {
   await expect(page.getByTestId("overall-verdict")).toBeVisible();
 }
 
-test("Stage 3B three forecasts, insufficient platform, and linking Instagram without touching TikTok", async ({ page }) => {
+test("Stage 3C four forecasts, YouTube insufficient, multi-select linking, lookalike YouTube rejection, and no History PLATFORMS column", async ({ page }) => {
   const tiktokPred = {
     id: "run-tiktok-1",
     platform: "tiktok",
@@ -112,18 +114,35 @@ test("Stage 3B three forecasts, insufficient platform, and linking Instagram wit
     actualCheckpoints: [],
   };
   const facebookPred = {
-    id: null,
+    id: "run-facebook-1",
     platform: "facebook",
     contentType: "product",
     productCategory: "skincare",
-    p25: null,
-    p50: null,
-    p75: null,
-    confidence: null,
-    status: "insufficient_data",
-    reason: "Not enough real Facebook posts yet.",
+    p25: 1200,
+    p50: 2100,
+    p75: 3900,
+    confidence: 85,
+    status: "ok",
     noveltyRisk: "LOW",
     calibrationFactor: 1.0,
+    narrative: "Facebook forecast narrative.",
+    publishedPostUrl: null,
+    actualCheckpoints: [],
+  };
+  const youtubePred = {
+    id: "run-youtube-1",
+    platform: "youtube",
+    contentType: "product",
+    productCategory: "skincare",
+    p25: 900,
+    p50: 1500,
+    p75: 2800,
+    confidence: 85,
+    status: "ok",
+    noveltyRisk: "LOW",
+    calibrationFactor: 1.0,
+    narrative: "YouTube forecast narrative.",
+    publishedPostUrl: null,
     actualCheckpoints: [],
   };
 
@@ -144,51 +163,94 @@ test("Stage 3B three forecasts, insufficient platform, and linking Instagram wit
         tiktok: tiktokPred,
         instagram: instagramPred,
         facebook: facebookPred,
+        youtube: youtubePred,
       },
     },
-    onLinkPost: (body) => linkCalls.push(body),
+    historyJobs: [
+      {
+        id: "hist-1",
+        job_id: BASE_REPORT.jobId,
+        video_id: "vid-1",
+        status: "completed",
+        verdict: "READY",
+        must_fix_count: 0,
+        created_at: "2026-11-23T03:04:00Z",
+        videos: { filename: "jade_roller.mp4" },
+        analysis_jobs: { created_by_email: "media@cosmetics.lk" },
+      },
+    ],
+    onLinkPost: (body) => {
+      linkCalls.push(body);
+      if (body.platform === "youtube" && /notyoutube\.com/.test(body.publishedPostUrl)) {
+        return json({ error: "URL host (notyoutube.com) does not match this prediction's platform (youtube)." }, 400);
+      }
+      return null;
+    },
   });
 
-  await expect(page.getByText("TARGET PLATFORMS:")).toHaveCount(0);
-  await expect(page.getByTestId("platform-report-tabs")).toHaveCount(0);
-  await expect(page.getByTestId("verdict-summary")).toHaveText("The checks that ran found no issues.");
+  await expect(page.getByTestId("history-table")).not.toContainText("PLATFORMS");
 
   const card = page.getByTestId("performance-forecast-card");
   await expect(card).toContainText("Expected 7-day views");
   await expect(page.getByTestId("forecast-platform-row-tiktok")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("forecast-platform-row-tiktok")).toContainText("5,000 - 14,500");
-  await expect(page.getByTestId("forecast-platform-row-tiktok")).toContainText("typical ~8,200");
   await expect(page.getByTestId("forecast-platform-row-instagram")).toContainText("2,200 - 6,100");
-  await expect(page.getByTestId("forecast-platform-row-instagram")).toContainText("typical ~3,600");
-  await expect(page.getByTestId("forecast-platform-row-facebook")).toContainText("Not enough data");
+  await expect(page.getByTestId("forecast-platform-row-facebook")).toContainText("1,200 - 3,900");
+  await expect(page.getByTestId("forecast-platform-row-youtube")).toContainText("900 - 2,800");
   await expect(page.getByTestId("facebook-no-tracking-note")).toHaveText("No automatic tracking yet");
+  await expect(page.getByTestId("youtube-no-tracking-note")).toHaveText("No automatic tracking yet");
 
-  await page.getByTestId("forecast-platform-row-instagram").click();
-  await expect(page.getByTestId("forecast-platform-row-instagram")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("forecast-narrative")).toContainText("Instagram forecast narrative.");
+  // Single multi-select linking panel: nothing selected by default
+  const linkingPanel = page.getByTestId("video-post-linking-panel");
+  await expect(linkingPanel).toBeVisible();
+  for (const id of ["tiktok", "instagram", "facebook", "youtube"]) {
+    await expect(page.getByTestId(`link-platform-chip-${id}`)).toHaveAttribute("aria-pressed", "false");
+  }
+  await expect(page.getByTestId("post-linking-panel-tiktok")).toHaveCount(0);
 
-  await page.getByTestId("forecast-platform-row-facebook").click();
-  await expect(page.getByTestId("forecast-locked-reason")).toContainText("Not enough real Facebook posts yet.");
+  // Select all four chips
+  for (const id of ["tiktok", "instagram", "facebook", "youtube"]) {
+    await page.getByTestId(`link-platform-chip-${id}`).click();
+    await expect(page.getByTestId(`link-platform-chip-${id}`)).toHaveAttribute("aria-pressed", "true");
+  }
 
-  await page.getByTestId("forecast-platform-row-tiktok").click();
+  // Facebook & YouTube show "No automatic tracking yet" and NO checkpoints grid
+  const fbPanel = page.getByTestId("post-linking-panel-facebook");
+  const ytPanel = page.getByTestId("post-linking-panel-youtube");
+  await expect(fbPanel.getByTestId("checkpoints-grid")).toHaveCount(0);
+  await expect(ytPanel.getByTestId("checkpoints-grid")).toHaveCount(0);
+  await expect(fbPanel).toContainText("No automatic tracking yet");
+  await expect(ytPanel).toContainText("No automatic tracking yet");
 
-  const ttPanel = page.getByTestId("post-linking-panel-tiktok");
+  // Reject lookalike YouTube URL
+  await ytPanel.locator('input[type="url"]').fill("https://notyoutube.com/shorts/1");
+  await ytPanel.locator('input[type="datetime-local"]').fill("2026-12-08T10:00");
+  await ytPanel.getByRole("button", { name: /link published post/i }).click();
+  await expect(ytPanel).toContainText("does not match");
+
+  // Link Instagram + Facebook; TikTok stays untouched and linked chips cannot be deselected
   const igPanel = page.getByTestId("post-linking-panel-instagram");
-  await expect(ttPanel).toBeVisible();
-  await expect(igPanel).toBeVisible();
-  await expect(page.getByTestId("post-linking-panel-facebook")).toHaveCount(0);
-
+  const ttPanel = page.getByTestId("post-linking-panel-tiktok");
   await igPanel.locator('input[type="url"]').fill("https://www.instagram.com/reel/ABC123/");
   await igPanel.locator('input[type="datetime-local"]').fill("2026-12-08T10:00");
   await igPanel.getByRole("button", { name: /link published post/i }).click();
-
   await expect(igPanel).toContainText("Video successfully linked");
-  expect(linkCalls).toHaveLength(1);
-  expect(linkCalls[0].predictionRunId).toBe("run-instagram-1");
-  expect(linkCalls[0].platform).toBe("instagram");
-  await expect(ttPanel.locator('input[type="url"]')).toHaveValue("");
 
-  const outDir = path.join(here, "..", "test-results", "stage3b-after");
+  await fbPanel.locator('input[type="url"]').fill("https://www.facebook.com/reel/999/");
+  await fbPanel.locator('input[type="datetime-local"]').fill("2026-12-08T10:00");
+  await fbPanel.getByRole("button", { name: /link published post/i }).click();
+  await expect(fbPanel).toContainText("No automatic tracking yet");
+
+  await expect(ttPanel.locator('input[type="url"]')).toHaveValue("");
+  // Clicking linked Instagram chip cannot deselect it
+  await page.getByTestId("link-platform-chip-instagram").click();
+  await expect(page.getByTestId("link-platform-chip-instagram")).toHaveAttribute("aria-pressed", "true");
+  expect(linkCalls.map((c) => [c.predictionRunId, c.platform])).toEqual([
+    ["run-youtube-1", "youtube"],
+    ["run-instagram-1", "instagram"],
+    ["run-facebook-1", "facebook"],
+  ]);
+
+  const outDir = path.join(here, "..", "test-results", "stage3c-after");
   fs.mkdirSync(outDir, { recursive: true });
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(viewport);
@@ -198,10 +260,14 @@ test("Stage 3B three forecasts, insufficient platform, and linking Instagram wit
       path: path.join(outDir, `forecast-${viewport.width}x${viewport.height}.png`),
       animations: "disabled",
     });
+    await linkingPanel.screenshot({
+      path: path.join(outDir, `linking-${viewport.width}x${viewport.height}.png`),
+      animations: "disabled",
+    });
   }
 });
 
-test("Stage 3B older single-forecast report shows forecast under its platform and missing note for others", async ({ page }) => {
+test("Stage 3C YouTube too little data and older single-forecast report disable missing chips", async ({ page }) => {
   const legacyIg = {
     id: "run-legacy-ig",
     platform: "instagram",
@@ -231,6 +297,15 @@ test("Stage 3B older single-forecast report shows forecast under its platform an
         tiktok: null,
         instagram: legacyIg,
         facebook: null,
+        youtube: {
+          id: null,
+          platform: "youtube",
+          status: "insufficient_data",
+          reason: "Not enough YouTube posts yet.",
+          p25: null,
+          p50: null,
+          p75: null,
+        },
       },
     },
   });
@@ -238,9 +313,11 @@ test("Stage 3B older single-forecast report shows forecast under its platform an
   await expect(page.getByTestId("forecast-platform-row-tiktok")).toContainText("No forecast for this older report");
   await expect(page.getByTestId("forecast-platform-row-instagram")).toContainText("1,800 - 5,200");
   await expect(page.getByTestId("forecast-platform-row-facebook")).toContainText("No forecast for this older report");
-  await expect(page.getByTestId("post-linking-panel-instagram")).toBeVisible();
-  await expect(page.getByTestId("post-linking-panel-tiktok")).toHaveCount(0);
+  await expect(page.getByTestId("forecast-platform-row-youtube")).toContainText("Not enough data");
 
-  await page.getByTestId("forecast-platform-row-tiktok").click();
-  await expect(page.getByTestId("forecast-older-report-missing")).toContainText("No forecast for this older report");
+  await expect(page.getByTestId("link-platform-chip-tiktok")).toBeDisabled();
+  await expect(page.getByTestId("link-platform-chip-tiktok")).toContainText("No forecast for this older report");
+  await expect(page.getByTestId("link-platform-chip-facebook")).toBeDisabled();
+  await expect(page.getByTestId("link-platform-chip-youtube")).toBeDisabled();
+  await expect(page.getByTestId("link-platform-chip-instagram")).toBeEnabled();
 });
