@@ -920,6 +920,10 @@ option {
   font-size: 12px;
 }
 .history-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-secondary);
   text-align: left;
   padding: 8px 10px;
   font-size: 10px;
@@ -927,6 +931,18 @@ option {
   color: var(--text-muted);
   white-space: nowrap;
   font-weight: 700;
+}
+.collapsible-card-details > summary::-webkit-details-marker {
+  display: none;
+}
+.collapsible-chevron {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.collapsible-card-details[open] .collapsible-chevron {
+  transform: rotate(90deg);
 }
 .history-table td {
   padding: 8px 10px;

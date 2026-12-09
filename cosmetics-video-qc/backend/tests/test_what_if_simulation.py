@@ -309,6 +309,23 @@ def test_top_timing_windows_uses_a_real_bucket_with_five_posts():
     assert windows[0]["is_industry_baseline"] is False
 
 
+def test_timing_bucket_parity_vectors():
+    from pathlib import Path
+    from prediction.timing import score_timing_buckets
+
+    vectors_path = Path(__file__).resolve().parents[2] / "shared" / "test_vectors" / "what_if_vectors.json"
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    for case in vectors["timing_bucket_parity"]:
+        actual = score_timing_buckets(case["buckets"], min_sample=case["min_sample"])
+        assert len(actual) == len(case["expected"]), case["name"]
+        for got, exp in zip(actual, case["expected"]):
+            assert got["bucket"] == exp["bucket"], case["name"]
+            assert got["sample_size"] == exp["sample_size"], case["name"]
+            assert got["percentile_vs_other_buckets"] == exp["percentile_vs_other_buckets"], case["name"]
+            assert got["timing_score"] == exp["timing_score"], case["name"]
+
+
+
 def _real_pool_db(count: int = 10):
     rows = [
         {

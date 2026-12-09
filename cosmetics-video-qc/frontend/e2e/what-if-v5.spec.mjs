@@ -145,7 +145,7 @@ test("rich real data shows ranges, a platform range with no gain, and separate a
   await expect(page.getByTestId("scenario-platform-ok")).toBeVisible();
   await expect(page.getByTestId("scenario-platform-ok")).toContainText("Different audience size, not a gain");
   await expect(page.getByTestId("scenario-platform-ok")).not.toContainText("%");
-  await expect(page.getByTestId("scenario-format-not-enough")).toContainText("No data for this format");
+  await expect(page.getByTestId("whatif-skipped-formats")).toContainText("Not enough real posts to compare");
   await expect(page.getByTestId("scenario-timing-not-enough")).toContainText("Not enough data");
   await expect(page.getByTestId("assumptions-group")).toBeVisible();
   await page.getByTestId("assumptions-group").locator("summary").click();

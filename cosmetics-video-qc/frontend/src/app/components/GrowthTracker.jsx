@@ -19,6 +19,41 @@ import GrowthDialog from "./GrowthDialog";
  */
 const METRICS = ["views", "likes", "comments", "shares"];
 const WINDOWS = ["7", "30"];
+const STALE_READING_MS = 14 * 24 * 3600 * 1000;
+
+function formatShortDayMonth(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "Asia/Colombo" });
+}
+
+function spanLabel(mover, windowDays) {
+  if (!mover.fromAt || !mover.toAt) return null;
+  const ms = new Date(mover.toAt).getTime() - new Date(mover.fromAt).getTime();
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const days = ms / (24 * 3600 * 1000);
+  const formatted = days < 10 ? days.toFixed(1) : String(Math.round(days));
+  const win = Number(windowDays);
+  const shorter = Number.isFinite(win) && days < win - 0.5;
+  return shorter ? `over ${formatted} days (shorter than ${win}d window)` : `over ${formatted} days`;
+}
+
+function staleReadingLabel(toAt) {
+  if (!toAt) return null;
+  const ms = new Date(toAt).getTime();
+  if (!Number.isFinite(ms)) return null;
+  if (Date.now() - ms <= STALE_READING_MS) return null;
+  const label = formatShortDayMonth(toAt);
+  return label ? `last read ${label}` : null;
+}
+
+function rangeBadgeStyle(position) {
+  if (position === "within range") return { color: "#34d399", borderColor: "rgba(52,211,153,0.35)" };
+  if (position === "above") return { color: "#a5f3fc", borderColor: "rgba(34,211,238,0.4)" };
+  if (position === "below") return { color: "#fcd34d", borderColor: "rgba(251,191,36,0.35)" };
+  return { color: "var(--text-muted)", borderColor: "var(--border-subtle)" };
+}
 
 function growthX(from, to) {
   if (from === null || to === null || from <= 0) return "--";
@@ -75,12 +110,16 @@ function GrowthThumbnail({ mover }) {
 }
 
 export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
+  const [activeTab, setActiveTab] = useState("competitor");
   const [metric, setMetric] = useState("likes");
   const [windowDays, setWindowDays] = useState("7");
   const [growth, setGrowth] = useState({ windows: {}, postsWithHistory: 0 });
+  const [linkedPosts, setLinkedPosts] = useState([]);
+  const [linkedLoaded, setLinkedLoaded] = useState(false);
   const [caps, setCaps] = useState({ maxItems: 30, maxUsd: 0.25 });
   const [refresh, setRefresh] = useState({ state: "idle", lastFinishedAt: null, lastRefreshedAt: meta.asOf || null, error: null, runId: null });
   const [openMover, setOpenMover] = useState(null);
+  const [openLinked, setOpenLinked] = useState(null);
   const [history, setHistory] = useState(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -93,7 +132,25 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
     }
   }, [metric]);
 
+  const loadLinked = useCallback(async () => {
+    try {
+      const response = await fetch("/api/dashboard/linked-posts");
+      if (response.ok) {
+        const json = await response.json();
+        setLinkedPosts(Array.isArray(json.posts) ? json.posts : []);
+      }
+    } catch (_) {
+    } finally {
+      setLinkedLoaded(true);
+    }
+  }, []);
+
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (activeTab === "linked" && !linkedLoaded) {
+      loadLinked();
+    }
+  }, [activeTab, linkedLoaded, loadLinked]);
 
   useEffect(() => {
     fetch("/api/competitors/posts/refresh")
@@ -164,24 +221,125 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   return (
     <div data-testid="growth-tracker" style={{ marginTop: "16px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff", display: "flex", alignItems: "center", gap: "6px" }}>
-          <ArrowUpRight size={14} color="#22d3ee" /> Post Growth
-        </p>
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          disabled={refreshRunning}
-          data-testid="refresh-metrics"
-          style={{
-            fontSize: "11px", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "5px",
-            padding: "5px 10px", borderRadius: "7px", cursor: refreshRunning ? "not-allowed" : "pointer",
-            background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.35)",
-            color: refreshRunning ? "var(--text-muted)" : "#a5f3fc", opacity: refreshRunning ? 0.7 : 1,
-          }}
-        >
-          <RefreshCw size={12} /> {refreshRunning ? "Refreshing..." : "Refresh metrics"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff", display: "flex", alignItems: "center", gap: "6px" }}>
+            <ArrowUpRight size={14} color="#22d3ee" /> Post Growth
+          </p>
+          <div role="tablist" aria-label="Post growth source" style={{ display: "inline-flex", gap: "4px", padding: "2px", borderRadius: "7px", background: "rgba(0,0,0,0.28)", border: "1px solid var(--border-subtle)" }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "competitor"}
+              data-testid="growth-tab-competitor"
+              onClick={() => setActiveTab("competitor")}
+              style={{
+                fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "5px", border: "none", cursor: "pointer",
+                background: activeTab === "competitor" ? "rgba(34,211,238,0.18)" : "transparent",
+                color: activeTab === "competitor" ? "#a5f3fc" : "var(--text-muted)",
+              }}
+            >
+              Competitor posts
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "linked"}
+              data-testid="growth-tab-linked"
+              onClick={() => setActiveTab("linked")}
+              style={{
+                fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "5px", border: "none", cursor: "pointer",
+                background: activeTab === "linked" ? "rgba(34,211,238,0.18)" : "transparent",
+                color: activeTab === "linked" ? "#a5f3fc" : "var(--text-muted)",
+              }}
+            >
+              Our linked posts
+            </button>
+          </div>
+        </div>
+        {activeTab === "competitor" && (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            disabled={refreshRunning}
+            data-testid="refresh-metrics"
+            style={{
+              fontSize: "11px", fontWeight: "700", display: "inline-flex", alignItems: "center", gap: "5px",
+              padding: "5px 10px", borderRadius: "7px", cursor: refreshRunning ? "not-allowed" : "pointer",
+              background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.35)",
+              color: refreshRunning ? "var(--text-muted)" : "#a5f3fc", opacity: refreshRunning ? 0.7 : 1,
+            }}
+          >
+            <RefreshCw size={12} /> {refreshRunning ? "Refreshing..." : "Refresh metrics"}
+          </button>
+        )}
       </div>
+
+      {activeTab === "linked" ? (
+        <div data-testid="growth-linked-panel" style={{ marginTop: "10px" }}>
+          {linkedLoaded && linkedPosts.length === 0 ? (
+            <p data-testid="growth-linked-empty" style={{ marginTop: "14px", fontSize: "11px", color: "var(--text-muted)" }}>
+              No linked posts yet. Link a published post from an Analyzer report.
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              {linkedPosts.map((post) => {
+                const dateLabel = formatShortDayMonth(post.createdAt || post.postLinkedAt);
+                const hasForecast = Number.isFinite(post.p25) && Number.isFinite(post.p75);
+                return (
+                  <button
+                    key={post.id}
+                    type="button"
+                    data-testid="growth-linked-row"
+                    onClick={() => setOpenLinked(post)}
+                    style={{
+                      display: "flex", flexDirection: "column", gap: "4px",
+                      padding: "8px 10px", borderRadius: "8px", cursor: "pointer", textAlign: "left",
+                      background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", color: "inherit",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                        <span style={{ fontSize: "9px", fontWeight: "800", textTransform: "uppercase", padding: "1px 6px", borderRadius: "999px", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.3)", color: "#a5f3fc" }}>
+                          {post.platform}
+                        </span>
+                        <span style={{ fontSize: "11px", fontWeight: "700", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {post.filename}
+                        </span>
+                        {dateLabel && <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>· {dateLabel}</span>}
+                      </div>
+                      <span style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                        {hasForecast ? `Forecast ${formatCompact(post.p25)} – ${formatCompact(post.p75)}` : "No forecast range"}
+                      </span>
+                    </div>
+                    {!post.autoTracked ? (
+                      <span data-testid="growth-linked-untracked" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                        Linked - not tracked automatically
+                      </span>
+                    ) : (
+                      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                        {["24h", "72h", "7d", "30d"].map((cp) => {
+                          const entry = post.checkpoints?.[cp];
+                          const style = rangeBadgeStyle(entry?.rangePosition);
+                          return (
+                            <span
+                              key={cp}
+                              data-testid={`growth-linked-chip-${cp}`}
+                              style={{ fontSize: "9px", padding: "1px 6px", borderRadius: "999px", border: `1px solid ${style.borderColor}`, color: style.color, whiteSpace: "nowrap" }}
+                            >
+                              {cp} {entry && entry.views != null ? `${formatCompact(entry.views)}${entry.rangePosition ? ` · ${entry.rangePosition}` : ""}` : "--"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
 
       {confirming && (
         <div data-testid="refresh-confirm" style={{ marginTop: "8px", padding: "10px", borderRadius: "8px", border: "1px solid rgba(34,211,238,0.35)", background: "rgba(34,211,238,0.06)", fontSize: "11px", color: "#a5f3fc" }}>
@@ -248,6 +406,13 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
                   <span style={{ color: mover.absolute >= 0 ? "#34d399" : "#fca5a5", marginLeft: "6px", fontWeight: "700" }}>{formatDelta(mover.absolute)}</span>
                   <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>{perDay(mover)}</span>
                 </p>
+                {(spanLabel(mover, windowDays) || staleReadingLabel(mover.toAt)) && (
+                  <p data-testid="growth-row-span" style={{ fontSize: "9px", color: "var(--text-muted)", marginTop: "2px" }}>
+                    {spanLabel(mover, windowDays)}
+                    {spanLabel(mover, windowDays) && staleReadingLabel(mover.toAt) ? " · " : ""}
+                    {staleReadingLabel(mover.toAt)}
+                  </p>
+                )}
                 <div style={{ display: "flex", gap: "4px", marginTop: "4px", flexWrap: "wrap" }} data-testid="growth-chips">
                   {["24h", "72h", "7d", "30d"].map((key) => {
                     const value = mover.checkpoints?.[key];
@@ -275,8 +440,8 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
             : "Not refreshed yet"}
         {refresh.error ? ` · ${refresh.error}` : ""}
       </p>
-
-
+      </>
+      )}
 
       {openMover && (
         <GrowthDialog
@@ -284,6 +449,15 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
           history={history || { snapshots: [] }}
           metric={metric}
           onClose={() => { setOpenMover(null); setHistory(null); }}
+        />
+      )}
+      {openLinked && (
+        <GrowthDialog
+          postTitle={`${openLinked.filename} · ${openLinked.platform}`}
+          history={{ snapshots: openLinked.points || [] }}
+          metric="views"
+          forecastBand={{ p25: openLinked.p25, p50: openLinked.p50, p75: openLinked.p75 }}
+          onClose={() => setOpenLinked(null)}
         />
       )}
     </div>

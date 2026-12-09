@@ -25,7 +25,28 @@ import {
   NOT_ENOUGH_DATA_LABEL,
   SMALL_SAMPLE_LABEL,
 } from "@/lib/whatIfEngine";
+import { evaluateEstimateStrength } from "@/lib/forecastStrength";
+import { formatUtcBucketToSriLanka } from "@/lib/timingBucket";
 import { formatUsedPoolTier } from "../analyzer/analyzerHelpers";
+
+const FORMAT_PLAIN_LABELS = {
+  product: "Product Review / Showcase",
+  tutorial: "Step-by-Step Tutorial",
+  ugc_review: "UGC Real Testimonial",
+  transformation: "Before & After Transformation",
+  routine: "Daily Routine / GRWM",
+  educational: "Educational",
+  testimonial: "Testimonial",
+  trend: "Trend",
+};
+
+function formatContentTypeLabel(rawId, contentTypes = []) {
+  const id = String(rawId || "").trim().toLowerCase();
+  const match = (contentTypes || []).find((c) => String(c.id || "").toLowerCase() === id);
+  if (match?.label) return match.label;
+  if (FORMAT_PLAIN_LABELS[id]) return FORMAT_PLAIN_LABELS[id];
+  return id.replace(/[_-]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 export default function WhatIfSimulator({
   mode = "video_linked",
@@ -196,9 +217,19 @@ export default function WhatIfSimulator({
 
   const baseline = simulationData?.baseline;
   const presenterApplied = simulationData?.presenter_applied || null;
-  const scenarios = simulationData?.scenarios || [];
+  const allScenarios = simulationData?.scenarios || [];
+  const skippedFormats = allScenarios.filter((sc) => sc.scenario_type === "format" && sc.data_status !== "ok");
+  const scenarios = allScenarios.filter((sc) => !(sc.scenario_type === "format" && sc.data_status !== "ok"));
   const assumptions = simulationData?.assumptions || [];
   const baselineOk = baseline?.dataStatus === "ok";
+  const baselineStrength = baseline && baselineOk
+    ? evaluateEstimateStrength({
+        selectedPool: baseline.selectedPool || (baseline.ownPoolSize >= (baseline.minSample || 10) ? "own" : "competitor"),
+        selectedPoolSize: baseline.selectedPoolSize,
+        ownMatchTier: baseline.ownMatchTier,
+        competitorMatchTier: baseline.competitorMatchTier,
+      })
+    : null;
   const smallSample = baseline
     ? isSmallSample({
         ownMatchTier: baseline.ownMatchTier,
@@ -208,6 +239,9 @@ export default function WhatIfSimulator({
         selectedPoolSize: baseline.selectedPoolSize,
       })
     : false;
+  const bestTimingLabel = options.timingWindows.length > 0
+    ? (options.timingWindows[0].bucket_sri_lanka || formatUtcBucketToSriLanka(options.timingWindows[0].bucket) || options.timingWindows[0].bucket)
+    : null;
 
   return (
     <div data-testid="what-if-container" className="what-if-container glass-panel" style={{ padding: "24px", marginTop: "24px" }}>
@@ -227,43 +261,13 @@ export default function WhatIfSimulator({
           </div>
         </div>
 
-        {/* Mode Toggle */}
-        <div style={{ display: "flex", gap: "6px", background: "rgba(0,0,0,0.3)", padding: "4px", borderRadius: "10px", border: "1px solid var(--border-subtle)" }}>
-          {baseContext && (
-            <button
-              onClick={() => setActiveMode("video_linked")}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "8px",
-                fontSize: "12px",
-                fontWeight: "700",
-                border: "none",
-                cursor: "pointer",
-                background: activeMode === "video_linked" ? "var(--accent-pink)" : "transparent",
-                color: activeMode === "video_linked" ? "#fff" : "var(--text-secondary)",
-                transition: "all var(--duration-fast) var(--ease-out)",
-              }}
-            >
-              Video Levers
-            </button>
-          )}
-          <button
-            onClick={() => setActiveMode("pre_production")}
-            style={{
-              padding: "6px 14px",
-              borderRadius: "8px",
-              fontSize: "12px",
-              fontWeight: "700",
-              border: "none",
-              cursor: "pointer",
-              background: activeMode === "pre_production" ? "var(--accent-pink)" : "transparent",
-              color: activeMode === "pre_production" ? "#fff" : "var(--text-secondary)",
-              transition: "all var(--duration-fast) var(--ease-out)",
-            }}
-          >
-            Pre-Production Planner
-          </button>
-        </div>
+        {mode !== "video_linked" && (
+          <div style={{ display: "flex", gap: "6px", background: "rgba(0,0,0,0.3)", padding: "4px", borderRadius: "10px", border: "1px solid var(--border-subtle)" }}>
+            <span style={{ padding: "6px 14px", borderRadius: "8px", fontSize: "12px", fontWeight: "700", background: "var(--accent-pink)", color: "#fff" }}>
+              Pre-Production Planner
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Control Levers Grid */}
@@ -423,8 +427,8 @@ export default function WhatIfSimulator({
             style={{ margin: 0, padding: "9px 10px", borderRadius: "8px", background: "rgba(0,0,0,0.2)", border: "1px solid var(--border-subtle)", fontSize: "11px", color: "var(--text-secondary)", lineHeight: 1.45 }}
           >
             Timing uses the strongest real day/hour bucket with at least 5 posts.
-            {options.timingWindows.length > 0
-              ? ` Best real bucket: ${options.timingWindows[0].bucket} (${options.timingWindows[0].sample_size} posts).`
+            {bestTimingLabel
+              ? ` Best real bucket: ${bestTimingLabel} (${options.timingWindows[0].sample_size} posts).`
               : " No bucket has enough real posts for this platform and format."}
           </p>
         </div>
@@ -477,10 +481,15 @@ export default function WhatIfSimulator({
 
           <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
             <div style={{ textAlign: "right" }}>
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>CONFIDENCE</span>
-              <p style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>
-                {baseline.confidence != null ? `${baseline.confidence}%` : "--"}
+              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>ESTIMATE STRENGTH</span>
+              <p data-testid="whatif-estimate-strength" style={{ fontSize: "14px", fontWeight: "800", color: "#fff" }}>
+                {baselineStrength ? baselineStrength.level : "--"}
               </p>
+              {baselineStrength?.reason && (
+                <p style={{ fontSize: "10px", color: "var(--text-secondary)", marginTop: "2px" }}>
+                  {baselineStrength.reason}
+                </p>
+              )}
             </div>
             <div style={{ textAlign: "right", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>
               <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>COMPARISON GROUP</span>
@@ -598,9 +607,8 @@ export default function WhatIfSimulator({
                         <p style={{ fontSize: "11px", color: "var(--text-secondary)" }}>median {Number(targetRange?.p50).toLocaleString()}</p>
                       </div>
                     </div>
-                    <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px", lineHeight: 1.5 }}>
-                      Target is {sc.target_multiple_of_own_median}× its own median. Baseline is {sc.baseline_multiple_of_own_median}× its own median.
-                      {sc.delta_multiple != null ? ` Relative multiple ${sc.delta_multiple}× (not a percentage gain).` : ""}
+                    <p data-testid="platform-shift-note" style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "10px", lineHeight: 1.5 }}>
+                      {sc.narrative || "Both ranges include the same adjustments, so they are directly comparable."}
                     </p>
                     <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
                       Real pool: {sc.target_pool_size} target posts.
@@ -714,7 +722,7 @@ export default function WhatIfSimulator({
                   {/* Narrative summary */}
                   <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "6px" }}>
                     {sc.scenario_type === "timing"
-                      ? `Real bucket sample: ${sc.sample_size} posts; timing ×${sc.timing_score}.`
+                      ? `Real bucket sample: ${sc.sample_size} posts.`
                       : `Real format pool: ${sc.target_pool_size} posts.`}
                   </p>
                   <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.45, marginTop: "8px" }}>
@@ -757,6 +765,15 @@ export default function WhatIfSimulator({
             );
           })}
         </div>
+        {skippedFormats.length > 0 && (
+          <p
+            data-testid="whatif-skipped-formats"
+            style={{ marginTop: "14px", fontSize: "12px", color: "var(--text-muted)", lineHeight: 1.5 }}
+          >
+            Not enough real posts to compare:{" "}
+            {skippedFormats.map((sc) => formatContentTypeLabel(sc.new_val, options.contentTypes)).join(", ")}.
+          </p>
+        )}
       </div>
 
       <details

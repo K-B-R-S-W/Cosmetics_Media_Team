@@ -129,7 +129,7 @@ test.describe("analyzer optional checks never move the layout", () => {
       // The hint is present in EVERY state: its width is reserved, not removed.
       await expect(page.getByTestId("optional-checks-hint")).toHaveCount(1);
       await setChecks(page, []);
-      await expect(page.getByTestId("optional-checks-hint")).toHaveText("(None selected)");
+      await expect(page.getByTestId("optional-checks-hint")).toHaveText("Off by default");
       await setChecks(page, CHECK_IDS);
       await expect(page.getByTestId("optional-checks-hint")).toHaveText("(2 selected)");
 

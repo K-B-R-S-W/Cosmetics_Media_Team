@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 
 import { comparableWindow, formatDelta, formatGrowthCount, formatPercent, snapshotAtCheckpoint } from "@/lib/postGrowth";
@@ -12,12 +12,17 @@ import { formatCompact } from "@/lib/leaderboard";
  * Every reading comes from `/api/competitors/posts/[postId]/history`; nothing is computed
  * for a metric the platform did not report (a null cell stays "--").
  */
-function LineChart({ snapshots, metric, width = 560, height = 180 }) {
-  // A null reading is skipped, not drawn as 0.
+function LineChart({ snapshots, metric, forecastBand = null, width = 560, height = 180 }) {
   const points = snapshots
     .map((snapshot, index) => ({ snapshot, index, value: snapshot[metric] === null || snapshot[metric] === undefined ? NaN : Number(snapshot[metric]) }))
     .filter((entry) => Number.isFinite(entry.value));
-  if (points.length < 2) {
+  const hasBand = Boolean(
+    forecastBand
+    && metric === "views"
+    && Number.isFinite(Number(forecastBand.p25))
+    && Number.isFinite(Number(forecastBand.p75)),
+  );
+  if (points.length < (hasBand ? 1 : 2)) {
     return (
       <p data-testid="growth-chart-empty" style={{ fontSize: "12px", color: "var(--text-muted)", padding: "24px 0" }}>
         Not enough readings yet. Growth appears after the next scan or refresh.
@@ -26,28 +31,52 @@ function LineChart({ snapshots, metric, width = 560, height = 180 }) {
   }
   const pad = 28;
   const values = points.map((entry) => entry.value);
+  if (hasBand) values.push(Number(forecastBand.p25), Number(forecastBand.p75));
   const min = Math.min(0, ...values);
   const max = Math.max(...values, 1);
   const total = Math.max(1, snapshots.length - 1);
-  const x = (index) => pad + (index / total) * (width - pad - 8);
+  const x = (index) => (snapshots.length <= 1 ? pad + (width - pad - 8) / 2 : pad + (index / total) * (width - pad - 8));
   const y = (value) => height - pad - ((value - min) / (max - min)) * (height - pad - 12);
   const d = points.map((entry, position) => `${position === 0 ? "M" : "L"}${x(entry.index).toFixed(1)},${y(entry.value).toFixed(1)}`).join(" ");
+  const bandTop = hasBand ? y(Number(forecastBand.p75)) : null;
+  const bandBottom = hasBand ? y(Number(forecastBand.p25)) : null;
   return (
     <svg width="100%" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${metric} over time`} data-testid="growth-chart">
+      {hasBand && (
+        <rect
+          data-testid="growth-forecast-band"
+          x={pad}
+          y={bandTop}
+          width={width - pad - 8}
+          height={Math.max(2, bandBottom - bandTop)}
+          fill="rgba(34,211,238,0.14)"
+          stroke="rgba(34,211,238,0.35)"
+          strokeDasharray="4 3"
+        />
+      )}
       <line x1={pad} y1={height - pad} x2={width - 8} y2={height - pad} stroke="rgba(148,163,184,0.3)" />
       <line x1={pad} y1={12} x2={pad} y2={height - pad} stroke="rgba(148,163,184,0.3)" />
       <text x={4} y={16} fontSize="9" fill="var(--text-muted)">{formatCompact(max)}</text>
       <text x={4} y={height - pad} fontSize="9" fill="var(--text-muted)">{formatCompact(min)}</text>
-      <path d={d} fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      {points.length >= 2 && (
+        <path d={d} fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      )}
       {points.map((entry) => (
-        <circle key={entry.index} cx={x(entry.index)} cy={y(entry.value)} r="2.5" fill="#22d3ee" />
+        <circle key={entry.index} cx={x(entry.index)} cy={y(entry.value)} r="3.5" fill="#22d3ee" />
       ))}
     </svg>
   );
 }
 
-export default function GrowthDialog({ postTitle, history, metric = "likes", onClose }) {
+export default function GrowthDialog({ postTitle, history, metric = "likes", forecastBand = null, onClose }) {
   const [localMetric, setLocalMetric] = useState(metric);
+  useEffect(() => {
+    const handleKey = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [onClose]);
   const snapshots = history?.snapshots || [];
   const chosen = localMetric;
   const chips = useMemo(
@@ -72,12 +101,28 @@ export default function GrowthDialog({ postTitle, history, metric = "likes", onC
       aria-label="Post growth"
       data-testid="growth-dialog"
       onKeyDown={(event) => { if (event.key === "Escape") onClose?.(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose?.(); }}
       style={{
-        position: "fixed", inset: 0, zIndex: 60, display: "grid", placeItems: "center",
-        background: "rgba(2,6,23,0.72)", padding: "20px",
+        position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center",
+        background: "rgba(0, 0, 0, 0.8)",
+        backdropFilter: "blur(10px)",
+        WebkitBackdropFilter: "blur(10px)",
+        padding: "20px",
       }}
     >
-      <div className="glass-panel" style={{ width: "min(680px, 100%)", maxHeight: "86vh", overflow: "auto", padding: "22px" }}>
+      <div
+        className="glass-panel"
+        data-testid="growth-dialog-panel"
+        style={{
+          width: "min(680px, 100%)",
+          maxHeight: "86vh",
+          overflow: "auto",
+          padding: "22px",
+          backgroundColor: "var(--bg-secondary)",
+          border: "1px solid var(--border-subtle)",
+          boxShadow: "0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08)",
+        }}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
           <div>
             <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{postTitle || "Post growth"}</h3>
@@ -110,7 +155,13 @@ export default function GrowthDialog({ postTitle, history, metric = "likes", onC
           ))}
         </div>
 
-        <LineChart snapshots={snapshots} metric={chosen} />
+        {forecastBand && Number.isFinite(Number(forecastBand.p25)) && Number.isFinite(Number(forecastBand.p75)) && (
+          <p data-testid="growth-dialog-forecast-band" style={{ fontSize: "11px", color: "#a5f3fc", marginBottom: "8px" }}>
+            Forecast band: {Number(forecastBand.p25).toLocaleString()} – {Number(forecastBand.p75).toLocaleString()} views
+          </p>
+        )}
+
+        <LineChart snapshots={snapshots} metric={chosen} forecastBand={forecastBand} />
 
         <div style={{ marginTop: "14px", display: "flex", flexWrap: "wrap", gap: "8px", fontSize: "12px" }} data-testid="growth-dialog-summary">
           <span style={{ color: "#fff", fontWeight: "700" }}>
