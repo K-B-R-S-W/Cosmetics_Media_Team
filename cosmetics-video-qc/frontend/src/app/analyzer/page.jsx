@@ -742,14 +742,7 @@ export default function AnalyzerPage() {
   });
   const forecastLocked = forecastState.locked;
   const forecastLockedReason = forecastState.reason;
-  const linkablePredictions = [platformPredictions.tiktok, platformPredictions.instagram].filter(
-    (pred) => Boolean(
-      pred
-      && String(pred.status || "ok").toLowerCase() === "ok"
-      && pred.p50 !== null
-      && pred.p50 !== undefined,
-    ),
-  );
+  const hasAnyForecastForLinking = Object.values(platformPredictions).some(Boolean);
   const analysisCompleted = jobStatus === "completed";
   const pipelineActive = Boolean(activeJobId) || analysisCompleted;
   const shownProgress = pipelineActive ? displayPct : progressPct;
@@ -936,7 +929,7 @@ export default function AnalyzerPage() {
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
           <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "6px", maxWidth: "520px", margin: "6px auto 0" }}>
-            Choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions for TikTok, Instagram, and Facebook.
+            Choose or drop a video above (vertical 9:16, portrait 4:5, square 1:1, or landscape 16:9), and click &quot;Run Deep Analysis&quot; to check safe zones, audio levels, and view predictions for TikTok, Instagram, Facebook, and YouTube.
           </p>
         </div>
       )}
@@ -1179,23 +1172,14 @@ export default function AnalyzerPage() {
             />
           )}
 
-          {/* Post Performance Linking & Checkpoint Tracking Panels (TikTok & Instagram only) */}
-          {!isLocked && linkablePredictions.length > 0 && (
-            <div style={{ marginTop: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>
-              {linkablePredictions.map((pred) => (
-                <PostLinkingPanel
-                  key={`${reportData.jobId}-${pred.platform}-${pred.id || "run"}`}
-                  predictionRunId={pred.id}
-                  jobId={reportData.jobId}
-                  platform={pred.platform}
-                  initialUrl={pred.publishedPostUrl}
-                  initialPlatformPostId={pred.publishedPlatformPostId}
-                  initialLinkedAt={pred.postLinkedAt}
-                  predictedP50={pred.p50}
-                  predictedP25={pred.p25}
-                  predictedP75={pred.p75}
-                />
-              ))}
+          {/* Single multi-select Video & Post Performance Linking Panel */}
+          {!isLocked && hasAnyForecastForLinking && (
+            <div style={{ marginTop: "24px" }}>
+              <PostLinkingPanel
+                key={reportData.jobId}
+                jobId={reportData.jobId}
+                predictions={platformPredictions}
+              />
             </div>
           )}
 
