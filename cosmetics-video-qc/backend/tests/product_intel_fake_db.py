@@ -86,6 +86,18 @@ class FakeQuery:
         self.filters.append(("lt", column, value))
         return self
 
+    @property
+    def not_(self):
+        self._negate = True
+        return self
+
+    def is_(self, column, value):
+        kind = "not_null" if getattr(self, "_negate", False) else "is_null"
+        self._negate = False
+        assert value == "null"
+        self.filters.append((kind, column, None))
+        return self
+
     def order(self, column, desc=False):
         self.order_by = column
         self.order_desc = bool(desc)
@@ -107,6 +119,10 @@ class FakeQuery:
     def _matches(self, row):
         for kind, column, value in self.filters:
             actual = row.get(column)
+            if kind == "is_null" and actual is not None:
+                return False
+            if kind == "not_null" and actual is None:
+                return False
             if kind == "eq" and actual != value:
                 return False
             if kind == "in" and actual not in value:
@@ -138,6 +154,15 @@ class FakeQuery:
             payload = self.payload
             inserted = []
             for item in payload if isinstance(payload, list) else [payload]:
+                if self.table == "product_intel_checks" and any(
+                    row.get("own_product_id") == item.get("own_product_id")
+                    and row.get("status") in ("queued", "running")
+                    for row in rows
+                ):
+                    raise RuntimeError(
+                        "duplicate key value violates unique constraint "
+                        "uq_product_intel_checks_active_product"
+                    )
                 if self.table == "product_intel_scan_jobs":
                     for existing in rows:
                         if existing.get("store_id") == item.get("store_id") and existing.get(
@@ -241,5 +266,17 @@ def claim_next_product_intel_job(db: FakeDb, params: dict):
         row["status"] = "running"
         row["worker_id"] = worker_id
         row["started_at"] = row.get("started_at") or _now()
+        return [copy.deepcopy(row)]
+    return []
+
+
+def claim_next_product_intel_check(db: FakeDb, params: dict):
+    """Mirror the SQL claim from migration 062."""
+    for row in db.tables.setdefault("product_intel_checks", []):
+        if row.get("status") != "queued":
+            continue
+        row["status"] = "running"
+        row["worker_id"] = params.get("p_worker_id")
+        row["started_at"] = row["heartbeat_at"] = _now()
         return [copy.deepcopy(row)]
     return []

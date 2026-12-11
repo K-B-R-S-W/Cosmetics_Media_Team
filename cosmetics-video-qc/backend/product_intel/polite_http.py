@@ -220,11 +220,18 @@ class PoliteHttp:
         request_tick: Callable[[dict[str, Any]], None] | None = None,
         host_interval_overrides: dict[str, float] | None = None,
         host_cooldowns: HostCooldownStore | None = None,
+        rate_limit_budget_sec: float | None = None,
     ):
         self.user_agent = user_agent
         self.min_interval_sec = max(0.0, float(min_interval_sec))
         self.timeout_sec = float(timeout_sec)
         self.max_bytes = int(max_bytes)
+        # A caller with a person waiting may lower the 429 wait budget.
+        self.rate_limit_budget_sec = float(
+            RATE_LIMIT_WAIT_BUDGET_SEC
+            if rate_limit_budget_sec is None
+            else rate_limit_budget_sec
+        )
         self.robots_enabled = bool(robots_enabled)
         self.session = session or self._new_session()
         self.requests_made = 0
@@ -501,14 +508,14 @@ class PoliteHttp:
         remaining = self.cooldown_remaining(host)
         if remaining <= 0:
             return {"allowed": True, "waited_sec": 0.0}
-        if remaining > RATE_LIMIT_WAIT_BUDGET_SEC:
+        if remaining > self.rate_limit_budget_sec:
             logger.warning(
                 "host cooldown defers the request host=%s path=%s remaining=%gs "
                 "budget=%gs",
                 host,
                 path,
                 remaining,
-                RATE_LIMIT_WAIT_BUDGET_SEC,
+                self.rate_limit_budget_sec,
             )
             return {
                 "allowed": False,
@@ -797,13 +804,13 @@ class PoliteHttp:
                     stop_reason = (
                         f"retries exhausted ({max_retries} allowed for this host)"
                     )
-                elif spent + wait > RATE_LIMIT_WAIT_BUDGET_SEC:
+                elif spent + wait > self.rate_limit_budget_sec:
                     # Sleeping this would blow the budget, and retrying sooner
                     # would serve a page from inside the window the server asked
                     # us to leave. Defer the store instead.
                     stop_reason = (
                         f"budget exhausted ({spent:g}s of "
-                        f"{RATE_LIMIT_WAIT_BUDGET_SEC:g}s already waited, "
+                        f"{self.rate_limit_budget_sec:g}s already waited, "
                         f"another {wait:g}s requested)"
                     )
                 else:

@@ -1362,12 +1362,15 @@ def test_the_recent_request_marker_is_per_store_and_per_window():
     db = FakeDb(
         {
             "product_intel_brightdata_requests": [
-                {"id": "a", "store_id": "store-1", "created_at": recent},
-                {"id": "b", "store_id": "store-2", "created_at": old},
+                {"id": "a", "store_id": "store-1", "scan_id": "s1", "created_at": recent},
+                    # A "Check price" read has no scan: it must not count.
+                    {"id": "c", "store_id": "store-3", "scan_id": None, "created_at": recent},
+                {"id": "b", "store_id": "store-2", "scan_id": "s2", "created_at": old},
             ]
         }
     )
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     assert repo.brightdata_used_recently("store-1", since_iso=since, db=db) is True
+    assert repo.brightdata_used_recently("store-3", since_iso=since, db=db) is False
     assert repo.brightdata_used_recently("store-2", since_iso=since, db=db) is False
     assert repo.brightdata_used_recently("store-3", since_iso=since, db=db) is False

@@ -330,6 +330,10 @@ JOB_KIND_LABELS = {
 }
 
 
+# Above the check's own 420 s read deadline, so it can finish as Partial first.
+PRICE_CHECK_HARD_TIMEOUT_SEC = 600
+
+
 def product_intel_job_deadlines(job: dict[str, Any]) -> tuple[int, int]:
     """The deadlines stored on the job row, with the documented defaults.
 
@@ -1016,7 +1020,49 @@ class WorkerService:
             .data
             or []
         )
-        return bool(rows)
+        return bool(rows) or self._product_intel_check_queued(db)
+
+    def _product_intel_check_queued(self, db: Any) -> bool:
+        """A one-product "Check price" is waiting. Never raises: before migration
+        062 is applied there is simply no such queue."""
+        try:
+            rows = (
+                db.table("product_intel_checks")
+                .select("id")
+                .eq("status", "queued")
+                .limit(1)
+                .execute()
+                .data
+            )
+        except Exception:  # noqa: BLE001 - a missing table is an empty queue
+            logger.debug("Could not read the price check queue", exc_info=True)
+            return False
+        return isinstance(rows, list) and bool(rows)
+
+    def _run_product_intel_check(self, db: Any) -> bool:
+        """Run one queued price check. A person is waiting, so it goes first."""
+        if not self._product_intel_check_queued(db):
+            return False
+        from product_intel import checks as product_intel_checks
+
+        self.active_work = {
+            "kind": "product_intel",
+            "id": "price-check",
+            "started_at": time.time(),
+            "hard_timeout_sec": PRICE_CHECK_HARD_TIMEOUT_SEC,
+        }
+        try:
+            with HardDeadline(PRICE_CHECK_HARD_TIMEOUT_SEC, label="product intel price check"):
+                return product_intel_checks.process_next_check(
+                    self.claim_manager.worker_id, db=db
+                )
+        except Exception:  # noqa: BLE001 - a check never kills the worker
+            logger.exception("Could not run a Product Intel price check")
+            return False
+        finally:
+            self.active_work = None
+            self._mark_poll()
+            self._ping_heartbeat()
 
     def _other_queues_have_work(self, db: Any) -> bool:
         """Analyzer, scraper and competitor-check work: everything but Product Intel."""
@@ -1194,6 +1240,9 @@ class WorkerService:
             try:
                 if self._other_queues_have_work(db):
                     break
+                if self._run_product_intel_check(db):
+                    ran = True
+                    continue
                 job = self._claim_product_intel_job(db)
             except Exception:  # noqa: BLE001 - retry on the next poll
                 logger.exception("Could not claim a Product Intel job")

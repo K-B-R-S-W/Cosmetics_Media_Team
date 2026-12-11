@@ -1843,7 +1843,19 @@ class ProductIntelWorker:
         )
         self.heartbeat = ProductIntelHeartbeat(self.db, self.worker_id)
 
+    def _run_check(self) -> bool:
+        """One queued "Check price" goes ahead of the next store scan."""
+        from product_intel import checks
+
+        try:
+            return checks.process_next_check(self.worker_id, db=self.db)
+        except Exception:  # noqa: BLE001 - e.g. migration 062 not applied
+            logger.warning("could not read the price check queue", exc_info=True)
+            return False
+
     def run_once(self) -> bool:
+        if self._run_check():
+            return True
         recover_stale_jobs(db=self.db)
         job = repo.claim_next_job(self.worker_id, db=self.db)
         if not job:
@@ -1871,6 +1883,10 @@ class ProductIntelWorker:
         last_work = time.monotonic()
         try:
             while not SHUTDOWN.is_set():
+                if self._run_check():
+                    last_work = time.monotonic()
+                    backoff.on_work()
+                    continue
                 job = repo.claim_next_job(self.worker_id, db=self.db)
                 if job:
                     process_job(

@@ -1,0 +1,74 @@
+"""Warnings for a saved match that may compare two different things.
+
+Display only. Nothing here changes matching, a match's state or a review
+decision: a barcode can be equal and the listing still be a bundle, another
+size, an old version or short dated, so a person is told to look.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from product_intel.matching import bundle_conflict_for
+from product_intel.normalise import condition_flags, parse_sizes, size_matches
+
+_OLD_VERSION = re.compile(r"\bold\s+(?:version|formula(?:tion)?|packag\w*|pack)\b", re.I)
+# "Ex2027/05", "EXP: 05/2027", "Expiry 2027-05", "Exp.05/27"
+_EXPIRY_DATE = re.compile(
+    r"\bex(?:p(?:iry|ires?|d)?)?\s*[.:\-]?\s*"
+    r"(?:(?:19|20)\d{2}\s*[/\-.]\s*\d{1,2}|\d{1,2}\s*[/\-.]\s*(?:(?:19|20)\d{2}|\d{2}))(?!\d)",
+    re.I,
+)
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+_SPF = re.compile(r"\bspf\s*(\d+)", re.I)
+
+CONDITION_LABELS = {
+    "tester": "Tester",
+    "sample": "Sample",
+    "travel": "Travel size",
+    "refill": "Refill",
+    "damaged": "Damaged",
+    "seal_broken": "Seal broken",
+}
+
+
+def _title(row: dict[str, Any]) -> str:
+    parts = [str(row.get("title") or ""), str(row.get("variant_text") or "")]
+    return " ".join(part for part in parts if part).strip()
+
+
+def _sizes(row: dict[str, Any]) -> list[dict[str, Any]]:
+    value, unit = row.get("size_value"), row.get("size_unit")
+    if value is not None and unit:
+        return [{"value": float(value), "unit": unit}]
+    return parse_sizes(_title(row))
+
+
+def _strengths(pattern: re.Pattern, text: str) -> set[float]:
+    return {float(value) for value in pattern.findall(text)}
+
+
+def suspect_flags(ours: dict[str, Any], theirs: dict[str, Any]) -> list[dict[str, str]]:
+    """``[{"code", "label"}]`` for the competitor listing ``theirs``."""
+    our_title, their_title = _title(ours), _title(theirs)
+    flags: list[tuple[str, str]] = []
+
+    if bundle_conflict_for(ours, theirs):
+        flags.append(("bundle", "Bundle vs single"))
+    if size_matches(_sizes(ours), _sizes(theirs)) is False:
+        flags.append(("size", "Different size"))
+    for pattern in (_PERCENT, _SPF):
+        left, right = _strengths(pattern, our_title), _strengths(pattern, their_title)
+        if left and right and left != right:
+            flags.append(("strength", "Different strength"))
+            break
+    if _OLD_VERSION.search(their_title) and not _OLD_VERSION.search(our_title):
+        flags.append(("old_version", "Old version"))
+    conditions = condition_flags(their_title) - condition_flags(our_title)
+    if _EXPIRY_DATE.search(their_title) or "expiry" in conditions:
+        flags.append(("expiry", "Expiry dated"))
+    flags.extend(
+        (code, label) for code, label in CONDITION_LABELS.items() if code in conditions
+    )
+    return [{"code": code, "label": label} for code, label in flags]

@@ -1320,6 +1320,9 @@ def brightdata_used_recently(
         .table(BRIGHTDATA_REQUESTS)
         .select("id")
         .eq("store_id", store_id)
+        # Scan requests only. A one-product "Check price" read has no scan_id and
+        # must not make the store's next full scan start on the paid path.
+        .not_.is_("scan_id", "null")
         .gte("created_at", since_iso)
         .limit(1)
         .execute()
@@ -1711,3 +1714,44 @@ def spend_since(since_iso: str, *, db: Any = None) -> float:
         except (TypeError, ValueError):
             continue
     return total
+
+
+# ---------------------------------------------------------- "Check price" -------
+
+CHECKS = "product_intel_checks"
+CLAIM_CHECK_RPC = "claim_next_product_intel_check"
+
+
+def get_check(check_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(_client(db).table(CHECKS).select("*").eq("id", check_id).limit(1).execute())
+    return rows[0] if rows else None
+
+
+def claim_next_check(worker_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(_client(db).rpc(CLAIM_CHECK_RPC, {"p_worker_id": worker_id}).execute())
+    return rows[0] if rows else None
+
+
+def update_check(check_id: str, fields: dict, *, db: Any = None) -> None:
+    now = _now_iso()
+    _client(db).table(CHECKS).update(
+        {"heartbeat_at": now, **fields, "updated_at": now}
+    ).eq("id", check_id).execute()
+
+
+def close_stale_checks(cutoff_iso: str, *, db: Any = None) -> None:
+    """A running check whose worker went away must not block its product."""
+    now = _now_iso()
+    _client(db).table(CHECKS).update(
+        {
+            "status": "failed",
+            "error_message": "the worker stopped before the check finished",
+            "finished_at": now,
+            "updated_at": now,
+        }
+    ).eq("status", "running").lt("heartbeat_at", cutoff_iso).execute()
+
+
+def update_row(table: str, row_id: str, fields: dict, *, db: Any = None) -> None:
+    """Partial update of one row: only the named columns change."""
+    _client(db).table(table).update(dict(fields)).eq("id", row_id).execute()

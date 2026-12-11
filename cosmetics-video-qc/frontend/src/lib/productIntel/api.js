@@ -156,3 +156,13 @@ export async function stopScan(id) {
 export function getVersion() {
   return request("/api/product-intel/version");
 }
+
+/** "Check price": queue one product, by id or by a cosmetics.lk link. */
+export function startPriceCheck(body) {
+  return request("/api/product-intel/checks", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Never cached: this is the live progress of one check. */
+export function getPriceCheck(checkId) {
+  return request(`/api/product-intel/checks/${encodeURIComponent(checkId)}`);
+}

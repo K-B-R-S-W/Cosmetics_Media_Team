@@ -353,6 +353,8 @@ class PageResult:
     products: list[dict] = field(default_factory=list)
     failure: str | None = None
     message: str | None = None
+    # Set by ``fetch_document`` only: whatever its validator made of the body.
+    document: Any = None
 
 
 def _country_from_url(url: str) -> str | None:
@@ -422,6 +424,9 @@ class BrightDataTransport:
         self.page_cap_reached = False
         self.failure_reason: str | None = None
         self._last_request_at: float | None = None
+        # Set for the length of one ``fetch_document`` call.
+        self._decoder: Callable[[str], Any] | None = None
+        self._country: str | None = None
 
     @staticmethod
     def _new_session() -> requests.Session:
@@ -506,6 +511,26 @@ class BrightDataTransport:
         }
 
     # ------------------------------------------------------------ requests ----
+
+    def fetch_document(
+        self,
+        url: str,
+        decode: Callable[[str], Any],
+        *,
+        country: str = "LK",
+    ) -> PageResult:
+        """Read one document (not a feed page) through the same paid request path.
+
+        Same reservation, ceiling, reserve, audit and no-retry rules as a feed
+        page. ``decode`` is the validator for this body type: it returns the
+        document, or None for anything unexpected, which is a failed request and
+        never "removed" or "no results".
+        """
+        self._decoder, self._country = decode, country
+        try:
+            return self.fetch_page(1, url)
+        finally:
+            self._decoder, self._country = None, None
 
     def fetch_page(self, page: int, url: str) -> PageResult:
         """Read one page through the provider. Never raises.
@@ -595,7 +620,7 @@ class BrightDataTransport:
             "include_errors": "true",
         }
         entry: dict[str, Any] = {"url": url}
-        country = _country_from_url(url)
+        country = self._country or _country_from_url(url)
         if country:
             entry["country"] = country
         try:
@@ -830,6 +855,15 @@ class BrightDataTransport:
             return self._failed(
                 REASON_PAGE_HTML, "Bright Data record has no page_html"
             )
+        if self._decoder is not None:
+            try:
+                value = self._decoder(html)
+            except Exception:  # noqa: BLE001 - an unreadable body is a failed read
+                value = None
+            if value is None:
+                return self._failed(REASON_FORMAT, "page_html was not the expected body")
+            logger.info("bright data outcome=ok document=1")
+            return PageResult(document=value)
         try:
             document = json.loads(html)
         except (TypeError, ValueError):
