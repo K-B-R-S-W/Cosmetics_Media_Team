@@ -35,7 +35,6 @@ import {
   formatGap,
   formatLkr,
   formatNumber,
-  formatUnitPrice,
 } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel, variantBadge } from "@/lib/productIntel/text.js";
 import CheckPricePanel from "./CheckPricePanel.jsx";
@@ -181,7 +180,7 @@ function OfferRow({ offer, onReview }) {
           title={offer.title}
         >
           {offer.title}
-          <SuspectFlags flags={offer.flags} />
+          <SuspectFlags flags={offer.flags} max={2} />
           {offer.flags?.length && offer.match_id ? (
             <button
               type="button"
@@ -192,9 +191,6 @@ function OfferRow({ offer, onReview }) {
               Review this match
             </button>
           ) : null}
-        </div>
-        <div className="pi-small" style={{ marginTop: 2 }}>
-          {offer.variant_text || sizeLabel(offer.size) || "—"}
         </div>
       </td>
       <td className="pi-num">
@@ -486,7 +482,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       />
 
       <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
-        <div className="pi-chip-row" role="group" aria-label="Price position filter">
+        <div className="pi-chip-row pi-chip-row-tight" role="group" aria-label="Price position filter">
           {POSITION_CHIPS.map((chip) => (
             <button
               key={chip.value || "all"}
@@ -513,9 +509,6 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               </span>
             </button>
           ))}
-        </div>
-
-        <div className="pi-chip-row" role="group" aria-label="Match warnings">
           <button
             type="button"
             className="pi-chip"
@@ -804,7 +797,7 @@ function ProductCell({ row }) {
           {row.name}
         </div>
         <div className="pi-product-sub">
-          {[row.brand, sizeLabel(size), sku].filter(Boolean).join(" · ")}
+          {[row.brand, size ? sizeLabel(size) : null, sku].filter(Boolean).join(" · ")}
         </div>
         {row.suspect_matches > 0 ? (
           <span className="pi-tag pi-tag-warn" data-testid={`suspect-count-${row.id}`}>
@@ -832,24 +825,30 @@ function InStockCell({ row }) {
  *   * an error with a retry.
  * A blank area is not a state. Rule 4g.
  */
-function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview }) {
+function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview, actions }) {
   if (error) {
     return (
-      <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
-        Could not load offers for this product.{" "}
-        {onRetry ? (
-          <button type="button" className="pi-link-button" onClick={onRetry}>
-            Retry
-          </button>
-        ) : null}
+      <div className="pi-expanded-top">
+        <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
+          Could not load offers for this product.{" "}
+          {onRetry ? (
+            <button type="button" className="pi-link-button" onClick={onRetry}>
+              Retry
+            </button>
+          ) : null}
+        </div>
+        {actions}
       </div>
     );
   }
 
   if (loading && !variantViews) {
     return (
-      <div className="pi-small" data-testid={`offers-loading-${row.id}`} style={{ color: "var(--text-secondary)" }}>
-        Loading offers…
+      <div className="pi-expanded-top">
+        <div className="pi-small" data-testid={`offers-loading-${row.id}`} style={{ color: "var(--text-secondary)" }}>
+          Loading offers…
+        </div>
+        {actions}
       </div>
     );
   }
@@ -860,37 +859,43 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview
 
   if (offerCount === 0) {
     return (
-      <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
-        <div style={{ color: "#fff", fontWeight: 600 }}>No competitor offers for this product.</div>
-        <div style={{ marginTop: 3 }}>
-          {rejected > 0
-            ? `${formatNumber(rejected)} candidate ${rejected === 1 ? "listing was" : "listings were"} checked and not verified, so the row shows no verified offer.`
-            : "No competitor listing has been matched to it yet."}
+      <div className="pi-expanded-top">
+        <div className="pi-small" data-testid={`offers-empty-${row.id}`}>
+          <div style={{ color: "#fff", fontWeight: 600 }}>No competitor offers for this product.</div>
+          <div style={{ marginTop: 3 }}>
+            {rejected > 0
+              ? `${formatNumber(rejected)} candidate ${rejected === 1 ? "listing was" : "listings were"} checked and not verified, so the row shows no verified offer.`
+              : "No competitor listing has been matched to it yet."}
+          </div>
         </div>
+        {actions}
       </div>
     );
   }
 
   return (
     <>
-      {views.map((variant) => {
+      {views.map((variant, index) => {
         const offers = variant.offers || [];
         const badge = variantBadge(variant, { variantCount: views.length });
-        // D3: the title, size and SKU are NOT repeated. A single-variant product shows
-        // only the prices; a multi-variant one leads with a small badge so its cards
-        // stay distinguishable. The SAME head is used for the "no verified competitor
-        // offer" card, which previously showed only the product head.
+        // D3: the title, size and SKU are NOT repeated. A multi-variant product leads
+        // each card with a small badge so they stay distinguishable. The first card's
+        // head also carries the product's two actions.
+        const head =
+          badge || index === 0 ? (
+            <div className={`pi-variant-head${badge ? "" : " pi-variant-head-bare"}`}>
+              {badge ? (
+                <span className="pi-variant-badge" data-testid={`variant-badge-${variant.id}`}>
+                  {badge}
+                </span>
+              ) : null}
+              {index === 0 ? actions : null}
+            </div>
+          ) : null;
         if (offers.length === 0) {
           return (
             <div className="pi-variant-card" key={variant.id}>
-              <div className="pi-variant-head">
-                {badge ? (
-                  <span className="pi-variant-badge" data-testid={`variant-badge-${variant.id}`}>
-                    {badge}
-                  </span>
-                ) : null}
-                <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
-              </div>
+              {head}
               <div className="pi-small" style={{ padding: "10px 12px" }}>
                 No verified competitor offer for this variant.
               </div>
@@ -899,18 +904,7 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview
         }
         return (
           <div className="pi-variant-card" key={variant.id}>
-            <div className="pi-variant-head">
-              {badge ? (
-                <span className="pi-variant-badge" data-testid={`variant-badge-${variant.id}`}>
-                  {badge}
-                </span>
-              ) : null}
-              <span>Ours {formatLkr(variant.effective_price_lkr)}</span>
-              <span>Unit {formatUnitPrice(variant.unit_price_lkr)}</span>
-              {variant.candidates_rejected ? (
-                <span>{formatNumber(variant.candidates_rejected)} unverified candidates</span>
-              ) : null}
-            </div>
+            {head}
             <div style={{ overflowX: "auto" }}>
               <table className="pi-offers-table">
                 <thead>
@@ -938,13 +932,13 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview
   );
 }
 
-function CheckPriceButton({ row, onCheck, onSearch }) {
+function ProductActions({ row, onCheck, onSearch }) {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginBottom: 8 }}>
-      <button type="button" className="pi-btn-secondary" onClick={onSearch} data-testid={`search-stores-${row.id}`}>
+    <div className="pi-product-actions">
+      <button type="button" className="pi-chip" onClick={onSearch} title="Search competitor stores for this product" data-testid={`search-stores-${row.id}`}>
         <SearchIcon size={13} /> Search stores
       </button>
-      <button type="button" className="pi-btn-secondary" onClick={onCheck} data-testid={`check-price-${row.id}`}>
+      <button type="button" className="pi-chip" onClick={onCheck} title="Check today's price on the matched stores" data-testid={`check-price-${row.id}`}>
         <RefreshCw size={13} /> Check price
       </button>
     </div>
@@ -1005,7 +999,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, 
               <span className="pi-small" style={{ fontVariantNumeric: "tabular-nums" }}>
                 {formatLkr(row.cheapest.price_lkr)}
               </span>
-              <SuspectFlags flags={row.cheapest.flags} />
+              <SuspectFlags flags={row.cheapest.flags} max={2} />
             </div>
           ) : (
             <span className="pi-small">No verified offer</span>
@@ -1023,8 +1017,8 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, 
         <tr>
           <td colSpan={7} style={{ padding: 0 }}>
             <div className="pi-expanded pi-evidence" data-testid={`offers-panel-${row.id}`}>
-              <CheckPriceButton row={row} onCheck={onCheck} onSearch={onSearch} />
               <ExpandedVariants
+                actions={<ProductActions row={row} onCheck={onCheck} onSearch={onSearch} />}
                 row={row}
                 variantViews={variantViews}
                 loading={loading}
@@ -1066,7 +1060,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry,
               {formatLkr(row.cheapest.price_lkr)}
             </div>
           ) : null}
-          <SuspectFlags flags={row.cheapest?.flags} />
+          <SuspectFlags flags={row.cheapest?.flags} max={2} />
         </div>
         <div>
           <div className="pi-field-label">Gap</div>
@@ -1094,8 +1088,8 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry,
       </button>
       {open ? (
         <div style={{ marginTop: 12 }} data-testid={`offers-panel-${row.id}`} data-no-toggle>
-          <CheckPriceButton row={row} onCheck={onCheck} onSearch={onSearch} />
           <ExpandedVariants
+            actions={<ProductActions row={row} onCheck={onCheck} onSearch={onSearch} />}
             row={row}
             variantViews={variantViews}
             loading={loading}

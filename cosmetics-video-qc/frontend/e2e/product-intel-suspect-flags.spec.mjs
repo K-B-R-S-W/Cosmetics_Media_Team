@@ -133,7 +133,10 @@ for (const width of [1440, 820, 390]) {
       await expect(row("p1").getByTestId("suspect-count-p1")).toHaveText("2 suspect matches");
       // The cheapest price stays on screen, with its warnings beside it.
       await expect(row("p1")).toContainText("3,900");
-      await expect(row("p1").getByTestId("suspect-flag")).toHaveText(["Different size", "Old version", "Expiry dated"]);
+      await expect(row("p1").getByTestId("suspect-flag")).toHaveText(["Different size", "Old version"]);
+      // Two on the row, the rest behind "+N".
+      await expect(row("p1").getByTestId("suspect-flag-more")).toHaveText("+1");
+      await expect(row("p1").getByTestId("suspect-flag-more")).toHaveAttribute("title", "Expiry dated");
       await expect(row("p2").getByTestId("suspect-flag")).toHaveCount(0);
       await expect(row("p2").getByTestId("suspect-count-p2")).toHaveCount(0);
 

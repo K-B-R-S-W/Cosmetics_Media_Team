@@ -349,7 +349,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                   <div className="pi-small" style={{ marginTop: 3 }}>
                     {row.store_domain} · {confidenceLabel(row.confidence)}
                   </div>
-                  <SuspectFlags flags={row.flags} />
+                  <SuspectFlags flags={row.flags} max={2} />
                 </button>
               );
             })}
@@ -397,7 +397,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                     <div className="pi-label">Our product</div>
                     <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.our_title}</div>
                     <div className="pi-small">
-                      {sizeLabel(selected.our_size) || "no size stated"} · {formatLkr(selected.our_price)}
+                      {[selected.our_size ? sizeLabel(selected.our_size) : null, formatLkr(selected.our_price)].filter(Boolean).join(" · ")}
                       {selected.our_sku ? ` · ${selected.our_sku}` : ""}
                     </div>
                   </div>
@@ -408,7 +408,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                     <div className="pi-label">Their listing</div>
                     <div style={{ marginTop: 3, color: "#fff", fontSize: 12, fontWeight: 600 }}>{selected.offer_title}</div>
                     <div className="pi-small">
-                      {sizeLabel(selected.offer_size) || "no size stated"} · {formatLkr(selected.offer_price)}
+                      {[selected.offer_size ? sizeLabel(selected.offer_size) : null, formatLkr(selected.offer_price)].filter(Boolean).join(" · ")}
                       {" · "}
                       {selected.offer_stock === "in_stock" ? "in stock" : selected.offer_stock === "out_of_stock" ? "out of stock" : "stock not stated"}
                     </div>
@@ -500,7 +500,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                         padding: "8px 12px",
                         borderRadius: 9,
                         border: 0,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: 600,
                         background: canConfirm(selected) ? "linear-gradient(135deg,#059669,#047857)" : "rgba(255,255,255,0.06)",
                         color: canConfirm(selected) ? "#fff" : "var(--text-muted)",

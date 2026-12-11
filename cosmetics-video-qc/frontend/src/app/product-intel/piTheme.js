@@ -30,12 +30,11 @@ export const PI_THEME = `
   .pi-shell div, .pi-shell label, .pi-shell td, .pi-shell th {
     font-family: var(--font-sans);
   }
-  /* Controls inherit the application font, scoped to Product Intel only. */
-  .pi-shell button,
-  .pi-shell input,
-  .pi-shell select,
-  .pi-shell textarea,
-  .pi-shell option {
+  /* Controls inherit the application font, scoped to Product Intel only.
+   * :where() keeps this at one class of specificity, so a button class declared
+   * below can set its own size. As ".pi-shell button" it beat every such class
+   * and ghost, pager and review buttons rendered at the 16px body size. */
+  .pi-shell :where(button, input, select, textarea, option) {
     font-family: var(--font-sans);
     font-size: inherit;
   }
@@ -408,6 +407,9 @@ export const PI_THEME = `
   }
 
   .pi-chip-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  /* Seven chips on one line at 1440px. */
+  .pi-chip-row-tight { gap: 6px; }
+  .pi-shell .pi-chip-row-tight .pi-chip { gap: 5px; padding: 0 8px; }
   /* Element-qualified on purpose: the ".pi-shell button" rule above has
    * specificity 0,1,1, which would otherwise beat a bare ".pi-chip" and make every
    * chip inherit 16px instead of the 12px sub-level size. */
@@ -455,7 +457,7 @@ export const PI_THEME = `
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
+    height: 40px;
     padding: 0 11px;
     border-radius: 8px;
     border: 1px solid var(--border-subtle);
@@ -670,12 +672,15 @@ export const PI_THEME = `
     overflow: hidden;
     background: rgba(255, 255, 255, 0.015);
   }
+  .pi-product-actions { display: inline-flex; gap: 8px; margin-left: auto; }
+  .pi-variant-head.pi-variant-head-bare { background: transparent; border-bottom: 0; }
+  .pi-expanded-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
   .pi-variant-head {
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
-    align-items: baseline;
-    padding: 10px 12px;
+    align-items: center;
+    padding: 6px 8px;
     background: rgba(148, 163, 184, 0.06);
     font-size: 12px;
     color: var(--text-secondary);
@@ -724,10 +729,12 @@ export const PI_THEME = `
   }
   .pi-pagination { display: flex; align-items: center; gap: 8px; }
   .pi-page-button {
-    height: 34px;
-    min-width: 34px;
-    padding: 0 10px;
-    border-radius: 8px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 10px;
     border: 1px solid var(--border-subtle);
     background: transparent;
     color: var(--text-secondary);
@@ -1197,33 +1204,8 @@ export const PI_THEME = `
     text-align: left;
   }
   .pi-matrix thead .pi-col-brand { z-index: 4; }
-  /* Our store is pinned next to the brand, with an accent edge and a very light
-   * tint — never the solid red block the owner rejected. */
-  .pi-matrix .pi-col-own {
-    position: sticky;
-    left: 232px;
-    z-index: 2;
-    background: rgba(244, 63, 94, 0.045);
-    box-shadow: inset 1px 0 0 rgba(244, 63, 94, 0.28), inset -1px 0 0 rgba(244, 63, 94, 0.28);
-  }
-  .pi-matrix thead .pi-col-own { z-index: 4; background: #0f1118; }
-  /* The shadow that appears once the pinned columns are over scrolled content. */
-  .pi-matrix .pi-col-own::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: -10px;
-    width: 10px;
-    height: 100%;
-    pointer-events: none;
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0));
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  .pi-matrix-scroll[data-scrolled="true"] .pi-matrix .pi-col-own::after { opacity: 1; }
   .pi-matrix tbody tr:hover td { background: rgba(148, 163, 184, 0.05); }
   .pi-matrix tbody tr:hover .pi-col-brand { background: #0e1119; }
-  .pi-matrix tbody tr:hover .pi-col-own { background: rgba(244, 63, 94, 0.075); }
 
   /* A store cell: "in stock / total" centred, tabular, on a single-hue intensity
    * by the in-stock share. No red/amber/green traffic lights. */
@@ -1240,19 +1222,6 @@ export const PI_THEME = `
   .pi-matrix-cell[data-share="2"] { background: rgba(148, 163, 184, 0.11); }
   .pi-matrix-cell[data-share="3"] { background: rgba(148, 163, 184, 0.16); }
   .pi-matrix-cell[data-share="4"] { background: rgba(148, 163, 184, 0.22); color: #fff; }
-  /* CHECKPOINT 15 A3: our store keeps its ACCENT tint even when the intensity rule
-   * also matches. Both selectors are .pi-matrix-cell[data-share], so the later rule
-   * used to win and our column turned grey — the column lost the one thing that
-   * identifies it. Qualified with the column class so the accent always applies. */
-  .pi-matrix-cell.pi-col-own[data-share="0"],
-  .pi-matrix-cell.pi-col-own[data-share="1"],
-  .pi-matrix-cell.pi-col-own[data-share="2"],
-  .pi-matrix-cell.pi-col-own[data-share="3"],
-  .pi-matrix-cell.pi-col-own[data-share="4"] {
-    background: rgba(244, 63, 94, 0.075);
-    color: var(--text-secondary);
-  }
-  .pi-matrix tbody tr:hover .pi-matrix-cell.pi-col-own { background: rgba(244, 63, 94, 0.105); }
   .pi-matrix-missing { color: var(--text-muted); }
 
   /* The pinned brand cell: a 15px name and ONE muted line. */
@@ -1333,7 +1302,7 @@ export const PI_THEME = `
   .pi-legend-pop {
     position: absolute;
     top: calc(100% + 8px);
-    left: 0;
+    right: 0;
     z-index: 20;
     width: min(380px, 84vw);
     padding: 12px 14px;

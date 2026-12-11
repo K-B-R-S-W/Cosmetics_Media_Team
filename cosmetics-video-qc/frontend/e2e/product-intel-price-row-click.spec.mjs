@@ -119,7 +119,7 @@ test.describe("Price Comparison row click", () => {
     await expect(page.getByLabel("Family", { exact: true })).toBeVisible();
   });
 
-  test("D3: a single-variant header shows only the prices", async ({ page }) => {
+  test("a single-variant header holds only the two product actions", async ({ page }) => {
     await page.getByTestId("price-row-p1").getByText("CeraVe SA Smoothing Cleanser 473ml").first().click();
     const head = desktopPanel(page).locator(".pi-variant-head").first();
     await expect(head).toBeVisible();
@@ -128,8 +128,11 @@ test.describe("Price Comparison row click", () => {
     expect(text).not.toContain("Smoothing Cleanser");
     expect(text).not.toContain("473");
     expect(text).not.toContain("CER01");
-    await expect(head).toContainText("Ours");
-    await expect(head).toContainText("Unit");
+    // The grey summary line is gone; the two actions use its row.
+    expect(text).not.toContain("Ours");
+    expect(text).not.toContain("Unit");
+    await expect(head.getByTestId("search-stores-p1")).toBeVisible();
+    await expect(head.getByTestId("check-price-p1")).toBeVisible();
     // A single variant carries no badge, so the cards are not cluttered.
     await expect(desktopPanel(page).locator(".pi-variant-badge")).toHaveCount(0);
   });
@@ -193,7 +196,7 @@ test.describe("Price Comparison multi-variant header", () => {
     await expect(panel.getByTestId("variant-badge-v-small")).toHaveText("236 ml");
     await expect(panel.getByTestId("variant-badge-v-large")).toHaveText("473 ml");
 
-    // The second card has NO verified offer and still shows the badge + "Ours" line.
+    // The second card has NO verified offer and still shows the badge.
     await expect(panel.getByText("No verified competitor offer for this variant.")).toBeVisible();
 
     // The badges are what tell the two cards apart: the titles are not repeated.
