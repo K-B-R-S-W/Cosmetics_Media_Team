@@ -68,7 +68,7 @@ const check = (status, stores, extra = {}) => ({
   ...extra,
 });
 
-async function mockChecks(page, answers, { waiting = false } = {}) {
+async function mockChecks(page, answers, { waiting = false, queuedFor = 0 } = {}) {
   const posts = [];
   let reads = 0;
   await page.route("**/api/product-intel/checks**", async (route) => {
@@ -85,7 +85,7 @@ async function mockChecks(page, answers, { waiting = false } = {}) {
     }
     const answer = answers[Math.min(reads, answers.length - 1)];
     reads += 1;
-    return route.fulfill({ json: { check: answer, waiting_for_scan: waiting } });
+    return route.fulfill({ json: { check: answer, waiting_for_scan: waiting, queued_for_sec: queuedFor } });
   });
   return posts;
 }
@@ -202,3 +202,16 @@ test("the new row button shares the Competitor Intel button geometry", async ({ 
   const button = page.getByTestId("prices-table").getByTestId("check-price-p1");
   expect(await geometry(button)).toEqual(expected);
 });
+
+for (const width of [1440, 820, 390]) {
+  test(`a check nobody picks up says so at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockChecks(page, [check("queued", [])], { queuedFor: 300 });
+    await page.goto("/product-intel?tab=prices");
+    await page.getByTestId("check-link-input").fill("cosmetics.lk/products/our-serum");
+    await page.getByTestId("check-link-input").press("Enter");
+    await expect(page.getByTestId("check-headline")).toContainText("Still queued after 5 minutes");
+    await page.screenshot({ path: `test-results/claude/check-price-stuck-${width}.png` });
+    expect(problems).toEqual([]);
+  });
+}

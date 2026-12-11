@@ -8,6 +8,7 @@ import {
   parseProductLink,
   readCheck,
 } from "../src/lib/productIntel/checks.js";
+import { buildChanges, buildChangesResponse } from "../src/lib/productIntel/data.js";
 
 const PRODUCT = "11111111-1111-4111-8111-111111111111";
 const CHECK = "22222222-2222-4222-8222-222222222222";
@@ -116,4 +117,38 @@ test("the stale-check limit matches the worker's", () => {
     "utf8",
   );
   assert.equal(Number(python.match(/^STALE_AFTER_SEC = (\d+)/m)[1]), CHECK_STALE_AFTER_SEC);
+});
+
+test("a queued check reports how long it has waited", async () => {
+  const supabase = fakeSupabase({
+    product_intel_checks: [
+      { id: CHECK, status: "queued", created_at: new Date(NOW - 300_000).toISOString() },
+    ],
+  });
+  assert.equal((await readCheck({ supabase, checkId: CHECK, now: NOW })).queued_for_sec, 300);
+});
+
+test("a price change written by a check (no scan_id) is listed in Price Changes", () => {
+  const rows = buildChanges({
+    events: [
+      {
+        id: "e1",
+        store_id: "s1",
+        offer_id: "o1",
+        event_type: "price_decrease",
+        scan_id: null,
+        previous_value: { price: 1000 },
+        current_value: { price: 900 },
+        change_lkr: -100,
+        change_pct: -10,
+        observed_at: "2026-12-11T05:00:00Z",
+      },
+    ],
+    offers: [{ id: "o1", title: "Serum" }],
+    stores: [{ id: "s1", domain: "essentials.lk" }],
+  });
+  assert.equal(rows[0].title, "Serum");
+  assert.equal(rows[0].store_domain, "essentials.lk");
+  const listed = buildChangesResponse(rows, new URLSearchParams());
+  assert.equal(listed.rows.length, 1);
 });

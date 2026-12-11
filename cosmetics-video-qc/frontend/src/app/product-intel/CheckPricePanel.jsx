@@ -15,6 +15,8 @@ import { invalidate } from "@/lib/productIntel/cache.js";
 import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
 
 const POLL_MS = 2000;
+/** A stopped worker takes well under this to start and claim a check. */
+const QUEUED_TOO_LONG_SEC = 120;
 const ACTIVE = new Set(["queued", "running"]);
 
 const STATUS = {
@@ -172,6 +174,7 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
   const [check, setCheck] = useState(null);
   const [waitingForScan, setWaitingForScan] = useState(false);
   const [wakeNote, setWakeNote] = useState(null);
+  const [queuedForSec, setQueuedForSec] = useState(0);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -190,6 +193,7 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
     setError(null);
     setWaitingForScan(false);
     setWakeNote(null);
+    setQueuedForSec(0);
 
     const finished = (done) => {
       if (!done.changed) return;
@@ -204,6 +208,7 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
         setError(null);
         setCheck(result.check);
         setWaitingForScan(Boolean(result.waiting_for_scan));
+        setQueuedForSec(result.queued_for_sec || 0);
         if (ACTIVE.has(result.check.status)) timer = setTimeout(() => poll(checkId), POLL_MS);
         else finished(result.check);
       } catch (failure) {
@@ -243,9 +248,16 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
   const total = stores.filter((store) => store.listings?.length).length;
   let headline = "Starting the check…";
   if (check?.status === "queued") {
-    headline = waitingForScan
-      ? "Waiting for scan: a store is being scanned, and the check starts when it finishes."
-      : "Queued. Waiting for the worker to start.";
+    if (waitingForScan) {
+      headline = "Waiting for scan: a store is being scanned, and the check starts when it finishes.";
+    } else if (queuedForSec >= QUEUED_TOO_LONG_SEC) {
+      headline =
+        `Still queued after ${Math.floor(queuedForSec / 60)} minutes. The worker has not picked this up: ` +
+        "it may be off, busy with other work, or not yet updated. Saved prices are unchanged; " +
+        "you can close this and open it again later.";
+    } else {
+      headline = "Queued. Waiting for the worker to start.";
+    }
   } else if (check?.status === "running") {
     headline = total ? `Reading stores: ${done} of ${total} done` : "Reading saved matches…";
   } else if (check?.status === "complete") headline = "Check complete";

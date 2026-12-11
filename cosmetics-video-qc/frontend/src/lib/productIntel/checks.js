@@ -141,19 +141,22 @@ export async function enqueueCheck({
   return { check, product, created, wake: woke };
 }
 
-export async function readCheck({ supabase, checkId }) {
+export async function readCheck({ supabase, checkId, now = Date.now() }) {
   if (!UUID.test(String(checkId))) return null;
   const check = await first(
     supabase.from("product_intel_checks").select(CHECK_COLUMNS).eq("id", checkId).limit(1),
   );
   if (!check) return null;
   let waitingForScan = false;
+  // Measured here so a wrong browser clock cannot change the message.
+  let queuedForSec = null;
   if (check.status === "queued") {
+    queuedForSec = Math.max(0, Math.round((now - Date.parse(check.created_at)) / 1000)) || 0;
     // The one worker reads one thing at a time.
     const job = await first(
       supabase.from("product_intel_scan_jobs").select("id").eq("status", "running").limit(1),
     );
     waitingForScan = Boolean(job);
   }
-  return { check, waiting_for_scan: waitingForScan };
+  return { check, waiting_for_scan: waitingForScan, queued_for_sec: queuedForSec };
 }
