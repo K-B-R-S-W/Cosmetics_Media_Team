@@ -81,6 +81,20 @@ def decode_woo_item(text: str) -> dict | None:
     return document
 
 
+def decode_woo_list(text: str) -> list | None:
+    """WooCommerce Store API product search. An empty list is a real "no results"."""
+    try:
+        items = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
+            return None
+    return items
+
+
 def html_decoder(
     parser: Callable, url: str, store: StoreConfig
 ) -> Callable[[str], list | None]:

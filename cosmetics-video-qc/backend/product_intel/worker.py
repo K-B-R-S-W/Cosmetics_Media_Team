@@ -1853,8 +1853,18 @@ class ProductIntelWorker:
             logger.warning("could not read the price check queue", exc_info=True)
             return False
 
+    def _run_search(self) -> bool:
+        """One queued "Search stores" also goes ahead of the next store scan."""
+        from product_intel import search
+
+        try:
+            return search.process_next_search(self.worker_id, db=self.db)
+        except Exception:  # noqa: BLE001 - e.g. migration 064 not applied
+            logger.warning("could not read the store search queue", exc_info=True)
+            return False
+
     def run_once(self) -> bool:
-        if self._run_check():
+        if self._run_check() or self._run_search():
             return True
         recover_stale_jobs(db=self.db)
         job = repo.claim_next_job(self.worker_id, db=self.db)
