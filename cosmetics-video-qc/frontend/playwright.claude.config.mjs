@@ -13,6 +13,9 @@ import base from "./playwright.config.mjs";
 
 export default {
   ...base,
+  // UI mode selects only the FIRST project. With "setup" first it listed nothing
+  // but the two sign-ins. "chromium" still depends on "setup", so that runs first.
+  projects: [...base.projects].sort((project) => (project.name === "setup" ? 1 : -1)),
   use: {
     ...base.use,
     trace: "on",

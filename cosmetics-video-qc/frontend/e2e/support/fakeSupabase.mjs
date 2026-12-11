@@ -386,8 +386,11 @@ export function ensureFakeSupabase(port = FAKE_SUPABASE_PORT) {
   return server;
 }
 
-export function closeFakeSupabase() {
+export async function closeFakeSupabase() {
   if (!server) return;
-  server.close();
+  const closing = server;
   server = null;
+  boundHere = false;
+  closing.closeAllConnections?.();
+  await new Promise((resolve) => closing.close(() => resolve()));
 }

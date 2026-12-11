@@ -15,6 +15,7 @@
  * instance, so a start from there could not be told apart from a leftover.
  */
 import {
+  closeFakeSupabase,
   ensureFakeSupabaseStrict,
   resetFakeSupabaseState,
 } from "./support/fakeSupabase.mjs";
@@ -24,4 +25,7 @@ export default async function globalSetup() {
   await assertNoStaleFakeSupabase({ allowExisting: false });
   await ensureFakeSupabaseStrict();
   resetFakeSupabaseState();
+  // The teardown matters in UI mode: one long-lived process runs this setup again
+  // on every reload, and would then find its own provider and refuse to start.
+  return closeFakeSupabase;
 }
