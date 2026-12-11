@@ -7,7 +7,11 @@ runtime definition has drifted from the documented on-demand contract.
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 BACKEND = Path(__file__).resolve().parent.parent
 DOCKERFILE = BACKEND / "Dockerfile.worker"
@@ -94,6 +98,46 @@ def test_the_pip_install_retries_and_fails_loudly():
     assert "PIP_DEFAULT_TIMEOUT=120" in text and "PIP_RETRIES=10" in text
     assert "for attempt in 1 2 3" in text and "exit 1" in text
     assert "rm -rf /tmp/pip-cache" in text
+
+
+def _pip_step() -> str:
+    """The real RUN command that installs the lock file, as one shell script."""
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    joined = text.replace("\\\n", " ")
+    [step] = [
+        line.removeprefix("RUN ")
+        for line in joined.splitlines()
+        if line.startswith("RUN ") and "requirements.lock" in line
+    ]
+    return step
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
+@pytest.mark.parametrize(("failures", "attempts", "succeeds"), [(0, 1, True), (2, 3, True), (99, 3, False)])
+def test_the_pip_retry_loop_run_with_a_fake_pip(tmp_path, failures, attempts, succeeds):
+    # No Docker and no network: the shell logic only. The image build itself is
+    # proven by the CI deploy.
+    fakes = {
+        "pip": f'echo x >> calls; [ "$(wc -l < calls)" -gt {failures} ]',
+        "sleep": ":",
+        "rm": 'echo "$@" >> removed',
+    }
+    for name, body in fakes.items():
+        script = tmp_path / name
+        script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="\n")
+        script.chmod(0o755)
+    (tmp_path / "step.sh").write_text(
+        f'PATH="$PWD:$PATH"\n{_pip_step()}\n', encoding="utf-8", newline="\n"
+    )
+
+    done = subprocess.run(
+        [shutil.which("sh"), "step.sh"], cwd=tmp_path, capture_output=True, text=True, timeout=60
+    )
+
+    assert len((tmp_path / "calls").read_text().split()) == attempts
+    assert (done.returncode == 0) is succeeds, done.stderr
+    assert ("failed after 3 attempts" in done.stderr) is not succeeds
+    assert (tmp_path / "removed").exists() is succeeds
 
 
 def _active_lines() -> list[str]:
