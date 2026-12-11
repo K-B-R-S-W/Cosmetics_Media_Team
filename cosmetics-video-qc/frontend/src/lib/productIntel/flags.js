@@ -151,13 +151,29 @@ function sizesOf(row, title) {
   return parseSizes(title);
 }
 
+const within = (a, b, tolerance) => Math.abs(a - b) <= tolerance * Math.max(a, b);
+
+// matching's unit-label rule (normalise.unit_label_relation): the same amount
+// written in another unit (1 l, 1000 ml), or one bottle labelled g by one store
+// and ml by another with the numbers within 10%.
+function oneSizeByLabel(a, b) {
+  const clean = (unit) => String(unit || "").toLowerCase().replace(/[\s.]/g, "");
+  const [leftFamily, leftFactor] = UNITS[clean(a.unit)] || [];
+  const [rightFamily, rightFactor] = UNITS[clean(b.unit)] || [];
+  if (!leftFamily || !rightFamily) return false;
+  const left = a.value * leftFactor;
+  const right = b.value * rightFactor;
+  if (leftFamily === rightFamily) return within(left, right, 0.015);
+  return leftFamily !== "count" && rightFamily !== "count" && within(left, right, 0.1);
+}
+
 function sizesDiffer(left, right) {
   if (!left.length || !right.length) return false;
   return !left.some((a) =>
     right.some(
       (b) =>
-        a.unit === b.unit && a.value > 0 && b.value > 0 &&
-        Math.abs(a.value - b.value) <= 0.015 * Math.max(a.value, b.value),
+        a.value > 0 && b.value > 0 &&
+        ((a.unit === b.unit && within(a.value, b.value, 0.015)) || oneSizeByLabel(a, b)),
     ),
   );
 }

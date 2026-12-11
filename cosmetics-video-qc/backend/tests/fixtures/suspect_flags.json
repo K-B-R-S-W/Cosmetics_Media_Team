@@ -22,5 +22,14 @@
   {"name": "same listing", "ours": {"title": "The Ordinary Retinol 1% In Squalane 30ml"}, "theirs": {"title": "The Ordinary Retinol 1% In Squalane 30ml"}, "codes": []},
   {"name": "html entity and spelling", "ours": {"title": "CeraVe Moisturising Cream 454g"}, "theirs": {"title": "CeraVe Moisturizing Cream &#8211; 454g"}, "codes": []},
   {"name": "2 in 1 is one bottle", "ours": {"title": "Head & Shoulders 2 in 1 Shampoo 400ml"}, "theirs": {"title": "Head and Shoulders 2 in 1 Shampoo 400ml"}, "codes": []},
-  {"name": "texture word is not a second item", "ours": {"title": "Vaseline Body Oil 200ml"}, "theirs": {"title": "Vaseline Body Gel Oil 200ml"}, "codes": []}
+  {"name": "texture word is not a second item", "ours": {"title": "Vaseline Body Oil 200ml"}, "theirs": {"title": "Vaseline Body Gel Oil 200ml"}, "codes": []},
+  {"name": "539g against 539ml is one label", "ours": {"title": "Jelly 539g"}, "theirs": {"title": "Jelly 539ml"}, "codes": []},
+  {"name": "150g against 160ml is within 10 percent", "ours": {"title": "Face Cream 150g"}, "theirs": {"title": "Face Cream 160ml"}, "codes": []},
+  {"name": "150g against 250ml", "ours": {"title": "Face Cream 150g"}, "theirs": {"title": "Face Cream 250ml"}, "codes": ["size"]},
+  {"name": "60g against 80g", "ours": {"title": "Sun Cream 60g"}, "theirs": {"title": "Sun Cream 80g"}, "codes": ["size"]},
+  {"name": "30ml against 50ml", "ours": {"title": "Face Serum 30ml"}, "theirs": {"title": "Face Serum 50ml"}, "codes": ["size"]},
+  {"name": "1l against 1000ml", "ours": {"title": "Body Wash 1l"}, "theirs": {"title": "Body Wash 1000ml"}, "codes": []},
+  {"name": "label rule edge just inside", "ours": {"title": "Face Cream 100g"}, "theirs": {"title": "Face Cream 111ml"}, "codes": []},
+  {"name": "label rule edge just outside", "ours": {"title": "Face Cream 100g"}, "theirs": {"title": "Face Cream 112ml"}, "codes": ["size"]},
+  {"name": "stored litre against stored millilitres", "ours": {"title": "Body Wash", "size_value": 1, "size_unit": "l"}, "theirs": {"title": "Body Wash", "size_value": "1000.000", "size_unit": "ml"}, "codes": []}
 ]

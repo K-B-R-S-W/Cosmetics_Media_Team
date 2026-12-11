@@ -58,7 +58,7 @@ test("the schema version was bumped past the stale payload's version", () => {
   // The stored payload that served 855 rows had schema_version 2, and the one that
   // served the image-less rows had 3. If this assertion ever fails because someone
   // lowered the number, a stale table can come back.
-  assert.equal(SNAPSHOT_SCHEMA_VERSION, 5);
+  assert.equal(SNAPSHOT_SCHEMA_VERSION, 6);
   assert.equal(isCurrentSchema({ schema_version: 2 }), false);
   assert.equal(isCurrentSchema({ schema_version: 3 }), false);
   assert.equal(isCurrentSchema({ schema_version: 4 }), false);

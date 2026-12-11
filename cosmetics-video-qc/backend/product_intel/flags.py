@@ -10,8 +10,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from product_intel import experiments
 from product_intel.matching import bundle_conflict_for
-from product_intel.normalise import condition_flags, parse_sizes, size_matches
+from product_intel.normalise import (
+    condition_flags,
+    parse_sizes,
+    size_matches,
+    unit_label_relation,
+)
 
 _OLD_VERSION = re.compile(r"\bold\s+(?:version|formula(?:tion)?|packag\w*|pack)\b", re.I)
 # "Ex2027/05", "EXP: 05/2027", "Expiry 2027-05", "Exp.05/27"
@@ -53,6 +59,16 @@ def _sizes(row: dict[str, Any]) -> list[dict[str, Any]]:
     return parse_sizes(_title(row))
 
 
+def _sizes_differ(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> bool:
+    """A size warning, unless matching's own unit-label rule calls them one size."""
+    if size_matches(left, right) is not False:
+        return False
+    if experiments.UNIT_LABEL_RULE != "label_noise":
+        return True
+    relations = {unit_label_relation(a, b) for a in left for b in right}
+    return not relations & {"exact", "label_noise"}
+
+
 def _strengths(pattern: re.Pattern, text: str) -> set[float]:
     return {float(value) for value in pattern.findall(text)}
 
@@ -65,7 +81,7 @@ def suspect_flags(ours: dict[str, Any], theirs: dict[str, Any]) -> list[dict[str
     multipack = bool(_MULTIPACK.search(our_title)) != bool(_MULTIPACK.search(their_title))
     if multipack or bundle_conflict_for(ours, theirs):
         flags.append(("bundle", "Bundle vs single"))
-    if size_matches(_sizes(ours), _sizes(theirs)) is False:
+    if _sizes_differ(_sizes(ours), _sizes(theirs)):
         flags.append(("size", "Different size"))
     for pattern in (_PERCENT, _SPF):
         left, right = _strengths(pattern, our_title), _strengths(pattern, their_title)

@@ -134,8 +134,9 @@ export function resetSnapshotMemo() {
  *
  * 5 (2026-12-11): Price Comparison rows carry `suspect_matches`, and a flagged
  * cheapest offer carries its flags.
+ * 6 (2026-12-11): a g/ml label difference within 10% is no longer "Different size".
  */
-export const SNAPSHOT_SCHEMA_VERSION = 5;
+export const SNAPSHOT_SCHEMA_VERSION = 6;
 
 /**
  * The Brand Presence row-selection rule, as a value rather than an assumption.
