@@ -1133,6 +1133,21 @@ def mark_offer_missing(
     return bool(rows)
 
 
+def list_offers_without_brand_key(*, select: str, db: Any = None) -> list[dict]:
+    """Offers whose ``brand_key`` is NULL, paged past the row cap."""
+    rows: list[dict] = []
+    last_id = None
+    while True:
+        query = _client(db).table(OFFERS).select(select).is_("brand_key", "null")
+        if last_id is not None:
+            query = query.gt("id", last_id)
+        page = _data(query.order("id").limit(REST_PAGE_SIZE).execute())
+        rows.extend(page)
+        if len(page) < REST_PAGE_SIZE:
+            return rows
+        last_id = page[-1].get("id")
+
+
 def list_offers(*, db: Any = None) -> list[dict]:
     return _data(_client(db).table(OFFERS).select("*").execute())
 

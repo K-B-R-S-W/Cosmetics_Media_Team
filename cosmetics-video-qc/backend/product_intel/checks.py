@@ -410,6 +410,11 @@ def run_check(
     reader: Callable[..., dict] = read_one_store,
     deadline_sec: float = CHECK_DEADLINE_SEC,
 ) -> str:
+    if check.get("product_handle"):
+        # Add by link: the product is not registered yet, so there is nothing to price.
+        from product_intel import new_product
+
+        return new_product.run_add(check, db=db)
     check_id = str(check["id"])
     factory = db_factory or _new_db
     deadline = time.monotonic() + deadline_sec

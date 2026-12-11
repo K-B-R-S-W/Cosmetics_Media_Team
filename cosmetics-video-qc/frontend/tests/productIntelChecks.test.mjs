@@ -34,7 +34,8 @@ function fakeSupabase(tables) {
             name === "product_intel_checks" &&
             rows.some(
               (other) =>
-                other.own_product_id === row.own_product_id &&
+                (other.own_product_id || other.product_handle) ===
+                  (row.own_product_id || row.product_handle) &&
                 ["queued", "running"].includes(other.status),
             );
           if (clash) return { error: { code: "23505" } };
@@ -92,11 +93,46 @@ test("a running check whose worker went away is replaced", async () => {
   assert.equal(supabase.tables.product_intel_checks[0].status, "failed");
 });
 
-test("an unknown product is refused, not queued", async () => {
+test("a link to a product we do not hold queues one add job", async () => {
+  const supabase = fakeSupabase({ product_intel_own_products: products() });
+  const url = "https://cosmetics.lk/products/Brand-New";
+  const first = await enqueueCheck({ supabase, url, wake, now: NOW });
+  const second = await enqueueCheck({ supabase, url, wake, now: NOW });
+  assert.equal(first.product, null);
+  assert.equal(first.check.own_product_id, null);
+  assert.equal(first.check.product_handle, "brand-new");
+  assert.equal(second.check.id, first.check.id);
+  assert.equal(supabase.tables.product_intel_checks.length, 1);
+});
+
+test("an add that never finished runs again; a finished one is just checked", async () => {
+  const linked = [{ id: PRODUCT, title: "New", handle: "brand-new", added_via: "link" }];
+  const url = "cosmetics.lk/products/brand-new";
+  const unfinished = await enqueueCheck({
+    supabase: fakeSupabase({ product_intel_own_products: linked }),
+    url,
+    wake,
+  });
+  assert.equal(unfinished.check.product_handle, "brand-new");
+  const finished = await enqueueCheck({
+    supabase: fakeSupabase({
+      product_intel_own_products: linked,
+      product_intel_checks: [
+        { id: CHECK, own_product_id: PRODUCT, product_handle: "brand-new", status: "complete" },
+      ],
+    }),
+    url,
+    wake,
+  });
+  assert.equal(finished.check.own_product_id, PRODUCT);
+  assert.equal(finished.check.product_handle, undefined);
+});
+
+test("a malformed product id or another site is refused, not queued", async () => {
   const supabase = fakeSupabase({ product_intel_own_products: products() });
   await assert.rejects(
-    enqueueCheck({ supabase, url: "https://cosmetics.lk/products/brand-new", wake }),
-    (error) => error.status === 404,
+    enqueueCheck({ supabase, url: "https://essentials.lk/products/our-serum", wake }),
+    (error) => error.status === 400,
   );
   await assert.rejects(enqueueCheck({ supabase, productId: "p1", wake }), /not found/i);
   assert.equal(supabase.tables.product_intel_checks, undefined);

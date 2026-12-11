@@ -459,6 +459,9 @@ def test_each_body_type_has_a_validator():
          "The Ordinary Retinol 1% In Squalane 30ml Ex2027/05", "expiry"),
         ("The Ordinary Retinol 0.5% In Squalane 30ml",
          "The Ordinary Retinol 1% In Squalane 30ml", "strength"),
+        ("COSRX Snail Essence 96ml", "COSRX Snail Essence 96ml Twin Pack", "bundle"),
+        ("COSRX Snail Essence 96ml", "COSRX Snail Essence 2 x 96ml", "bundle"),
+        ("COSRX Snail Essence 96ml", "COSRX Snail Essence 96ml (Pack of 2)", "bundle"),
     ],
 )
 def test_suspect_matches_are_flagged(ours, theirs, code):

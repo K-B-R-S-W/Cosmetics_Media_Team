@@ -169,7 +169,7 @@ test("a refused link shows the reason and a retry", async ({ page }) => {
   await page.route("**/api/product-intel/checks**", (route) =>
     route.fulfill({
       status: 404,
-      json: { error: "This product is not in the last scan of our store yet, so it cannot be checked." },
+      json: { error: "Product not found." },
     }),
   );
   await page.goto("/product-intel?tab=prices");
@@ -177,7 +177,7 @@ test("a refused link shows the reason and a retry", async ({ page }) => {
   await page.getByTestId("check-link-input").press("Enter");
 
   const panel = page.getByTestId("check-price-panel");
-  await expect(panel.getByRole("alert")).toContainText("not in the last scan");
+  await expect(panel.getByRole("alert")).toContainText("Product not found");
   await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
   expect(problems).toEqual(["HTTP 404 /api/product-intel/checks"]);
 });
@@ -215,3 +215,78 @@ for (const width of [1440, 820, 390]) {
     expect(problems).toEqual([]);
   });
 }
+
+const ADDED = [
+  store("own", "cosmetics.lk", "added", [listing("own:v1", { status: "saved", price_lkr: 3500 })], { is_own: true }),
+  store("s1", "essentials.lk", "matched", [
+    listing("match:1", {
+      status: "saved",
+      price_lkr: 3000,
+      match_state: "accepted",
+      title: "COSRX Advanced Snail 96 Mucin Essence 96ml Twin Pack with a long listing title",
+      flags: [{ code: "bundle", label: "Bundle vs single" }],
+    }),
+  ]),
+  store("s4", "janet.lk", "not_matched"),
+];
+
+for (const width of [1440, 820, 390]) {
+  test(`a new product is added, matched, then checked at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const job = (status, stores, extra) => check(status, stores, { product_handle: "brand-new", ...extra });
+    const posts = [];
+    await page.route("**/api/product-intel/checks**", (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        posts.push(request.postDataJSON());
+        const first = posts.length === 1;
+        return route.fulfill({
+          json: {
+            check: first ? job("queued", [], { own_product_id: null }) : check("queued", []),
+            product: first ? null : { id: "p1", title: "CeraVe SA Smoothing Cleanser 473ml" },
+            created: true,
+            wake: { started: true },
+          },
+        });
+      }
+      const answer = posts.length === 1 ? job("complete", ADDED, { changed: true }) : check("complete", DONE);
+      return route.fulfill({ json: { check: answer, waiting_for_scan: false, queued_for_sec: null } });
+    });
+    await page.goto("/product-intel?tab=prices");
+    await page.getByTestId("check-link-input").fill("cosmetics.lk/products/brand-new");
+    await page.getByTestId("check-link-input").press("Enter");
+
+    const panel = page.getByTestId("check-price-panel");
+    await expect(panel.getByTestId("check-headline")).toContainText("Added and matched");
+    await expect(panel.getByRole("heading", { name: "Add and match" })).toBeVisible();
+    await expect(panel.getByTestId("check-flag")).toHaveText("Bundle vs single");
+    const overflow = await panel.evaluate((node) => node.scrollWidth - node.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `test-results/claude/add-product-${width}.png` });
+
+    await panel.getByTestId("check-added-price").click();
+    await expect(panel.getByTestId("check-headline")).toContainText("Check complete");
+    expect(posts).toEqual([{ url: "cosmetics.lk/products/brand-new" }, { productId: "p1" }]);
+    expect(problems).toEqual([]);
+  });
+}
+
+test("a product our store does not have shows why and can be retried", async ({ page }) => {
+  const failed = check("failed", [], {
+    product_handle: "gone",
+    own_product_id: null,
+    error_message: "Our store has no published product at that link.",
+  });
+  await page.route("**/api/product-intel/checks**", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: { check: failed, product: null, created: true, wake: null } })
+      : route.fulfill({ json: { check: failed } }),
+  );
+  await page.goto("/product-intel?tab=prices");
+  await page.getByTestId("check-link-input").fill("cosmetics.lk/products/gone");
+  await page.getByTestId("check-link-input").press("Enter");
+  const panel = page.getByTestId("check-price-panel");
+  await expect(panel.getByTestId("check-headline")).toContainText("no published product");
+  await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(problems).toEqual([]);
+});

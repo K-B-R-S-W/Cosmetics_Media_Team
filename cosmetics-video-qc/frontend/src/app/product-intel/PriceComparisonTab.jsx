@@ -440,6 +440,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       <CheckPricePanel
         target={checkTarget}
         onClose={() => setCheckTarget(null)}
+        onCheckProduct={setCheckTarget}
         onChanged={(productId) => {
           if (offerCache[productId]) loadOffers(productId, { force: true });
           reload();
