@@ -27,6 +27,8 @@ const STATUS = {
   failed: { label: "Failed", tone: "pi-tag-bad" },
   unverified_currency: { label: "Unverified currency", tone: "pi-tag-warn" },
   not_matched: { label: "Not matched", tone: "" },
+  added: { label: "Added", tone: "pi-tag-ok" },
+  matched: { label: "Matched", tone: "pi-tag-ok" },
 };
 
 function StatusTag({ status, running }) {
@@ -70,7 +72,9 @@ function Listing({ listing, isOwn, ours, running, storeStatus }) {
         <span style={{ color: "#fff", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
           {formatLkr(listing.price_lkr)}
         </span>
-        {listing.status !== storeStatus ? <StatusTag status={listing.status} running={running} /> : null}
+        {listing.status !== storeStatus && listing.status !== "saved" ? (
+          <StatusTag status={listing.status} running={running} />
+        ) : null}
         {listing.url ? (
           <a href={listing.url} target="_blank" rel="noreferrer" className="pi-link-button" aria-label="Open listing">
             <ExternalLink size={13} />
@@ -103,7 +107,7 @@ function Listing({ listing, isOwn, ours, running, storeStatus }) {
   );
 }
 
-function Stores({ check }) {
+function Stores({ check, adding }) {
   const running = check.status === "running";
   const stores = check.stores || [];
   const ownPrices = {};
@@ -137,7 +141,9 @@ function Stores({ check }) {
       ))}
       {checked.every((store) => store.is_own) ? (
         <p style={{ marginTop: 12 }} className="pi-small" data-testid="check-no-matches">
-          No saved competitor match for this product, so only our own price was checked.
+          {adding
+            ? "No saved competitor listing matched this product."
+            : "No saved competitor match for this product, so only our own price was checked."}
         </p>
       ) : null}
       {unmatched.length ? (
@@ -167,7 +173,7 @@ function SavedMatches({ saved }) {
   );
 }
 
-export default function CheckPricePanel({ target, onClose, onChanged }) {
+export default function CheckPricePanel({ target, onClose, onChanged, onCheckProduct }) {
   const open = Boolean(target);
   const { panelRef, onOverlayClick } = useDialogBehaviour(open, onClose);
   const [product, setProduct] = useState(null);
@@ -226,9 +232,12 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
         setCheck(started.check);
         if (started.wake && !started.wake.started) setWakeNote(started.wake.message || null);
         // Not awaited: a slow saved list must not delay the live progress.
-        getProductOffers(started.product.id, { force: true })
-          .then((envelope) => active && setSaved(unwrapCached(envelope)?.variants || []))
-          .catch(() => active && setSaved([]));
+        // A product being added has no saved matches to list yet.
+        if (started.product) {
+          getProductOffers(started.product.id, { force: true })
+            .then((envelope) => active && setSaved(unwrapCached(envelope)?.variants || []))
+            .catch(() => active && setSaved([]));
+        }
         poll(started.check.id);
       } catch (failure) {
         if (active) setError(failure.message);
@@ -246,10 +255,12 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
   const stores = check?.stores || [];
   const done = stores.filter((store) => store.listings?.length && store.status !== "queued").length;
   const total = stores.filter((store) => store.listings?.length).length;
+  const adding = Boolean(check?.product_handle);
+  const ownTitle = stores.find((store) => store.is_own)?.listings?.[0]?.title;
   let headline = "Starting the check…";
   if (check?.status === "queued") {
     if (waitingForScan) {
-      headline = "Waiting for scan: a store is being scanned, and the check starts when it finishes.";
+      headline = `Waiting for scan: a store is being scanned, and ${adding ? "this" : "the check"} starts when it finishes.`;
     } else if (queuedForSec >= QUEUED_TOO_LONG_SEC) {
       headline =
         `Still queued after ${Math.floor(queuedForSec / 60)} minutes. The worker has not picked this up: ` +
@@ -258,6 +269,15 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
     } else {
       headline = "Queued. Waiting for the worker to start.";
     }
+  } else if (adding && check?.status === "running") {
+    headline = "Reading the product from our store and matching it with saved listings…";
+  } else if (adding && check?.status === "complete") {
+    headline = "Added and matched. Competitors were not contacted: their prices below are the saved ones.";
+  } else if (adding && check?.status === "failed") {
+    // A bare error name means the worker has no code for this job yet.
+    headline = /^[A-Za-z]*$/.test(check.error_message || "")
+      ? "The worker could not add this product. It may not be updated yet."
+      : check.error_message;
   } else if (check?.status === "running") {
     headline = total ? `Reading stores: ${done} of ${total} done` : "Reading saved matches…";
   } else if (check?.status === "complete") headline = "Check complete";
@@ -303,10 +323,10 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div style={{ minWidth: 0 }}>
             <h2 id="check-price-title" style={{ fontSize: 17, fontWeight: 800, color: "#fff", margin: 0 }}>
-              Check price
+              {adding ? "Add and match" : "Check price"}
             </h2>
             <div style={{ marginTop: 4, color: "#fff", overflowWrap: "anywhere" }}>
-              {product?.title || target.url}
+              {product?.title || ownTitle || target.url}
             </div>
           </div>
           <button type="button" className="pi-ghost-button" onClick={onClose} aria-label="Close">
@@ -328,13 +348,28 @@ export default function CheckPricePanel({ target, onClose, onChanged }) {
           </div>
         )}
 
-        {stores.length ? <Stores check={check} /> : check ? <SavedMatches saved={saved} /> : null}
+        {stores.length ? (
+          <Stores check={check} adding={adding} />
+        ) : check && !adding ? (
+          <SavedMatches saved={saved} />
+        ) : null}
 
         {check && !ACTIVE.has(check.status) ? (
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
-            <button type="button" className="pi-ghost-button" onClick={retry} data-testid="check-again">
-              Check again
-            </button>
+            {adding && check.status === "complete" ? (
+              <button
+                type="button"
+                className="pi-ghost-button"
+                onClick={() => onCheckProduct({ productId: check.own_product_id, title: ownTitle })}
+                data-testid="check-added-price"
+              >
+                Check price on these stores
+              </button>
+            ) : (
+              <button type="button" className="pi-ghost-button" onClick={retry} data-testid="check-again">
+                {adding ? "Try again" : "Check again"}
+              </button>
+            )}
           </div>
         ) : null}
       </div>

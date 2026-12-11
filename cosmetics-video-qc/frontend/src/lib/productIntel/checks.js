@@ -1,5 +1,6 @@
 // Server side of "Check price": queue one check for one product and read it back.
-// The worker does the reading (backend/product_intel/checks.py).
+// A link to a product we do not hold yet queues an "add and match" job instead.
+// The worker does the work (backend/product_intel/checks.py and new_product.py).
 
 import { randomUUID } from "node:crypto";
 
@@ -12,7 +13,7 @@ const OWN_HOSTS = new Set(["cosmetics.lk", "www.cosmetics.lk", "u71ajc-11.myshop
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE = ["queued", "running"];
 const CHECK_COLUMNS =
-  "id,own_product_id,status,stores,changed,error_message,started_at,finished_at,created_at,heartbeat_at";
+  "id,own_product_id,product_handle,status,stores,changed,error_message,started_at,finished_at,created_at,heartbeat_at";
 
 export class CheckRequestError extends Error {
   constructor(message, status = 400) {
@@ -50,7 +51,7 @@ async function first(query) {
 }
 
 async function findProduct(supabase, { productId, url }) {
-  const select = () => supabase.from("product_intel_own_products").select("id,title");
+  const select = () => supabase.from("product_intel_own_products").select("id,title,added_via");
   if (productId) {
     if (!UUID.test(String(productId))) throw new CheckRequestError("Product not found.", 404);
     const product = await first(select().eq("id", productId).limit(1));
@@ -62,21 +63,29 @@ async function findProduct(supabase, { productId, url }) {
     throw new CheckRequestError("Paste a cosmetics.lk product link (…/products/…).", 400);
   }
   const product = await first(select().eq("handle", handle).limit(1));
-  if (!product) {
-    throw new CheckRequestError(
-      "This product is not in the last scan of our store yet, so it cannot be checked.",
-      404,
-    );
-  }
+  if (!product) return { handle };
+  // Added from a link, but the job stopped before matching finished: run it again.
+  if (product.added_via === "link" && !(await completedAdd(supabase, handle))) return { handle };
   return product;
 }
 
-function activeCheck(supabase, productId) {
+function completedAdd(supabase, handle) {
+  return first(
+    supabase
+      .from("product_intel_checks")
+      .select("id")
+      .eq("product_handle", handle)
+      .eq("status", "complete")
+      .limit(1),
+  );
+}
+
+function activeCheck(supabase, column, value) {
   return first(
     supabase
       .from("product_intel_checks")
       .select(CHECK_COLUMNS)
-      .eq("own_product_id", productId)
+      .eq(column, value)
       .in("status", ACTIVE)
       .order("created_at", { ascending: false })
       .limit(1),
@@ -91,8 +100,10 @@ export async function enqueueCheck({
   now = Date.now(),
   wake = wakeProductIntelWorker,
 }) {
-  const product = await findProduct(supabase, { productId, url });
-  let check = await activeCheck(supabase, product.id);
+  const found = await findProduct(supabase, { productId, url });
+  const product = found.id ? { id: found.id, title: found.title } : null;
+  const target = product ? ["own_product_id", product.id] : ["product_handle", found.handle];
+  let check = await activeCheck(supabase, ...target);
 
   const stale =
     check?.status === "running" &&
@@ -117,7 +128,8 @@ export async function enqueueCheck({
     const stamp = new Date(now).toISOString();
     const row = {
       id: randomUUID(),
-      own_product_id: product.id,
+      own_product_id: product?.id || null,
+      ...(product ? {} : { product_handle: found.handle }),
       status: "queued",
       requested_by: userId || null,
       stores: [],
@@ -132,7 +144,7 @@ export async function enqueueCheck({
     } else {
       // A second click won the race for the one active check per product.
       if (String(error.code || "") !== "23505") throw error;
-      check = await activeCheck(supabase, product.id);
+      check = await activeCheck(supabase, ...target);
       if (!check) throw error;
     }
   }
