@@ -24,6 +24,8 @@ MIGRATIONS = [
     "migration_051_product_intel_host_cooldowns.sql",
     # Monthly Bright Data credit budget: usage + audit tables, atomic reserve.
     "migration_053_product_intel_brightdata_budget.sql",
+    # "Check price": the checks table, its claim function and the events columns.
+    "migration_062_product_intel_checks.sql",
 ]
 
 DOMAINS = [
