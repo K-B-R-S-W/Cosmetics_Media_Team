@@ -363,6 +363,7 @@ def test_woo_searches_shorter_queries_and_keys_rows_as_a_scan_does():
     [row] = db.tables["product_intel_suggestions"]
     assert (row["external_product_id"], row["variant_key"]) == ("77", "")
     assert row["offer"]["effective_price_lkr"] == 3000.0
+    assert row["offer"]["extraction_route"] and row["offer"]["source_url"], "both NOT NULL"
 
 
 def test_a_pair_the_matcher_would_not_propose_still_has_evidence():
