@@ -202,6 +202,30 @@ def saved_offers_for(variants: list[dict], *, db: Any) -> list[dict]:
     return list(found.values())
 
 
+def _rivals(
+    own_variants: list[dict],
+    mine: list[dict],
+    offers: list[dict],
+    offer_ids: list[str],
+    existing: list[dict],
+) -> list[dict]:
+    """Pairs a full scan would also make between these listings and OTHER products.
+
+    A product no competitor scan has matched yet has no match row, so without
+    this a listing two of our products could be would be accepted for the new
+    one. These are counted for ambiguity only and are never written.
+    """
+    wanted = set(offer_ids)
+    ids = {str(row["id"]) for row in mine}
+    stored = {(str(row.get("own_variant_id")), str(row.get("offer_id"))) for row in existing}
+    others = [row for row in own_variants if str(row.get("id")) not in ids]
+    return [
+        row
+        for row in generate_candidates(others, [o for o in offers if str(o["id"]) in wanted])
+        if (str(row["own_variant_id"]), str(row["offer_id"])) not in stored
+    ]
+
+
 def match_product(product_id: str, *, db: Any) -> int:
     """Pair one own product with the saved offers. Returns the rows written."""
     # Every own variant: the rules count families and groups over all of them.
@@ -226,7 +250,7 @@ def match_product(product_id: str, *, db: Any) -> int:
         candidates,
         scan_id=None,
         db=db,
-        existing_matches=existing,
+        existing_matches=existing + _rivals(own_variants, mine, offers, offer_ids, existing),
         own_variants_by_id={str(row["id"]): row for row in own_variants},
         offers_by_id={str(row["id"]): row for row in offers},
         # Nothing may be retired: no pair here was "evaluated and not produced".

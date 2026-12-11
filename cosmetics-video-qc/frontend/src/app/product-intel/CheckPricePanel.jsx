@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, Search } from "lucide-react";
 
-import { useDialogBehaviour } from "@/app/competitors/useDialogBehaviour";
 import {
   getPriceCheck,
   getProductOffers,
@@ -13,6 +11,8 @@ import {
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
 import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
+
+import PanelShell from "./PanelShell.jsx";
 
 const POLL_MS = 2000;
 /** A stopped worker takes well under this to start and claim a check. */
@@ -142,13 +142,13 @@ function Stores({ check, adding }) {
       {checked.every((store) => store.is_own) ? (
         <p style={{ marginTop: 12 }} className="pi-small" data-testid="check-no-matches">
           {adding
-            ? "No saved competitor listing matched this product."
+            ? "No match found among the saved competitor listings."
             : "No saved competitor match for this product, so only our own price was checked."}
         </p>
       ) : null}
       {unmatched.length ? (
         <p style={{ marginTop: 14 }} className="pi-small" data-testid="check-not-matched">
-          Not matched (this does not mean they do not sell it):{" "}
+          {adding ? "No match found" : "Not matched"} (this does not mean they do not sell it):{" "}
           {unmatched.map((store) => store.domain).join(", ")}
         </p>
       ) : null}
@@ -173,9 +173,7 @@ function SavedMatches({ saved }) {
   );
 }
 
-export default function CheckPricePanel({ target, onClose, onChanged, onCheckProduct }) {
-  const open = Boolean(target);
-  const { panelRef, onOverlayClick } = useDialogBehaviour(open, onClose);
+export default function CheckPricePanel({ target, onClose, onChanged, onCheckProduct, onSearch }) {
   const [product, setProduct] = useState(null);
   const [check, setCheck] = useState(null);
   const [waitingForScan, setWaitingForScan] = useState(false);
@@ -250,7 +248,7 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
     };
   }, [target, attempt]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!target) return null;
 
   const stores = check?.stores || [];
   const done = stores.filter((store) => store.listings?.length && store.status !== "queued").length;
@@ -284,56 +282,14 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
   else if (check?.status === "partial") headline = "Check finished, but some listings were not read";
   else if (check?.status === "failed") headline = check.error_message || "The check could not read any listing";
 
-  return createPortal(
-    <div
-      onClick={onOverlayClick}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 240,
-        background: "rgba(0,0,0,0.66)",
-        backdropFilter: "blur(2px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-      }}
+  return (
+    <PanelShell
+      title={adding ? "Add and match" : "Check price"}
+      subtitle={product?.title || ownTitle || target.url}
+      onClose={onClose}
+      testId="check-price-panel"
+      labelId="check-price-title"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="check-price-title"
-        tabIndex={-1}
-        style={{
-          width: "min(860px, 100%)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-          fontFamily: "var(--font-sans)",
-          fontSize: 12,
-          color: "var(--text-secondary)",
-          background: "rgba(11,14,20,0.98)",
-          border: "1px solid var(--border-subtle)",
-          borderRadius: 14,
-          boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
-          padding: 20,
-        }}
-        data-testid="check-price-panel"
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
-          <div style={{ minWidth: 0 }}>
-            <h2 id="check-price-title" style={{ fontSize: 17, fontWeight: 800, color: "#fff", margin: 0 }}>
-              {adding ? "Add and match" : "Check price"}
-            </h2>
-            <div style={{ marginTop: 4, color: "#fff", overflowWrap: "anywhere" }}>
-              {product?.title || ownTitle || target.url}
-            </div>
-          </div>
-          <button type="button" className="pi-ghost-button" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
-        </div>
-
         {error ? (
           <div role="alert" className="pi-notice pi-notice-error" style={{ marginTop: 12 }}>
             {error}{" "}
@@ -355,7 +311,17 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
         ) : null}
 
         {check && !ACTIVE.has(check.status) ? (
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+            {check.own_product_id ? (
+              <button
+                type="button"
+                className="pi-ghost-button"
+                onClick={() => onSearch({ productId: check.own_product_id, title: product?.title || ownTitle })}
+                data-testid="check-search-stores"
+              >
+                <Search size={13} /> Search stores
+              </button>
+            ) : null}
             {adding && check.status === "complete" ? (
               <button
                 type="button"
@@ -372,8 +338,6 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
             )}
           </div>
         ) : null}
-      </div>
-    </div>,
-    document.body,
+    </PanelShell>
   );
 }

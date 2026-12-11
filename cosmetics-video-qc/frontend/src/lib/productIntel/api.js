@@ -166,3 +166,19 @@ export function startPriceCheck(body) {
 export function getPriceCheck(checkId) {
   return request(`/api/product-intel/checks/${encodeURIComponent(checkId)}`);
 }
+
+export function startStoreSearch(body) {
+  return request("/api/product-intel/searches", { method: "POST", body: JSON.stringify(body) });
+}
+
+/** Never cached: this is the live progress of one search. */
+export function getStoreSearch(searchId) {
+  return request(`/api/product-intel/searches/${encodeURIComponent(searchId)}`);
+}
+
+export function decideSuggestion(suggestionId, decision) {
+  return request(`/api/product-intel/suggestions/${encodeURIComponent(suggestionId)}`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}

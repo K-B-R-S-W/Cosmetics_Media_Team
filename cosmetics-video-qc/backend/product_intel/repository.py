@@ -1767,6 +1767,42 @@ def close_stale_checks(cutoff_iso: str, *, db: Any = None) -> None:
     ).eq("status", "running").lt("heartbeat_at", cutoff_iso).execute()
 
 
+SEARCHES = "product_intel_searches"
+SUGGESTIONS = "product_intel_suggestions"
+CLAIM_SEARCH_RPC = "claim_next_product_intel_search"
+
+
+def claim_next_search(worker_id: str, *, db: Any = None) -> dict | None:
+    rows = _data(_client(db).rpc(CLAIM_SEARCH_RPC, {"p_worker_id": worker_id}).execute())
+    return rows[0] if rows else None
+
+
+def update_search(search_id: str, fields: dict, *, db: Any = None) -> None:
+    now = _now_iso()
+    _client(db).table(SEARCHES).update(
+        {"heartbeat_at": now, **fields, "updated_at": now}
+    ).eq("id", search_id).execute()
+
+
+def close_stale_searches(cutoff_iso: str, *, db: Any = None) -> None:
+    now = _now_iso()
+    _client(db).table(SEARCHES).update(
+        {
+            "status": "failed",
+            "error_message": "the worker stopped before the search finished",
+            "finished_at": now,
+            "updated_at": now,
+        }
+    ).eq("status", "running").lt("heartbeat_at", cutoff_iso).execute()
+
+
+def upsert_suggestions(records: list[dict], *, db: Any = None) -> None:
+    if records:
+        _client(db).table(SUGGESTIONS).upsert(
+            records, on_conflict="own_variant_id,store_id,external_product_id,variant_key"
+        ).execute()
+
+
 def update_row(table: str, row_id: str, fields: dict, *, db: Any = None) -> None:
     """Partial update of one row: only the named columns change."""
     _client(db).table(table).update(dict(fields)).eq("id", row_id).execute()

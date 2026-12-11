@@ -26,6 +26,7 @@ MIGRATIONS = [
     "migration_053_product_intel_brightdata_budget.sql",
     # "Check price": the checks table, its claim function and the events columns.
     "migration_062_product_intel_checks.sql",
+    "migration_064_product_intel_search.sql",
 ]
 
 DOMAINS = [

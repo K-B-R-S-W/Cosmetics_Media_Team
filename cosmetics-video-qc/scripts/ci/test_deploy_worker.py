@@ -58,7 +58,13 @@ if not args:
     sys.exit(0)
 
 if args[0] == "deploy":
-    if load().get("deploy_fail"):
+    data = load()
+    if data.get("deploy_fail"):
+        sys.exit(1)
+    errors = data.get("deploy_errors") or []
+    if errors:
+        print(errors.pop(0), file=sys.stderr)
+        save(data)
         sys.exit(1)
     sys.exit(0)
 
@@ -202,6 +208,7 @@ def _run(
     bad_field: str | None = None,
     deploy_fail: bool = False,
     update_fail_sequence: list[str] | None = None,
+    deploy_errors: list[str] | None = None,
     fast_sleep: bool = False,
     args: list[str] | None = None,
     env_extra: dict[str, str] | None = None,
@@ -226,6 +233,7 @@ def _run(
                 "bad_field": bad_field,
                 "deploy_fail": deploy_fail,
                 "update_fail_sequence": update_fail_sequence or [],
+                "deploy_errors": deploy_errors or [],
             }
         ),
         encoding="utf-8",
@@ -621,3 +629,37 @@ def test_non_manifest_update_failure_does_not_retry(tmp_path):
     assert "was NOT changed" in text
     assert "rollback:" in text
     assert "VERIFY OK" not in result.stdout
+
+
+NETWORK = "ReadTimeoutError: HTTPSConnectionPool(host='files.pythonhosted.org', port=443): Read timed out."
+
+
+def _builds(calls: list[dict]) -> int:
+    return len([call for call in calls if call["args"][:1] == ["deploy"]])
+
+
+def test_a_build_that_hits_a_network_error_is_retried_once(tmp_path):
+    result, calls, _ = _run(tmp_path, machines=[_machine()], deploy_errors=[NETWORK])
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _builds(calls) == 2
+    assert NETWORK in result.stdout, "the first error stays visible"
+    assert "retrying once" in result.stdout
+
+
+def test_a_second_network_error_fails_and_changes_nothing(tmp_path):
+    result, calls, _ = _run(tmp_path, machines=[_machine()], deploy_errors=[NETWORK, NETWORK, ""])
+
+    assert result.returncode != 0
+    assert _builds(calls) == 2
+    assert not _update_calls(calls)
+
+
+def test_another_build_error_is_not_retried(tmp_path):
+    error = "ERROR: No matching distribution found for tensorflow==9.9.9"
+    result, calls, _ = _run(tmp_path, machines=[_machine()], deploy_errors=[error])
+
+    assert result.returncode != 0
+    assert _builds(calls) == 1
+    assert error in result.stdout
+    assert not _update_calls(calls)

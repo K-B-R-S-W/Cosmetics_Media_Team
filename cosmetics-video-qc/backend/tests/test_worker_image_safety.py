@@ -81,6 +81,21 @@ def test_dockerfile_bakes_the_yamnet_cache_and_runs_the_worker():
     assert re.search(r'CMD\s*\[\s*"python"\s*,\s*"-m"\s*,\s*"worker\.runner"\s*\]', text)
 
 
+def test_the_commit_stamp_comes_after_every_expensive_step():
+    # An ENV that changes per commit invalidates every layer below it.
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    stamp = text.index("ENV GIT_SHA")
+    for step in ("apt-get install", "requirements.lock &&", "hub.load", "fetch_face_models"):
+        assert text.index(step) < stamp, step
+
+
+def test_the_pip_install_retries_and_fails_loudly():
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "PIP_DEFAULT_TIMEOUT=120" in text and "PIP_RETRIES=10" in text
+    assert "for attempt in 1 2 3" in text and "exit 1" in text
+    assert "rm -rf /tmp/pip-cache" in text
+
+
 def _active_lines() -> list[str]:
     return [
         line.strip()

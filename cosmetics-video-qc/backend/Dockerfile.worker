@@ -9,15 +9,12 @@
 
 FROM python:3.11-slim-bookworm
 
-# Non-secret build stamp. The worker audit trail falls back to this when the
-# image has no .git directory (which is always true in the Fly image).
-ARG GIT_SHA=""
-ENV GIT_SHA=${GIT_SHA}
-
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10 \
     TF_CPP_MIN_LOG_LEVEL=2 \
     TFHUB_CACHE_DIR=/opt/tfhub_modules \
     PRESENTER_MODEL_DIR=/opt/face_models \
@@ -47,7 +44,17 @@ RUN groupadd --gid 10001 worker \
 WORKDIR /app
 
 COPY requirements.txt requirements.lock ./
-RUN pip install --no-cache-dir -r requirements.lock
+# The wheels are large (TensorFlow alone is over 500 MB), so a dropped download
+# is retried. The cache directory only lets a later attempt keep the wheels it
+# already has; it is removed in the same layer and never reaches the image.
+RUN set -eu; \
+    for attempt in 1 2 3; do \
+        env -u PIP_NO_CACHE_DIR pip install --cache-dir /tmp/pip-cache -r requirements.lock && break; \
+        if [ "$attempt" = 3 ]; then echo "pip install failed after 3 attempts" >&2; exit 1; fi; \
+        echo "pip install failed (attempt $attempt of 3); retrying" >&2; \
+        sleep 15; \
+    done; \
+    rm -rf /tmp/pip-cache
 
 # Bake the only local model the worker loads lazily (music/detector.py: YAMNet).
 # TFHUB_CACHE_DIR is set above, so a cold start reuses this cache and makes no
@@ -63,5 +70,11 @@ COPY --chown=worker:worker . /app
 
 USER worker
 RUN python scripts/fetch_face_models.py
+
+# Non-secret build stamp. The worker audit trail falls back to this when the
+# image has no .git directory (which is always true in the Fly image). Keep it
+# last: it differs on every commit, and anything below it is rebuilt each time.
+ARG GIT_SHA=""
+ENV GIT_SHA=${GIT_SHA}
 
 CMD ["python", "-m", "worker.runner"]

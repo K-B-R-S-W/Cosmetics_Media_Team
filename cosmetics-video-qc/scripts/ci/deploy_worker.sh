@@ -172,8 +172,11 @@ if (( DRY_RUN )); then
   exit 0
 fi
 
-if (( ! SKIP_BUILD )); then
-  log "building ${NEW_IMAGE} from ${BACKEND}"
+# Output that means a download or the builder connection dropped. Anything else
+# (a bad lock file, a syntax error, a refused token) fails at once.
+NETWORK_ERRORS='ReadTimeoutError|ConnectTimeoutError|Read timed out|ConnectionResetError|Connection reset by peer|Temporary failure in name resolution|TLS handshake timeout|i/o timeout|unexpected EOF'
+
+build_image() {
   (
     cd "$BACKEND"
     "$FLY_BIN" deploy \
@@ -185,6 +188,17 @@ if (( ! SKIP_BUILD )); then
       --config fly.toml \
       --app "$FLY_APP"
   )
+}
+
+if (( ! SKIP_BUILD )); then
+  log "building ${NEW_IMAGE} from ${BACKEND}"
+  build_log="$(mktemp)"
+  if ! build_image 2>&1 | tee "$build_log"; then
+    grep -Eq "$NETWORK_ERRORS" "$build_log" || die "image build failed; not a network error, so not retried"
+    log "WARNING: image build failed on a network error; retrying once"
+    build_image || die "image build failed again after one network retry"
+  fi
+  rm -f "$build_log"
 else
   log "skipping the build; using the supplied image tag ${NEW_TAG}"
 fi

@@ -377,6 +377,10 @@ def test_a_changed_evidence_hash_is_written_with_a_fresh_updated_at():
     db = _new_db()
     _scan(db, "scan-1")
     _confirm_as_a_person(db)
+    # Both writes can fall in one tick of the Windows clock, which made the
+    # "it moved" check fail now and then. Age the first write instead.
+    for row in db.tables["product_intel_matches"]:
+        row["updated_at"] = "2026-01-01T00:00:00+00:00"
     before = _snapshot(db)
     existing = [copy.deepcopy(row) for row in db.tables["product_intel_matches"]]
 

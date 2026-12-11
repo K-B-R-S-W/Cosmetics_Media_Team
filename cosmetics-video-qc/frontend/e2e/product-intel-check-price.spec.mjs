@@ -260,6 +260,8 @@ for (const width of [1440, 820, 390]) {
     await expect(panel.getByTestId("check-headline")).toContainText("Added and matched");
     await expect(panel.getByRole("heading", { name: "Add and match" })).toBeVisible();
     await expect(panel.getByTestId("check-flag")).toHaveText("Bundle vs single");
+    await expect(panel.getByTestId("check-not-matched")).toContainText("No match found");
+    await expect(panel.getByRole("alert")).toHaveCount(0);
     const overflow = await panel.evaluate((node) => node.scrollWidth - node.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `test-results/claude/add-product-${width}.png` });

@@ -210,6 +210,44 @@ def test_no_existing_match_is_changed_or_retired():
         assert after[row["id"]] == row
 
 
+def _rival(db):
+    """Another product of ours that the same listing could be, with no match row yet."""
+    db.tables["product_intel_own_variants"].append(
+        {"id": "v-rival", "own_product_id": "p-old", "external_variant_id": "51",
+         "title": "COSRX Advanced Snail 96 Mucin Essence Renewal 96ml",
+         "brand_key": "cosrx", "size_value": 96, "size_unit": "ml", "effective_price_lkr": 3100,
+         "country_edition": None}
+    )
+
+
+def _state(db, offer_id):
+    [product] = _product(db)
+    [variant] = _rows(db, "product_intel_own_variants", own_product_id=product["id"])
+    [row] = _rows(db, "product_intel_matches", own_variant_id=variant["id"], offer_id=offer_id)
+    return row["state"]
+
+
+def test_a_listing_two_of_our_products_could_be_is_not_auto_confirmed():
+    db = _db()
+    _rival(db)
+    before = copy.deepcopy(db.tables["product_intel_matches"])
+    _run(db)
+    assert _state(db, "o-name") == "pending"
+    assert [row for row in db.tables["product_intel_matches"] if row["own_variant_id"] == "v-rival"] == []
+    assert all(row in db.tables["product_intel_matches"] for row in before)
+
+
+@pytest.mark.parametrize("state", ["accepted", "rejected"])
+def test_a_persons_decision_is_never_changed_by_an_add(state):
+    db = _db()
+    decided = _match("m-human", "v-old", "o-name", "s-a", state, reviewed_by="person",
+                     reviewed_at="2026-12-01T00:00:00+00:00")
+    db.tables["product_intel_matches"][1] = decided
+    _run(db)
+    [after] = _rows(db, "product_intel_matches", id="m-human")
+    assert after == decided
+
+
 def test_the_next_own_store_scan_keeps_the_product_and_its_matches():
     db = _db()
     _run(db)
@@ -232,6 +270,15 @@ def test_the_next_own_store_scan_keeps_the_product_and_its_matches():
     assert (kept["id"], kept["added_via"], kept["last_seen_scan_id"]) == (product["id"], "link", "scan-2")
     [variant] = _rows(db, "product_intel_own_variants", own_product_id=product["id"])
     assert variant["gtin"] == BARCODE, "the barcode read from .js is not erased"
+    assert db.tables["product_intel_matches"] == matches
+
+    # A scan whose feed lacks the product removes and marks nothing of ours.
+    kept = copy.deepcopy(_product(db))
+    _persist_own_catalogue(
+        store_id="own", scan_id="scan-3", observed_at="2026-12-13T06:00:00+00:00",
+        products=[], db=db,
+    )
+    assert _product(db) == kept
     assert db.tables["product_intel_matches"] == matches
 
 
