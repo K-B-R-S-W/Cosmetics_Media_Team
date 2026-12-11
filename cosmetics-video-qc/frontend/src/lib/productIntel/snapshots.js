@@ -131,8 +131,11 @@ export function resetSnapshotMemo() {
  * THE RULE THIS ENCODES: a change that alters the CONTENT a payload would contain
  * must bump this number. `BRAND_RULE_VERSION` below makes that explicit for the one
  * kind that has already been bitten by it.
+ *
+ * 5 (2026-12-11): Price Comparison rows carry `suspect_matches`, and a flagged
+ * cheapest offer carries its flags.
  */
-export const SNAPSHOT_SCHEMA_VERSION = 4;
+export const SNAPSHOT_SCHEMA_VERSION = 5;
 
 /**
  * The Brand Presence row-selection rule, as a value rather than an assumption.

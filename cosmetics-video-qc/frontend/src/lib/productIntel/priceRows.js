@@ -46,6 +46,7 @@ export const PRICE_COLUMNS = [
   // the server-side row, because the UI does not need to know which side supplied it
   // and a second URL-length column would double the growth.
   "image_url",
+  "suspect_matches",
 ];
 
 /** Compact codes for the small enum sets. */
@@ -118,6 +119,7 @@ export function toCompactPayload({ rows, stores }) {
     // Must stay in the SAME position as "image_url" in PRICE_COLUMNS. A test pins the
     // two arrays to one length so a value cannot silently land in the wrong column.
     row.image_url ?? null,
+    row.suspect_matches || 0,
   ]);
   return {
     columns: PRICE_COLUMNS,
@@ -179,6 +181,7 @@ export function fromCompactPayload(payload) {
       // `values[undefined]` is undefined — `?? null` turns that into null rather than
       // an error or an "undefined" string. That is what makes the transition safe.
       image_url: values[index.image_url] ?? null,
+      suspect_matches: values[index.suspect_matches] ?? 0,
     };
     row.family_key = familyKey({ brand: row.brand_key, title: row.name });
     row.search = `${row.brand_key} ${row.name} ${row.sku || ""} ${row.brand || ""}`.toLowerCase();

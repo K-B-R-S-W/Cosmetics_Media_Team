@@ -67,6 +67,7 @@ export function filterPriceRows(rows, filters) {
     if (filters.brand && row.brand_key !== filters.brand) return false;
     if (filters.store && !(row.store_ids || []).includes(filters.store)) return false;
     if (filters.status && row.status !== filters.status) return false;
+    if (filters.suspect && !(row.suspect_matches > 0)) return false;
     // CHECKPOINT 13 D15.5: `position` selects an EXCLUSIVE class, so a chip shows
     // exactly the rows it counted. The old test was membership in any position,
     // which made overlapping chips whose counts could not add up.

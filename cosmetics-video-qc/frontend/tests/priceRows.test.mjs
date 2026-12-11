@@ -64,10 +64,10 @@ test("every row carries exactly one value per column", () => {
   }
 });
 
-test("image_url is the LAST column, so older indices never move", () => {
+test("new columns are only appended, so older indices never move", () => {
   // Appending is the only addition that cannot shift an existing column, and a stored
   // payload written before this column existed must still decode correctly.
-  assert.equal(PRICE_COLUMNS[PRICE_COLUMNS.length - 1], "image_url");
+  assert.deepEqual(PRICE_COLUMNS.slice(-2), ["image_url", "suspect_matches"]);
   assert.equal(PRICE_COLUMNS.filter((name) => name === "image_url").length, 1);
 });
 
@@ -91,9 +91,9 @@ test("a row with no image round-trips as null", () => {
 });
 
 test("a payload written BEFORE the column existed yields image_url null, not a crash", () => {
-  // This is the upgrade path: a stored snapshot has the old 27 columns and 27 values.
+  // This is the upgrade path: a stored snapshot lacks the columns appended since.
   // `index.image_url` is undefined, so the read must fall back to null.
-  const oldColumns = PRICE_COLUMNS.filter((name) => name !== "image_url");
+  const oldColumns = PRICE_COLUMNS.slice(0, PRICE_COLUMNS.indexOf("image_url"));
   const index = Object.fromEntries(oldColumns.map((name, position) => [name, position]));
   const values = oldColumns.map((name) => {
     const sample = row();
@@ -117,6 +117,7 @@ test("a payload written BEFORE the column existed yields image_url null, not a c
 
   const restored = fromCompactPayload(payload).rows[0];
   assert.equal(restored.image_url, null, "an absent column must read as null");
+  assert.equal(restored.suspect_matches, 0);
   // And the rest still decodes: the appended column did not disturb any other index.
   assert.equal(restored.name, "CeraVe Moisturising Cream 454g");
   assert.equal(restored.our_price, 1000);

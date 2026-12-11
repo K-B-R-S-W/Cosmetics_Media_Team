@@ -350,3 +350,25 @@ export async function loadChangesData(supabase) {
   const matches = await loadMatches(supabase);
   return { stores, storeScans, matches, events, offers };
 }
+
+/** One match and the rows it points at, for reviewing it on its own. */
+export async function loadReviewMatch(supabase, matchId) {
+  const empty = { matches: [], ownVariants: [], ownProducts: [], offers: [], stores: [] };
+  if (!/^[0-9a-f-]{36}$/i.test(String(matchId))) return empty;
+  const byId = async (table, columns, id) => {
+    const { data, error } = await supabase.from(table).select(columns).eq("id", id).limit(1);
+    if (error) throw error;
+    return data || [];
+  };
+  const matches = await byId("product_intel_matches", COLS.matchesDetail, matchId);
+  if (!matches.length) return empty;
+  const [ownVariants, offers, stores] = await Promise.all([
+    byId("product_intel_own_variants", COLS.ownVariants, matches[0].own_variant_id),
+    byId("product_intel_offers", COLS.offers, matches[0].offer_id),
+    loadStores(supabase),
+  ]);
+  const ownProducts = ownVariants.length
+    ? await byId("product_intel_own_products", COLS.ownProducts, ownVariants[0].own_product_id)
+    : [];
+  return { matches, ownVariants, ownProducts, offers, stores };
+}

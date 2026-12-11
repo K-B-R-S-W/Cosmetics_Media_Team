@@ -18,6 +18,7 @@ import {
 import { sizeLabel } from "@/lib/productIntel/text.js";
 import ProductThumb from "./ProductThumb";
 import SearchInput from "./SearchInput";
+import SuspectFlags from "./SuspectFlags.jsx";
 import useCachedResource from "./useCachedResource";
 
 /**
@@ -54,7 +55,9 @@ const QUESTION_BY_REASON = {
 };
 
 export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton }) {
-  const view = params.get("view") === "decided" ? "decided" : "pending";
+  // `match` opens one saved match, whatever its state, from a flagged price.
+  const focused = Boolean(params.get("match"));
+  const view = focused ? "match" : params.get("view") === "decided" ? "decided" : "pending";
   const loadReview = useCallback((options = {}) => getReview(params, options), [params]);
   const { data, loading, error, reload } = useCachedResource(
     `review?${params.toString()}#${refreshKey}`,
@@ -183,8 +186,23 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
     <div data-testid="review-tab">
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: "#fff" }}>
-          {view === "decided" ? "Decided by rules" : `Needs your decision (${pendingCount})`}
+          {focused ? "Reviewing one match" : view === "decided" ? "Decided by rules" : `Needs your decision (${pendingCount})`}
         </h2>
+        {focused ? (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="pi-ghost-button"
+              onClick={() => setParams({ tab: "prices", match: "" })}
+              data-testid="review-back-to-prices"
+            >
+              Back to price comparison
+            </button>
+            <button type="button" className="pi-ghost-button" onClick={() => setParams({ match: "" })}>
+              Show the whole queue
+            </button>
+          </div>
+        ) : (
         <div
           role="group"
           aria-label="Review queue view"
@@ -212,8 +230,10 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
             Decided by rules {counts.decided_by_rules ?? 0}
           </button>
         </div>
+        )}
       </div>
 
+      {focused ? null : (
       <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
         <label style={{ display: "grid", gap: 4 }}>
           <span className="pi-label">Reason</span>
@@ -246,6 +266,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
           {data?.total ?? 0} {view === "decided" ? "decided by rules" : "waiting for you"}
         </span>
       </div>
+      )}
 
       {notice ? (
         <div className="pi-notice pi-notice-info" style={{ marginTop: 10 }}>
@@ -266,9 +287,11 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
       {rows.length === 0 ? (
         <div className="pi-card" style={{ marginTop: 16, padding: 28, textAlign: "center" }} data-testid="review-empty">
           <ShieldCheck size={22} color="#6ee7b7" style={{ margin: "0 auto 8px" }} />
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>Nothing to review</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>{focused ? "Match not found" : "Nothing to review"}</div>
           <p className="pi-muted" style={{ marginTop: 6, maxWidth: 520, marginLeft: "auto", marginRight: "auto" }}>
-            {view === "decided"
+            {focused
+              ? "This match no longer exists."
+              : view === "decided"
               ? "No decisions have been made by a rule yet."
               : "No match needs a person right now. The rules settled everything they could on the last scan."}
           </p>
@@ -313,7 +336,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <span style={{ fontSize: 11, fontWeight: 600, color: row.reason === "barcode_conflict" ? "#fca5a5" : "var(--accent)" }}>
-                      {reviewReasonLabel(row)}
+                      {focused ? "Opened from a price" : reviewReasonLabel(row)}
                     </span>
                     <span className="pi-small">{formatAge(row.created_at)}</span>
                   </div>
@@ -326,6 +349,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                   <div className="pi-small" style={{ marginTop: 3 }}>
                     {row.store_domain} · {confidenceLabel(row.confidence)}
                   </div>
+                  <SuspectFlags flags={row.flags} />
                 </button>
               );
             })}
@@ -336,11 +360,17 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                 <div>
                   <h3 style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>
-                    {reviewReasonLabel(selected)}
+                    {focused ? "Is this the same product?" : reviewReasonLabel(selected)}
                   </h3>
                   <div className="pi-small" style={{ marginTop: 3 }}>
                     {selected.store_domain} · queued {formatDateTime(selected.created_at)}
                   </div>
+                  {focused ? (
+                    <div className="pi-small" data-testid="review-match-state">
+                      Current state: {selected.state}
+                    </div>
+                  ) : null}
+                  <SuspectFlags flags={selected.flags} />
                 </div>
                 <span className="pi-small">{confidenceLabel(selected.confidence)}</span>
               </div>
@@ -500,6 +530,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                     <button
                       type="button"
                       disabled={busy}
+                      hidden={focused}
                       onClick={skip}
                       className="pi-control"
                       style={{ cursor: "pointer" }}

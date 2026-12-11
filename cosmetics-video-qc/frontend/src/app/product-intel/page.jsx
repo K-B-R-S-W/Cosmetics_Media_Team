@@ -47,16 +47,21 @@ function useUrlState() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // The URL is written after the render, never inside the state updater: the
+  // router reacts to replaceState, which React rejects while it is rendering.
+  const written = useRef(false);
+  useEffect(() => {
+    if (!written.current) return;
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }, [params]);
   const setParams = useCallback((updates) => {
+    written.current = true;
     setParamsState((current) => {
       const next = new URLSearchParams(current);
       for (const [key, value] of Object.entries(updates || {})) {
         if (value === null || value === undefined || value === "") next.delete(key);
         else next.set(key, String(value));
-      }
-      if (typeof window !== "undefined") {
-        const query = next.toString();
-        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
       }
       return next;
     });
@@ -256,11 +261,11 @@ export default function ProductIntelPage() {
   usePrefetchScheduler(prefetchTasks, { enabled: Boolean(lastLoadedAt) });
 
   function setTab(nextTab) {
-    setParams({ tab: nextTab, page: "1", trust: "" });
+    setParams({ tab: nextTab, page: "1", trust: "", match: "" });
   }
 
   function navigate(nextTab, updates = {}) {
-    setParams({ tab: nextTab, page: "1", trust: "", ...updates });
+    setParams({ tab: nextTab, page: "1", trust: "", match: "", ...updates });
   }
 
   async function handleStart(request) {

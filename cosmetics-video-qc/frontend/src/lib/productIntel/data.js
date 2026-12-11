@@ -19,6 +19,7 @@ import {
   unitPriceLkr,
 } from "./text.js";
 import { gapEligibility } from "./gapRules.js";
+import { flagsFor, suspectCodes } from "./flags.js";
 import { rateLimitsByStore } from "./rateLimit.js";
 import { brightDataByStore } from "./brightdata.js";
 
@@ -723,6 +724,9 @@ function offerView(offer, match, ownVariant, options) {
     match_state: match?.state || null,
     reason: match?.reason || null,
     evidence: match?.evidence || {},
+    // The saved match behind this price, so a person can go and review it.
+    match_id: match?.id || null,
+    flags: flagsFor(suspectCodes(ownVariant, offer)),
     available: Boolean(available),
     stale: Boolean(available?.stale),
     removed_at: offer.removed_at,
@@ -912,8 +916,11 @@ export function buildPriceRows({
             store_domain: cheapest.store_domain,
             price_lkr: Number(cheapest.effective_price_lkr),
             offer_id: cheapest.id,
+            // Present only when flagged, so a clean row costs nothing to send.
+            ...(cheapest.flags.length ? { flags: cheapest.flags } : {}),
           }
         : null,
+      suspect_matches: allOffers.filter((offer) => offer.flags.length).length,
       difference_lkr: difference,
       gap_pct: gapPct,
       gap_lkr: difference,
@@ -984,6 +991,7 @@ export function priceResponse(rows, params, { stores = [] } = {}) {
     brand: params.get?.("brand") || "",
     store: params.get?.("store") || "",
     status: params.get?.("status") || "",
+    suspect: params.get?.("suspect") || "",
     position: params.get?.("position") || "",
     stock: params.get?.("stock") || "",
     minGap: params.get?.("minGap") ? Number(params.get("minGap")) : null,
@@ -1411,6 +1419,8 @@ export function buildReviewQueue({
   stores = [],
   includeEvidence = true,
   includeDecided = false,
+  // One match opened by id is shown whatever its state.
+  anyState = false,
 }) {
   const variantsById = Object.fromEntries(ownVariants.map((variant) => [String(variant.id), variant]));
   const productsById = Object.fromEntries(ownProducts.map((product) => [String(product.id), product]));
@@ -1424,7 +1434,7 @@ export function buildReviewQueue({
     const wanted = includeDecided
       ? Boolean(match.system_rule) && !match.system_undone_at
       : state === "pending";
-    if (!wanted) continue;
+    if (!wanted && !anyState) continue;
     const variant = variantsById[String(match.own_variant_id)] || {};
     const product = productsById[String(variant.own_product_id)] || {};
     const offer = offersMap[String(match.offer_id)] || {};
@@ -1447,6 +1457,7 @@ export function buildReviewQueue({
       created_at: match.created_at,
       evidence: includeEvidence ? match.evidence || {} : {},
       barcode_conflict: String(match.confidence) === "barcode_conflict",
+      flags: flagsFor(suspectCodes(variant, offer)),
       own_variant_id: match.own_variant_id,
       our_title: product.title || variant.title || "",
       our_sku: variant.sku || "",

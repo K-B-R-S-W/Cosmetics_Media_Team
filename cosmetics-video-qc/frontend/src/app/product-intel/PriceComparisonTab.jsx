@@ -40,6 +40,7 @@ import {
 import { primarySize, sizeLabel, variantBadge } from "@/lib/productIntel/text.js";
 import CheckPricePanel from "./CheckPricePanel.jsx";
 import SearchStoresPanel from "./SearchStoresPanel.jsx";
+import SuspectFlags from "./SuspectFlags.jsx";
 import ProductThumb from "./ProductThumb";
 import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
 import SearchInput from "./SearchInput";
@@ -164,7 +165,7 @@ function GapPill({ row }) {
 }
 
 /** One offer row inside an expanded variant card. No ids. */
-function OfferRow({ offer }) {
+function OfferRow({ offer, onReview }) {
   const tone = offer.available ? "pi-tag-ok" : "";
   return (
     <tr style={{ opacity: offer.available ? 1 : 0.68 }}>
@@ -180,6 +181,17 @@ function OfferRow({ offer }) {
           title={offer.title}
         >
           {offer.title}
+          <SuspectFlags flags={offer.flags} />
+          {offer.flags?.length && offer.match_id ? (
+            <button
+              type="button"
+              className="pi-link-button"
+              onClick={() => onReview(offer.match_id)}
+              data-testid={`review-match-${offer.match_id}`}
+            >
+              Review this match
+            </button>
+          ) : null}
         </div>
         <div className="pi-small" style={{ marginTop: 2 }}>
           {offer.variant_text || sizeLabel(offer.size) || "—"}
@@ -290,6 +302,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       brand: params.get("brand") || "",
       store: params.get("store") || "",
       status: params.get("status") || "",
+      suspect: params.get("suspect") || "",
       position,
       stock: params.get("stock") || "",
       minGap: params.get("minGap") ? Number(params.get("minGap")) : null,
@@ -316,6 +329,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       const match = (options.stores || []).find((item) => String(item.id) === String(store));
       list.push({ key: "store", label: `Store: ${match?.domain || store}`, value: store });
     }
+    if (params.get("suspect")) list.push({ key: "suspect", label: "Suspect matches only", value: "1" });
     const q = params.get("q");
     if (q) list.push({ key: "q", label: `Search: "${q}"`, value: q });
     const chip = POSITION_CHIPS.find((item) => item.value && item.value === position);
@@ -334,6 +348,16 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
   const hasFilters = activeFilters.length > 0;
   const moreActive = moreFilters.filter((key) => params.get(key)).length;
 
+  const suspectProducts = useMemo(
+    () => allRows.filter((row) => row.suspect_matches > 0).length,
+    [allRows],
+  );
+
+  /** The Review Queue opens that one match; the filters here are kept. */
+  function reviewMatch(matchId) {
+    setParams({ tab: "review", match: matchId });
+  }
+
   function update(next) {
     setParams({ ...next, page: "1" });
   }
@@ -347,6 +371,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       brand: "",
       store: "",
       status: "",
+      suspect: "",
       position: "",
       stock: "",
       family: "",
@@ -488,6 +513,20 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
               </span>
             </button>
           ))}
+        </div>
+
+        <div className="pi-chip-row" role="group" aria-label="Match warnings">
+          <button
+            type="button"
+            className="pi-chip"
+            aria-pressed={Boolean(params.get("suspect"))}
+            onClick={() => update({ suspect: params.get("suspect") ? "" : "1" })}
+            data-testid="suspect-toggle"
+            title="Products with a verified match that may not be the same item"
+          >
+            Suspect matches only
+            <span className="pi-chip-count">{formatNumber(suspectProducts)}</span>
+          </button>
         </div>
 
         <div className="pi-filter-row">
@@ -674,6 +713,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                       onRetry={() => loadOffers(row.id, { force: true })}
                       onCheck={() => setCheckTarget({ productId: row.id, title: row.name })}
                       onSearch={() => setSearchTarget({ productId: row.id, title: row.name })}
+                      onReview={reviewMatch}
                     />
                   ))}
                 </tbody>
@@ -694,6 +734,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                 onRetry={() => loadOffers(row.id, { force: true })}
                 onCheck={() => setCheckTarget({ productId: row.id, title: row.name })}
                 onSearch={() => setSearchTarget({ productId: row.id, title: row.name })}
+                onReview={reviewMatch}
               />
             ))}
           </div>
@@ -765,6 +806,11 @@ function ProductCell({ row }) {
         <div className="pi-product-sub">
           {[row.brand, sizeLabel(size), sku].filter(Boolean).join(" · ")}
         </div>
+        {row.suspect_matches > 0 ? (
+          <span className="pi-tag pi-tag-warn" data-testid={`suspect-count-${row.id}`}>
+            {row.suspect_matches} suspect {row.suspect_matches === 1 ? "match" : "matches"}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -786,7 +832,7 @@ function InStockCell({ row }) {
  *   * an error with a retry.
  * A blank area is not a state. Rule 4g.
  */
-function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
+function ExpandedVariants({ row, variantViews, loading, error, onRetry, onReview }) {
   if (error) {
     return (
       <div role="alert" className="pi-small" style={{ color: "#fca5a5" }}>
@@ -880,7 +926,7 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
                 </thead>
                 <tbody>
                   {offers.map((offer) => (
-                    <OfferRow key={offer.id} offer={offer} />
+                    <OfferRow key={offer.id} offer={offer} onReview={onReview} />
                   ))}
                 </tbody>
               </table>
@@ -925,7 +971,7 @@ function shouldToggleFromEvent(event) {
   return true;
 }
 
-function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck, onSearch }) {
+function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck, onSearch, onReview }) {
   // A row click toggles the offers. The chevron button stays the keyboard-accessible
   // control with aria-expanded, and its own click is excluded by the guard above, so
   // it can never double-toggle.
@@ -959,6 +1005,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, 
               <span className="pi-small" style={{ fontVariantNumeric: "tabular-nums" }}>
                 {formatLkr(row.cheapest.price_lkr)}
               </span>
+              <SuspectFlags flags={row.cheapest.flags} />
             </div>
           ) : (
             <span className="pi-small">No verified offer</span>
@@ -983,6 +1030,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, 
                 loading={loading}
                 error={error}
                 onRetry={onRetry}
+                onReview={onReview}
               />
             </div>
           </td>
@@ -993,7 +1041,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, 
 }
 
 /** The mobile card: the same facts, stacked, and no horizontal scroll. */
-function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck, onSearch }) {
+function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck, onSearch, onReview }) {
   // D1: the whole card toggles too, on the same rules as the table row. The
   // "Show offers" button below remains the labelled, keyboard-accessible control.
   const onCardClick = (event) => {
@@ -1001,7 +1049,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry,
     onToggle();
   };
   return (
-    <div className="pi-card pi-clickable" style={{ padding: 14 }} onClick={onCardClick} data-testid={`price-card-${row.id}`}>
+    <div className="pi-card pi-clickable" style={{ padding: 14, minWidth: 0 }} onClick={onCardClick} data-testid={`price-card-${row.id}`}>
       <ProductCell row={row} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 12 }}>
         <div>
@@ -1018,6 +1066,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry,
               {formatLkr(row.cheapest.price_lkr)}
             </div>
           ) : null}
+          <SuspectFlags flags={row.cheapest?.flags} />
         </div>
         <div>
           <div className="pi-field-label">Gap</div>
@@ -1052,6 +1101,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry,
             loading={loading}
             error={error}
             onRetry={onRetry}
+            onReview={onReview}
           />
         </div>
       ) : null}

@@ -7,6 +7,7 @@ import {
   buildReviewQueue,
   hydrateMatchDetailByIds,
 } from "@/lib/productIntel/data.js";
+import { loadReviewMatch } from "@/lib/productIntel/server.js";
 import { filterReviewRows, paginate } from "@/lib/productIntel/filters.js";
 import { loadReviewData } from "@/lib/productIntel/server.js";
 import { trustModeFrom } from "@/lib/productIntel/server.js";
@@ -54,6 +55,16 @@ export async function GET(request) {
   try {
     const supabase = getServerSupabase();
     const params = new URL(request.url).searchParams;
+    // One match by id: a handful of single-row reads, only when asked for.
+    const matchId = params.get("match");
+    if (matchId) {
+      const rows = buildReviewQueue({
+        ...(await loadReviewMatch(supabase, matchId)),
+        includeEvidence: true,
+        anyState: true,
+      });
+      return NextResponse.json({ view: "match", rows, total: rows.length, page: 1, pages: 1 });
+    }
     const view = params.get("view") === "decided" ? "decided" : "pending";
 
     const dataVersion = await computeDataVersion(supabase);
