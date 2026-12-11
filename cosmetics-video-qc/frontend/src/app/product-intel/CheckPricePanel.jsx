@@ -142,13 +142,13 @@ function Stores({ check, adding }) {
       {checked.every((store) => store.is_own) ? (
         <p style={{ marginTop: 12 }} className="pi-small" data-testid="check-no-matches">
           {adding
-            ? "No saved competitor listing matched this product."
+            ? "No match found among the saved competitor listings."
             : "No saved competitor match for this product, so only our own price was checked."}
         </p>
       ) : null}
       {unmatched.length ? (
         <p style={{ marginTop: 14 }} className="pi-small" data-testid="check-not-matched">
-          Not matched (this does not mean they do not sell it):{" "}
+          {adding ? "No match found" : "Not matched"} (this does not mean they do not sell it):{" "}
           {unmatched.map((store) => store.domain).join(", ")}
         </p>
       ) : null}
