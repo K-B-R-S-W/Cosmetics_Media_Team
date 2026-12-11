@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { buildBrandResponse } from "../src/lib/productIntel/data.js";
 import { buildOfferHistory } from "../src/lib/productIntel/history.js";
 
 const at = (day) => `2026-11-${String(day).padStart(2, "0")}T00:00:00Z`;
@@ -41,4 +42,11 @@ test("a new product has no previous value, and no price at all is empty", () => 
   assert.equal(fresh.points[0].price, 900);
   assert.deepEqual(buildOfferHistory(offer({ effective_price_lkr: null }), []).points, []);
   assert.deepEqual(buildOfferHistory(null, []).points, []);
+});
+
+test("brand presence lists only brands we carry, even from an old link", () => {
+  const row = (brand_key, carried) => ({ brand_key, label: brand_key, carried, cells: {}, competitor_stores_carrying: 1 });
+  const response = buildBrandResponse([row("ours", true), row("theirs", false)], new URLSearchParams("carried=no&group=all"));
+  assert.deepEqual(response.rows.map((item) => item.brand_key), ["ours"]);
+  assert.equal(response.group_counts.all, 1);
 });

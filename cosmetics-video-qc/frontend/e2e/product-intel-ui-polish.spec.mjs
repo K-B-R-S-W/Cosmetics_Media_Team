@@ -35,22 +35,25 @@ test("price history shows a dated chart with stock markers, and says when nothin
   ];
   let next = 0;
   await page.route(/\/api\/product-intel\/changes\?.*offer_id=/, (route) => route.fulfill({ json: histories[next++] }));
-  await page.goto("/product-intel?tab=changes");
-  const open = page.getByRole("button", { name: /^Price history for/ }).first();
   const panel = page.getByTestId("changes-history");
+  // A reload each time: one offer's history is cached for the page.
+  const open = async () => {
+    await page.goto("/product-intel?tab=changes");
+    await page.getByRole("button", { name: /^Price history for/ }).first().click();
+  };
 
-  await open.click();
+  await open();
   await expect(panel.getByRole("img", { name: "Product price history" })).toBeVisible();
   await expect(panel.getByTestId("history-x-tick")).toHaveCount(4);
   await expect(panel.getByTestId("history-stock-marker")).toHaveCount(2);
   await expect(panel).toContainText("First seen");
   await expect(panel).toContainText("Last seen");
 
-  await open.click();
+  await open();
   await expect(panel).toContainText("Price has not changed since");
   await expect(panel.getByTestId("history-x-tick")).toHaveCount(1);
 
-  await open.click();
+  await open();
   await expect(panel).toContainText("No price has been recorded for this listing yet.");
 
   await panel.getByRole("button", { name: "Close history" }).click();

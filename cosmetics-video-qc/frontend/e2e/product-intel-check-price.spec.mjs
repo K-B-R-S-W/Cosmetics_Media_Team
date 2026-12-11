@@ -165,7 +165,7 @@ for (const width of [1440, 820, 390]) {
   });
 }
 
-test("a refused link shows the reason and a retry", async ({ page }) => {
+test("a refused link shows the reason and no retry", async ({ page }) => {
   await page.route("**/api/product-intel/checks**", (route) =>
     route.fulfill({
       status: 404,
@@ -178,7 +178,7 @@ test("a refused link shows the reason and a retry", async ({ page }) => {
 
   const panel = page.getByTestId("check-price-panel");
   await expect(panel.getByRole("alert")).toContainText("Product not found");
-  await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Retry" })).toHaveCount(0);
   expect(problems).toEqual(["HTTP 404 /api/product-intel/checks"]);
 });
 

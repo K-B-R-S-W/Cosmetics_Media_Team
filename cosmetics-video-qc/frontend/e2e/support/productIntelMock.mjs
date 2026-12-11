@@ -338,6 +338,8 @@ const PRICE_ROWS = [
 ];
 
 const BRAND_ROWS = [
+  // A brand we do not sell: the route never lists it.
+  { brand_key: "notours", label: "Not Ours", carried: false, total_products: 1, total_available: 1, stores_carrying: 1, competitor_stores_carrying: 1, cells: { "s-kiki": { state: "products_found", count: 1, available_count: 1 } } },
   {
     brand_key: "cerave",
     label: "CeraVe",
@@ -357,7 +359,7 @@ const BRAND_ROWS = [
   {
     brand_key: "lagirl",
     label: "LA Girl",
-    carried: false,
+    carried: true,
     total_products: 1,
     total_available: 1,
     stores_carrying: 1,
@@ -692,10 +694,8 @@ export async function installProductIntelMocks(page, options = {}) {
           ],
         });
       }
-      const carried = url.searchParams.get("carried") || "all";
-      let rows = fixture.brandRows;
-      if (carried === "yes") rows = rows.filter((row) => row.carried);
-      if (carried === "no") rows = rows.filter((row) => !row.carried);
+      // As in the real route: only brands we carry, whatever the URL says.
+      let rows = fixture.brandRows.filter((row) => row.carried);
 
       // CHECKPOINT 15 A2: the real route groups by COMPETITOR presence and sorts by
       // reach. The mock answers the same contract, so a test that relies on the

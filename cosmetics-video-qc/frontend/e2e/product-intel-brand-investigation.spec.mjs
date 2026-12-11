@@ -82,6 +82,7 @@ test("only competitor columns and brands we carry are listed", async ({ page }) 
   await page.goto("/product-intel?tab=brands&carried=no");
   await expect(page.getByTestId("brand-row-cerave")).toBeVisible();
   await expect(page.getByLabel("Brands we carry")).toHaveCount(0);
+  await expect(page.getByTestId("brand-row-notours")).toHaveCount(0);
   const matrix = page.getByTestId("brands-matrix");
   await expect(matrix.locator("thead")).not.toContainText(/cosmetics/i);
   await expect(matrix).not.toContainText("we carry it");
