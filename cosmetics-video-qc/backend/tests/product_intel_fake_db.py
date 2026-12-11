@@ -155,7 +155,8 @@ class FakeQuery:
             inserted = []
             for item in payload if isinstance(payload, list) else [payload]:
                 if self.table == "product_intel_checks" and any(
-                    row.get("own_product_id") == item.get("own_product_id")
+                    (row.get("own_product_id") or row.get("product_handle"))
+                    == (item.get("own_product_id") or item.get("product_handle"))
                     and row.get("status") in ("queued", "running")
                     for row in rows
                 ):

@@ -20,6 +20,12 @@ _EXPIRY_DATE = re.compile(
     r"(?:(?:19|20)\d{2}\s*[/\-.]\s*\d{1,2}|\d{1,2}\s*[/\-.]\s*(?:(?:19|20)\d{2}|\d{2}))(?!\d)",
     re.I,
 )
+# Multipack wording the matcher's bundle check does not read. Warning only.
+_MULTIPACK = re.compile(
+    r"\b(?:twin|double|triple)[\s-]*pack\b|\bpack\s*of\s*[2-9]\b|"
+    r"\b[2-9]\s*x\s*\d+(?:\.\d+)?\s*(?:ml|g)\b|(?<![\w.])x\s?[2-9](?![\w.%])",
+    re.I,
+)
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 _SPF = re.compile(r"\bspf\s*(\d+)", re.I)
 
@@ -54,7 +60,8 @@ def suspect_flags(ours: dict[str, Any], theirs: dict[str, Any]) -> list[dict[str
     our_title, their_title = _title(ours), _title(theirs)
     flags: list[tuple[str, str]] = []
 
-    if bundle_conflict_for(ours, theirs):
+    multipack = bool(_MULTIPACK.search(our_title)) != bool(_MULTIPACK.search(their_title))
+    if multipack or bundle_conflict_for(ours, theirs):
         flags.append(("bundle", "Bundle vs single"))
     if size_matches(_sizes(ours), _sizes(theirs)) is False:
         flags.append(("size", "Different size"))
