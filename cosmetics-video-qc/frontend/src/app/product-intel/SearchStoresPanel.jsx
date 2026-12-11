@@ -184,7 +184,7 @@ export default function SearchStoresPanel({ target, onClose, onChanged }) {
           </button>
         </div>
       ) : null}
-      <div role="status" className="pi-notice pi-notice-info" style={{ marginTop: 12 }} data-testid="search-headline">
+      <div role="status" className={`pi-notice ${search?.status === "failed" ? "pi-notice-error" : "pi-notice-info"}`} style={{ marginTop: 12 }} data-testid="search-headline">
         {headline}
         {wakeNote && search?.status === "queued" ? ` ${wakeNote}` : ""}
       </div>

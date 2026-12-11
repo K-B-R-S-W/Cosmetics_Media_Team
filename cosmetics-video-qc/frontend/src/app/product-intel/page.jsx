@@ -53,7 +53,12 @@ function useUrlState() {
   useEffect(() => {
     if (!written.current) return;
     const query = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    // A tab change is a history entry, so Back returns to the previous tab.
+    // Filters and paging only replace the current one.
+    const shown = new URLSearchParams(window.location.search).get("tab");
+    const method = resolveTab(shown) === resolveTab(params.get("tab")) ? "replaceState" : "pushState";
+    window.history[method](null, "", url);
   }, [params]);
   const setParams = useCallback((updates) => {
     written.current = true;

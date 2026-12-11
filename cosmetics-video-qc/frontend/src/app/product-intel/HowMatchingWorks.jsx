@@ -16,11 +16,15 @@ const RULES = [
   },
   {
     title: "A name match of 86% or higher, with no conflicts, is confirmed automatically",
-    body: "The brand has to agree, the size has to agree exactly, and there must be no shade, bundle or product-type conflict. The listing also has to point at only one of our products in that store. A country edition makes no difference.",
+    body: "The brand has to agree, the size has to agree (a gram and a millilitre label within 10% count as the same size), and there must be no shade, bundle or product-type conflict. The listing also has to point at only one of our products in that store. A country edition makes no difference.",
   },
   {
     title: "Everything else is reviewed by a person",
     body: "A pair that cannot be settled automatically waits in the Review Queue for someone to confirm or reject it. A person's decision always wins and is never overwritten.",
+  },
+  {
+    title: "Yellow warnings flag a suspect match",
+    body: "A yellow tag marks a saved match that may not be the same item. It is a flag only: nothing is changed automatically.",
   },
   {
     title: "Price is never used",

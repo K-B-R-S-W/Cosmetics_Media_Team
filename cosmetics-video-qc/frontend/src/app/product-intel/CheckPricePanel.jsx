@@ -10,7 +10,7 @@ import {
   unwrapCached,
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
-import { formatAge, formatLkr } from "@/lib/productIntel/format.js";
+import { formatAge, formatDateTime, formatLkr } from "@/lib/productIntel/format.js";
 
 import PanelShell from "./PanelShell.jsx";
 
@@ -39,7 +39,7 @@ function StatusTag({ status, running }) {
 
 function when(iso) {
   if (!iso) return "time unknown";
-  return `${new Date(iso).toLocaleString()} (${formatAge(iso)})`;
+  return `${formatDateTime(iso)} (${formatAge(iso)})`;
 }
 
 function comparison(price, ours) {
@@ -186,6 +186,8 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
   changedRef.current = onChanged;
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  // A rejected link or an unknown product is the same answer every time.
+  const asError = (failure) => ({ message: failure.message, retryable: ![400, 404].includes(failure.status) });
 
   useEffect(() => {
     if (!target) return undefined;
@@ -216,7 +218,7 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
         if (ACTIVE.has(result.check.status)) timer = setTimeout(() => poll(checkId), POLL_MS);
         else finished(result.check);
       } catch (failure) {
-        if (active) setError(failure.message);
+        if (active) setError(asError(failure));
       }
     };
 
@@ -238,7 +240,7 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
         }
         poll(started.check.id);
       } catch (failure) {
-        if (active) setError(failure.message);
+        if (active) setError(asError(failure));
       }
     })();
 
@@ -292,13 +294,15 @@ export default function CheckPricePanel({ target, onClose, onChanged, onCheckPro
     >
         {error ? (
           <div role="alert" className="pi-notice pi-notice-error" style={{ marginTop: 12 }}>
-            {error}{" "}
-            <button type="button" className="pi-link-button" onClick={retry}>
-              Retry
-            </button>
+            {error.message}{" "}
+            {error.retryable ? (
+              <button type="button" className="pi-link-button" onClick={retry}>
+                Retry
+              </button>
+            ) : null}
           </div>
         ) : (
-          <div role="status" className="pi-notice pi-notice-info" style={{ marginTop: 12 }} data-testid="check-headline">
+          <div role="status" className={`pi-notice ${check?.status === "failed" ? "pi-notice-error" : "pi-notice-info"}`} style={{ marginTop: 12 }} data-testid="check-headline">
             {headline}
             {wakeNote && check?.status === "queued" ? ` ${wakeNote}` : ""}
           </div>
