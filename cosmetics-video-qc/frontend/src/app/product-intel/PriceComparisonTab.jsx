@@ -38,6 +38,7 @@ import {
   formatUnitPrice,
 } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel, variantBadge } from "@/lib/productIntel/text.js";
+import CheckPricePanel from "./CheckPricePanel.jsx";
 import ProductThumb from "./ProductThumb";
 import { PRIMARY_BUTTON_STYLE } from "./ProductIntelHeader";
 import SearchInput from "./SearchInput";
@@ -237,6 +238,8 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
   const [loadingOffers, setLoadingOffers] = useState({});
   const [offerErrors, setOfferErrors] = useState({});
   const [moreOpen, setMoreOpen] = useState(false);
+  const [checkTarget, setCheckTarget] = useState(null);
+  const [checkLink, setCheckLink] = useState("");
 
   const loadCatalogue = useCallback((options = {}) => getPricesSnapshot(options), []);
   const catalogue = useCachedResource(`prices-catalogue#${refreshKey}`, loadCatalogue, {
@@ -408,6 +411,40 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
   return (
     <div data-testid="prices-tab">
       <VerificationLine verified={verified} />
+
+      <form
+        className="pi-filter-row"
+        style={{ marginTop: 14 }}
+        data-testid="check-link-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const url = checkLink.trim();
+          if (url) setCheckTarget({ url });
+        }}
+      >
+        <label className="pi-filter-field pi-filter-field-grow">
+          <span className="pi-field-label">Check one product</span>
+          <input
+            type="text"
+            className="pi-control"
+            value={checkLink}
+            onChange={(event) => setCheckLink(event.target.value)}
+            placeholder="Paste a cosmetics.lk product link"
+            data-testid="check-link-input"
+          />
+        </label>
+        <button type="submit" className="pi-ghost-button" disabled={!checkLink.trim()}>
+          Check price
+        </button>
+      </form>
+      <CheckPricePanel
+        target={checkTarget}
+        onClose={() => setCheckTarget(null)}
+        onChanged={(productId) => {
+          if (offerCache[productId]) loadOffers(productId, { force: true });
+          reload();
+        }}
+      />
 
       <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
         <div className="pi-chip-row" role="group" aria-label="Price position filter">
@@ -621,6 +658,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                       loading={loadingOffers[row.id]}
                       error={offerErrors[row.id]}
                       onRetry={() => loadOffers(row.id, { force: true })}
+                      onCheck={() => setCheckTarget({ productId: row.id, title: row.name })}
                     />
                   ))}
                 </tbody>
@@ -639,6 +677,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
                 loading={loadingOffers[row.id]}
                 error={offerErrors[row.id]}
                 onRetry={() => loadOffers(row.id, { force: true })}
+                onCheck={() => setCheckTarget({ productId: row.id, title: row.name })}
               />
             ))}
           </div>
@@ -837,6 +876,16 @@ function ExpandedVariants({ row, variantViews, loading, error, onRetry }) {
   );
 }
 
+function CheckPriceButton({ row, onCheck }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+      <button type="button" className="pi-btn-secondary" onClick={onCheck} data-testid={`check-price-${row.id}`}>
+        <RefreshCw size={13} /> Check price
+      </button>
+    </div>
+  );
+}
+
 /** The interactive children a row click must never swallow. */
 const NO_TOGGLE_SELECTOR = "a, button, input, select, label, textarea, [data-no-toggle]";
 
@@ -857,7 +906,7 @@ function shouldToggleFromEvent(event) {
   return true;
 }
 
-function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck }) {
   // A row click toggles the offers. The chevron button stays the keyboard-accessible
   // control with aria-expanded, and its own click is excluded by the guard above, so
   // it can never double-toggle.
@@ -908,6 +957,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }
         <tr>
           <td colSpan={7} style={{ padding: 0 }}>
             <div className="pi-expanded pi-evidence" data-testid={`offers-panel-${row.id}`}>
+              <CheckPriceButton row={row} onCheck={onCheck} />
               <ExpandedVariants
                 row={row}
                 variantViews={variantViews}
@@ -924,7 +974,7 @@ function PriceRow({ row, open, onToggle, variantViews, loading, error, onRetry }
 }
 
 /** The mobile card: the same facts, stacked, and no horizontal scroll. */
-function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry }) {
+function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry, onCheck }) {
   // D1: the whole card toggles too, on the same rules as the table row. The
   // "Show offers" button below remains the labelled, keyboard-accessible control.
   const onCardClick = (event) => {
@@ -976,6 +1026,7 @@ function PriceCard({ row, open, onToggle, variantViews, loading, error, onRetry 
       </button>
       {open ? (
         <div style={{ marginTop: 12 }} data-testid={`offers-panel-${row.id}`} data-no-toggle>
+          <CheckPriceButton row={row} onCheck={onCheck} />
           <ExpandedVariants
             row={row}
             variantViews={variantViews}
