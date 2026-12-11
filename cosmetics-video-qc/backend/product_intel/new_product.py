@@ -9,7 +9,6 @@ existing match is retired.
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import quote
 
 from product_intel import check_reads, checks, matching_service, normalise
 from product_intel import repository as repo
@@ -123,26 +122,33 @@ def register(store_id: str, product: dict, *, db: Any) -> str:
     """The own product id, writing the rows a scan would write when it is new."""
     external_id = str(product["external_product_id"])
     existing = repo.get_own_product_by_external(store_id, external_id, db=db)
-    if existing:
-        # Already known (a renamed handle, or an earlier add that stopped part
-        # way). What is stored is left exactly as it is.
+    if existing and repo.select_all(
+        repo.OWN_VARIANTS, select="id", filters=(("own_product_id", [existing["id"]]),), db=db
+    ):
+        # Already known (e.g. a renamed handle). What is stored is left as it is.
         return str(existing["id"])
 
     from product_intel.worker import _persist_own_catalogue
 
     known_brands = build_known_brands(repo.list_own_variants(db=db))
-    _persist_own_catalogue(
-        store_id=store_id,
-        scan_id=None,
-        observed_at=checks._now(),  # noqa: SLF001
-        products=[product],
-        db=db,
-        known_brands=known_brands,
-    )
-    saved = repo.get_own_product_by_external(store_id, external_id, db=db)
+    try:
+        _persist_own_catalogue(
+            store_id=store_id,
+            scan_id=None,
+            observed_at=checks._now(),  # noqa: SLF001
+            products=[product],
+            db=db,
+            known_brands=known_brands,
+        )
+    finally:
+        # Marked even if the variants failed to save, so pasting again repairs it.
+        saved = repo.get_own_product_by_external(store_id, external_id, db=db)
+        if saved:
+            repo.update_row(
+                repo.OWN_PRODUCTS, str(saved["id"]), {"added_via": ADDED_VIA_LINK}, db=db
+            )
     if not saved:
         raise RuntimeError("the product was not saved")
-    repo.update_row(repo.OWN_PRODUCTS, str(saved["id"]), {"added_via": ADDED_VIA_LINK}, db=db)
     return str(saved["id"])
 
 
@@ -241,7 +247,7 @@ def run_add(
     transport_options: dict | None = None,
 ) -> str:
     check_id = str(check["id"])
-    handle = quote(str(check["product_handle"]), safe="-_~")
+    handle = str(check["product_handle"])
     rows = [row for row in repo.list_stores(db=db) if row.get("is_own")]
     if not rows:
         raise ValueError("our own store is not configured")

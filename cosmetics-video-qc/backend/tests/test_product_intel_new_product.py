@@ -246,6 +246,25 @@ def test_running_it_again_writes_nothing_twice():
     assert len(db.tables.get("product_intel_review_decisions", [])) == audits
 
 
+def test_an_add_that_lost_its_variants_is_repaired_by_running_it_again(monkeypatch):
+    db = _db()
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("write failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(new_product.repo, "upsert_own_variants_bulk", fail)
+        with pytest.raises(RuntimeError):
+            _run(db)
+    [product] = _product(db)
+    assert product["added_via"] == "link"
+
+    status, _ = _run(db)
+    assert status == "complete"
+    assert len(_product(db)) == 1
+    assert len(_rows(db, "product_intel_own_variants", own_product_id=product["id"])) == 1
+
+
 @pytest.mark.parametrize(
     "response, words",
     [((404, b""), "no published product"), ((200, b"<html>"), "could not be read")],
