@@ -17,6 +17,25 @@ export const revalidate = 0;
 // its catalogue, so a price-change view that looks empty must say why.
 const SMALL_TRACKED_SLICE = 50;
 
+async function offerHistory(supabase, offerId) {
+  const [offer, events] = await Promise.all([
+    supabase
+      .from("product_intel_offers")
+      .select("title,source_url,created_at,observed_at,effective_price_lkr,stock_state")
+      .eq("id", offerId)
+      .limit(1),
+    supabase
+      .from("product_intel_events")
+      .select("event_type,previous_value,current_value,observed_at")
+      .eq("offer_id", offerId)
+      .order("observed_at", { ascending: true })
+      .limit(500),
+  ]);
+  if (offer.error) throw offer.error;
+  if (events.error) throw events.error;
+  return { offer: offer.data?.[0] || null, history: events.data || [] };
+}
+
 /**
  * Price Changes.
  *
@@ -28,12 +47,15 @@ const SMALL_TRACKED_SLICE = 50;
  *
  * The response is filtered and paged from the cached rows with the same
  * functions as before, so a cached and a computed response cannot disagree.
+ *
+ * `?offer_id=` is one offer's history: two narrow reads, on click only.
  */
 export async function GET(request) {
   try {
     const supabase = getServerSupabase();
     const params = new URL(request.url).searchParams;
     const offerId = params.get("offer_id") || "";
+    if (offerId) return NextResponse.json(await offerHistory(supabase, offerId));
     const dataVersion = await computeDataVersion(supabase);
     const stored = await readThroughSnapshot(supabase, {
       kind: "changes_rows",
@@ -67,23 +89,6 @@ export async function GET(request) {
         return { rows, offers: data.offers, small_slices: smallSlices };
       },
     });
-
-    if (offerId) {
-      const offer =
-        (stored.payload.offers || []).find((row) => String(row.id) === String(offerId)) || null;
-      const history = (stored.payload.rows || []).filter(
-        (event) => String(event.offer_id) === String(offerId),
-      );
-      return NextResponse.json({
-        offer,
-        snapshot_count: history[0]?.snapshot_count || 0,
-        history: [...history].sort((left, right) =>
-          String(left.observed_at).localeCompare(String(right.observed_at)),
-        ),
-        data_version: dataVersion,
-        served_from: stored.source,
-      });
-    }
 
     return NextResponse.json({
       ...buildChangesResponse(stored.payload.rows || [], params),

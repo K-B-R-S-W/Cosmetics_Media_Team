@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
   Filter as FilterIcon,
@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 
+import PriceHistory from "./PriceHistory";
 import { getChanges } from "@/lib/productIntel/api.js";
 import {
   STOCK_EVENT_TYPES,
@@ -108,51 +109,6 @@ function relativeTime(value) {
   }
 }
 
-function PriceChart({ history }) {
-  const points = history
-    .map((event, index) => ({
-      index,
-      value: Number(event.current_value?.price ?? event.previous_value?.price),
-      label: event.observed_at,
-    }))
-    .filter((point) => Number.isFinite(point.value));
-  if (points.length < 2) {
-    return <div className="pi-small">No chartable price points yet.</div>;
-  }
-  const values = points.map((point) => point.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const width = 420;
-  const height = 140;
-  const padded = max === min ? 1 : max - min;
-  const path = points
-    .map((point, index) => {
-      const x = 20 + (index * (width - 40)) / Math.max(1, points.length - 1);
-      const y = height - 20 - ((point.value - min) * (height - 40)) / padded;
-      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="Product price history"
-      style={{ width: "100%", maxWidth: 520, height: "auto" }}
-    >
-      <line x1="20" y1={height - 20} x2={width - 20} y2={height - 20} stroke="rgba(148,163,184,0.22)" />
-      <line x1="20" y1="20" x2="20" y2={height - 20} stroke="rgba(148,163,184,0.22)" />
-      <path d={path} fill="none" stroke="#22d3ee" strokeWidth="2" />
-      {points.map((point, index) => {
-        const x = 20 + (index * (width - 40)) / Math.max(1, points.length - 1);
-        const y = height - 20 - ((point.value - min) * (height - 40)) / padded;
-        return <circle key={`${point.label}-${index}`} cx={x} cy={y} r="3" fill="#a5f3fc" />;
-      })}
-      <text x="22" y="15" fill="#94a3b8" fontSize="10">{formatLkr(max)}</text>
-      <text x="22" y={height - 5} fill="#94a3b8" fontSize="10">{formatLkr(min)}</text>
-    </svg>
-  );
-}
-
 /** The value a Change column shows: a stock transition or a price delta. */
 function ChangeValue({ row, testId }) {
   if (STOCK_EVENT_TYPES.has(row.event_type)) {
@@ -249,21 +205,31 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
   const [detailLoading, setDetailLoading] = useState(false);
   const [storesOpen, setStoresOpen] = useState(false);
 
+  // Only the latest click may fill the panel, and closing it cancels that too.
+  const historyRequest = useRef(0);
+  const historyPanel = useRef(null);
+
   async function openHistory(row) {
+    const ticket = ++historyRequest.current;
+    requestAnimationFrame(() => historyPanel.current?.scrollIntoView({ block: "nearest" }));
     setDetailLoading(true);
     setDetail({
       offer: { title: row.title, source_url: row.source_url },
       history: [],
-      snapshot_count: row.snapshot_count,
     });
     try {
       const result = await getChanges({ offer_id: row.offer_id });
       const payload = result?.data ?? result;
+      if (ticket !== historyRequest.current) return;
       setDetail({ ...payload, offer: payload.offer || { title: row.title } });
     } catch (failure) {
-      setDetail({ offer: { title: row.title }, history: [], snapshot_count: 0, error: failure.message });
+      if (ticket !== historyRequest.current) return;
+      setDetail({ offer: { title: row.title }, history: [], error: failure.message });
     } finally {
-      setDetailLoading(false);
+      if (ticket === historyRequest.current) {
+        setDetailLoading(false);
+        requestAnimationFrame(() => historyPanel.current?.scrollIntoView({ block: "nearest" }));
+      }
     }
   }
 
@@ -685,7 +651,7 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
       </div>
 
       {detail ? (
-        <div className="pi-card" style={{ marginTop: 16, padding: 16 }} data-testid="changes-history">
+        <div ref={historyPanel} className="pi-card" style={{ marginTop: 16, padding: 16 }} data-testid="changes-history">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
             <div style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: 14, fontWeight: 600, color: "#fff" }}>
@@ -708,7 +674,10 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
             </div>
             <button
               type="button"
-              onClick={() => setDetail(null)}
+              onClick={() => {
+                historyRequest.current += 1;
+                setDetail(null);
+              }}
               aria-label="Close history"
               className="pi-icon-action"
             >
@@ -719,13 +688,7 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
           {detail.error ? <div style={{ marginTop: 10, color: "#fca5a5", fontSize: 12 }}>{detail.error}</div> : null}
           {!detailLoading && !detail.error ? (
             <div style={{ marginTop: 10 }}>
-              {detail.snapshot_count < 4 ? (
-                <div className="pi-muted">
-                  Not enough history yet ({detail.snapshot_count || 0} of 4 scans).
-                </div>
-              ) : (
-                <PriceChart history={detail.history} />
-              )}
+              <PriceHistory offer={detail.offer} events={detail.history} />
             </div>
           ) : null}
         </div>
