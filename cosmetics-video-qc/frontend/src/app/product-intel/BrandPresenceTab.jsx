@@ -127,24 +127,20 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
   );
 
   const stores = data?.filter_options?.stores || [];
-  const ownStore = stores.find((store) => store.is_own) || null;
   const competitorStores = stores.filter((store) => !store.is_own);
 
-  // Our store is pinned first, then the competitors alphabetically, so the columns
-  // never reshuffle between loads.
-  const columns = useMemo(() => {
-    const ordered = [...competitorStores].sort((left, right) =>
-      String(left.domain).localeCompare(String(right.domain)),
-    );
-    return ownStore ? [ownStore, ...ordered] : ordered;
-  }, [ownStore, competitorStores]);
+  // Competitors only (every row is a brand we carry), alphabetically, so the
+  // columns never reshuffle between loads.
+  const columns = useMemo(
+    () => [...competitorStores].sort((left, right) => String(left.domain).localeCompare(String(right.domain))),
+    [competitorStores],
+  );
 
   const rows = data?.rows || [];
   const group = params.get("group") || (showAll ? "all" : "competitor");
   const sort = params.get("sort") || "";
   const dir = params.get("dir") || "desc";
   const counts = data?.group_counts || { competitor: 0, none: 0, all: 0 };
-  const priorityKeys = useMemo(() => new Set(data?.priority_brands || []), [data]);
 
   async function openBrand(brandKey) {
     setDetailLoading(true);
@@ -187,69 +183,10 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
   }
 
   const exclusion = data?.store_brand_exclusions;
-  const hasFilters = Boolean(
-    params.get("q") || params.get("carried") || params.get("store") || params.get("state"),
-  );
+  const hasFilters = Boolean(params.get("q") || params.get("store") || params.get("state"));
 
   return (
     <div data-testid="brands-tab">
-      {/* A5 / A4: one compact legend line, with the long explanation behind an info
-          icon. The paragraph and the three-part legend that used to sit here are
-          gone; the detail is one click away and the counts stay quiet. */}
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <div className="pi-legend" data-testid="brands-legend">
-          <span>
-            <strong style={{ color: "#fff" }}>in stock / total</strong> in that store
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>– not listed</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <span className="pi-tag pi-tag-warn" style={{ fontSize: 9, padding: "0 5px" }}>Partial</span>{" "}
-            latest scan incomplete
-          </span>
-          <button
-            type="button"
-            onClick={() => setLegendOpen((value) => !value)}
-            aria-expanded={legendOpen}
-            aria-label="How to read this table"
-            title="How to read this table"
-            className="pi-icon-action"
-            style={{ width: 20, height: 20, borderColor: "transparent", background: "transparent" }}
-            data-testid="brands-legend-info"
-          >
-            <Info size={13} />
-          </button>
-          {legendOpen ? (
-            <div className="pi-legend-pop" role="dialog" aria-label="How to read this table">
-              <p>
-                Each cell is <strong style={{ color: "#fff" }}>in stock / total products</strong> for
-                that brand in that store, from the last complete scan.
-              </p>
-              <p style={{ marginTop: 6 }}>
-                A dash means the store does not list the brand, or has not been scanned yet — hover a
-                cell to see which.
-              </p>
-              <p style={{ marginTop: 6 }}>
-                A cell tinted darker means a larger share of that brand is in stock. Our store column
-                is pinned and marked.
-              </p>
-              <button
-                type="button"
-                className="pi-link-button"
-                onClick={() => setLegendOpen(false)}
-                style={{ marginTop: 8 }}
-              >
-                Close
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <span className="pi-small" data-testid="brands-quiet-counts">
-          {priorityKeys.size} priority brands, {(data?.rows || []).filter((row) => row.carried).length} we carry
-        </span>
-      </div>
-
       {/* A1: the footnote, only when something was excluded. */}
       {exclusion?.products > 0 ? (
         <p className="pi-small" style={{ marginTop: 4 }} data-testid="brands-exclusion-note">
@@ -270,19 +207,6 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
           />
         </label>
         <label className="pi-filter-field">
-          <span className="pi-field-label">Brands we carry</span>
-          <select
-            value={params.get("carried") || "all"}
-            onChange={(event) => update({ carried: event.target.value })}
-            className="pi-control"
-            aria-label="Brands we carry"
-          >
-            <option value="all">All brands</option>
-            <option value="yes">Brands we carry</option>
-            <option value="no">Brands we don&rsquo;t carry</option>
-          </select>
-        </label>
-        <label className="pi-filter-field">
           <span className="pi-field-label">Store</span>
           <select
             value={params.get("store") || ""}
@@ -291,7 +215,7 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
             aria-label="Store"
           >
             <option value="">All stores</option>
-            {stores.map((store) => (
+            {columns.map((store) => (
               <option key={store.id} value={store.id}>
                 {store.domain}
               </option>
@@ -305,7 +229,6 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
             onClick={() =>
               setParams({
                 q: "",
-                carried: "",
                 store: "",
                 state: "",
                 group: "",
@@ -316,12 +239,42 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
             Clear all
           </button>
         ) : null}
+        <div className="pi-legend" data-testid="brands-legend">
+          <button
+            type="button"
+            onClick={() => setLegendOpen((value) => !value)}
+            aria-expanded={legendOpen}
+            aria-label="How to read this table"
+            title="How to read this table"
+            className="pi-icon-action"
+            style={{ width: 40, height: 40 }}
+            data-testid="brands-legend-info"
+          >
+            <Info size={14} />
+          </button>
+          {legendOpen ? (
+            <div className="pi-legend-pop" role="dialog" aria-label="How to read this table">
+              <p>
+                Each cell is <strong style={{ color: "#fff" }}>in stock / total products</strong> for
+                that brand in that store, from the last complete scan.
+              </p>
+              <p style={{ marginTop: 6 }}>
+                A dash means the store does not list the brand, or has not been scanned yet — hover a
+                cell to see which.
+              </p>
+              <p style={{ marginTop: 6 }}>A cell tinted darker means a larger share of that brand is in stock.</p>
+              <button type="button" className="pi-link-button" onClick={() => setLegendOpen(false)} style={{ marginTop: 8 }}>
+                Close
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {rows.length === 0 ? (
         <div className="pi-card" style={{ marginTop: 16, padding: 24, textAlign: "center" }}>
           <div style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>No brands match these filters</div>
-          <p className="pi-muted" style={{ marginTop: 6 }}>Clear the search, or choose all brands.</p>
+          <p className="pi-muted" style={{ marginTop: 6 }}>Clear the search, or choose all stores.</p>
         </div>
       ) : (
         <>
@@ -366,7 +319,6 @@ export default function BrandPresenceTab({ params, setParams, refreshKey, skelet
                           dir={dir}
                           onSort={onSort}
                           title={store.domain}
-                          className={store.is_own ? "pi-col-own" : undefined}
                           style={{ width: 96, minWidth: 96 }}
                         />
                       );
@@ -551,11 +503,9 @@ function BrandRow({ row, columns, onOpen }) {
           aria-label={`Open ${row.label} detail`}
         >
           <span className="pi-matrix-brand-name">{row.label}</span>
-          {/* ONE muted line. "we carry it" is gone: the Our-store column already
-              shows whether we carry it, so repeating it was noise. */}
+          {/* ONE muted line. Every row is a brand we carry, so it does not say so. */}
           <span className="pi-matrix-brand-sub">
             {plural(row.stores_carrying || 0, "store")} · {plural(row.total_products || 0, "offer")}
-            {row.carried ? " · we carry it" : ""}
           </span>
         </button>
       </td>
@@ -574,7 +524,7 @@ function BrandRow({ row, columns, onOpen }) {
         return (
           <td
             key={store.id}
-            className={`pi-matrix-cell${store.is_own ? " pi-col-own" : ""}`}
+            className="pi-matrix-cell"
             data-share={bucket}
             data-testid={`brand-cell-${row.brand_key}-${store.id}`}
             title={cellTitle(cell, store, partial)}
@@ -636,7 +586,7 @@ function BrandCard({ row, columns, onOpen }) {
         {listing.slice(0, 8).map((store) => {
           const cell = row.cells?.[store.id];
           return (
-            <span key={store.id} className="pi-brand-chip" data-own={store.is_own ? "true" : "false"}>
+            <span key={store.id} className="pi-brand-chip">
               {shortStoreLabel(store.domain)}{" "}
               <strong style={{ color: "#fff" }}>
                 {cell.available_count ?? 0}/{cell.count ?? 0}
@@ -654,7 +604,7 @@ function BrandCard({ row, columns, onOpen }) {
             aria-expanded={showMissing}
             style={{ marginTop: 8, padding: 0 }}
           >
-            {showMissing ? "Hide" : `${missing.length} ${missing.length === 1 ? "store" : "stores"} don't list it`}
+            {showMissing ? "Hide" : `${missing.length} ${missing.length === 1 ? "store doesn't" : "stores don't"} list it`}
           </button>
           {showMissing ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>

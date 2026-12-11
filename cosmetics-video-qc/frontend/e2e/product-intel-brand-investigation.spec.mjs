@@ -11,7 +11,7 @@ import { installProductIntelMocks } from "./support/productIntelMock.mjs";
  *
  *   * the matrix opens a brand panel with ranked stores and real prices;
  *   * a cell still reads "in stock / total" and the legend still explains it —
- *     the legend now lives behind the info icon, so the test opens it;
+ *     the legend lives behind the info icon, so the test opens it;
  *   * the default view is no longer "priority brands"; it is "carried by at least one
  *     competitor", with everything else in one collapsed group. The old
  *     "Show all brands" control is replaced by that group plus the group=all view.
@@ -34,12 +34,8 @@ test("a cell reads in stock / total, and the legend explains it", async ({ page 
   await installProductIntelMocks(page);
   await page.goto("/product-intel?tab=brands");
 
-  // A4: the three-part legend collapsed into one line plus an info popover.
-  const legend = page.getByTestId("brands-legend");
-  await expect(legend).toContainText("in stock / total");
-  await expect(legend).toContainText("not listed");
-  // The fuller explanation is behind the icon, so it is NOT on screen by default —
-  // that is the de-cluttering the owner asked for.
+  // No legend text on screen: the explanation is behind the icon only.
+  await expect(page.getByTestId("brands-legend")).toHaveText("");
   await expect(page.getByRole("dialog", { name: "How to read this table" })).toHaveCount(0);
   await page.getByTestId("brands-legend-info").click();
   const pop = page.getByRole("dialog", { name: "How to read this table" });
@@ -80,39 +76,18 @@ test("the default view is competitor presence, and the empty brands are one coll
   await expect(page.getByTestId("brand-row-ourown")).toBeVisible();
 });
 
-test("our store column is pinned with a light tint, not a solid red block", async ({ page }) => {
+test("only competitor columns and brands we carry are listed", async ({ page }) => {
   await installProductIntelMocks(page);
-  await page.goto("/product-intel?tab=brands");
-  await expect(page.getByTestId("brands-matrix")).toBeVisible();
-
-  const ownHeader = page.locator("th.pi-col-own");
-  await expect(ownHeader).toBeVisible();
-  const headerStyle = await ownHeader.evaluate((element) => {
-    const style = window.getComputedStyle(element);
-    return { position: style.position };
-  });
-  // Pinned so it stays visible while the store columns scroll.
-  expect(headerStyle.position).toBe("sticky");
-
-  // The TINT lives on the body cells, not the header (which must stay opaque so
-  // rows cannot show through it while scrolling). This is the element the owner
-  // described as a solid red block.
-  const ownBodyCell = page.locator("td.pi-col-own").first();
-  await expect(ownBodyCell).toBeVisible();
-  const bodyStyle = await ownBodyCell.evaluate((element) => {
-    const style = window.getComputedStyle(element);
-    return { background: style.backgroundColor, position: style.position };
-  });
-  expect(bodyStyle.position).toBe("sticky");
-  const match = bodyStyle.background.match(/rgba?\(([^)]+)\)/);
-  expect(match, `background was ${bodyStyle.background}`).not.toBeNull();
-  const parts = match[1].split(",").map((part) => Number(part.trim()));
-  const alpha = parts.length === 4 ? parts[3] : 1;
-  expect(alpha, `our-store tint must be light, got ${bodyStyle.background}`).toBeLessThan(0.35);
-  // And it must be the accent hue, not a neutral block, so the column still reads as
-  // "ours" — just not as a warning.
-  const hueIsRed = parts[0] > parts[1] && parts[0] > parts[2];
-  expect(hueIsRed, `expected an accent tint, got ${bodyStyle.background}`).toBe(true);
+  // A stale link to the removed filter changes nothing.
+  await page.goto("/product-intel?tab=brands&carried=no");
+  await expect(page.getByTestId("brand-row-cerave")).toBeVisible();
+  await expect(page.getByLabel("Brands we carry")).toHaveCount(0);
+  const matrix = page.getByTestId("brands-matrix");
+  await expect(matrix.locator("thead")).not.toContainText(/cosmetics/i);
+  await expect(matrix).not.toContainText("we carry it");
+  // The brand column stays pinned while the stores scroll.
+  const position = await matrix.locator("th.pi-col-brand").evaluate((element) => window.getComputedStyle(element).position);
+  expect(position).toBe("sticky");
 });
 
 test("the matrix scrolls inside its container, never the page", async ({ page }) => {

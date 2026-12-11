@@ -1641,7 +1641,8 @@ export function buildChangesResponse(rows, params) {
 export function buildBrandResponse(rows, params, { stores = [], priorityBrands = [] } = {}) {
   const filters = {
     q: params.get?.("q") || "",
-    carried: params.get?.("carried") || "all",
+    // Brand Presence is about the brands we sell; the others are never listed.
+    carried: "yes",
     store: params.get?.("store") || "",
     state: params.get?.("state") || "",
     group: params.get?.("group") || "competitor",
@@ -1656,13 +1657,14 @@ export function buildBrandResponse(rows, params, { stores = [], priorityBrands =
   // `group=all` searches every brand including the ones in the group. Loading all
   // 855 rows on every request to search them in the browser is not an option — the
   // cells alone make the payload ~1.5 MB — so the server pages the searched set.
-  const grouped = brandGroupRows(rows, filters.group);
+  const ours = rows.filter((row) => row.carried);
+  const grouped = brandGroupRows(ours, filters.group);
   const filtered = filterBrandRows(grouped, filters);
   // The page size is a real query parameter; `params.pageSize` is a property of the
   // URLSearchParams prototype, not a value, so it must be read with get().
   const pageSize = Math.min(200, Math.max(10, Number(params.get?.("pageSize")) || 50));
   const page = paginate(filtered, params.get?.("page") || 1, pageSize);
-  const competitorRows = rows.filter((row) => hasCompetitorPresence(row));
+  const competitorRows = ours.filter((row) => hasCompetitorPresence(row));
   return {
     ...page,
     rows: page.rows,
@@ -1672,8 +1674,8 @@ export function buildBrandResponse(rows, params, { stores = [], priorityBrands =
     // rows the table is built from.
     group_counts: {
       competitor: competitorRows.length,
-      none: rows.length - competitorRows.length,
-      all: rows.length,
+      none: ours.length - competitorRows.length,
+      all: ours.length,
     },
     sort: filters.sort || "",
     dir: filters.dir || "",
