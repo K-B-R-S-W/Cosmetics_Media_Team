@@ -26,6 +26,8 @@ _MULTIPACK = re.compile(
     r"\b[2-9]\s*x\s*\d+(?:\.\d+)?\s*(?:ml|g)\b|(?<![\w.])x\s?[2-9](?![\w.%])",
     re.I,
 )
+# "Damaged Hair Mask" names what it treats, not the state of the stock.
+_TREATS_DAMAGE = re.compile(r"\bdamaged\s+(?:hair|skin)\b", re.I)
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 _SPF = re.compile(r"\bspf\s*(\d+)", re.I)
 
@@ -72,7 +74,7 @@ def suspect_flags(ours: dict[str, Any], theirs: dict[str, Any]) -> list[dict[str
             break
     if _OLD_VERSION.search(their_title) and not _OLD_VERSION.search(our_title):
         flags.append(("old_version", "Old version"))
-    conditions = condition_flags(their_title) - condition_flags(our_title)
+    conditions = condition_flags(_TREATS_DAMAGE.sub(" ", their_title)) - condition_flags(our_title)
     if _EXPIRY_DATE.search(their_title) or "expiry" in conditions:
         flags.append(("expiry", "Expiry dated"))
     flags.extend(
