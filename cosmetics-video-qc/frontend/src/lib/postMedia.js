@@ -111,8 +111,11 @@ export function postImageCandidates(post = {}, { thumbnailOnly = false } = {}) {
     return candidates;
   }
   if (isVideoMedia(mediaType)) {
+    // A video has ONE poster. The cached copy and the live platform thumbnail are the same
+    // picture, so when both exist the live one is only the rescue path, never a second
+    // "image" (which showed up as a bogus 1/2 gallery strip in the Details popup).
     push(cached, "cache");
-    push(live, "live");
+    push(live, "live", { fallback: candidates.length > 0 });
     return candidates;
   }
   const stored = httpImages(post.mediaUrls);

@@ -128,6 +128,7 @@ export default function PostDetailsDialog({ post, siblings = [], onClose, onNavi
             adLibraryUrl={post.url}
             imageIndex={imageIndex}
             onImageIndex={setImageIndex}
+            fallbackUrls={preview.fallbackUrls}
             fallbackLinkLabel={postOpenLabel(post)}
             failureText="Image unavailable"
             videoUnavailableText={mediaLabel}
