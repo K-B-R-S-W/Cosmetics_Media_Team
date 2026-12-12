@@ -122,3 +122,37 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 1000
     await page.getByTestId("leaderboard-card").screenshot({ path: `test-results/screens/layout-gaps/leaderboard-${viewport.width}.png`, animations: "disabled" });
   });
 }
+
+// The right-hand card (Forecast + Post Growth) can be much taller than 17 rows. The spare
+// height must be shared between the rows, not left as an empty block under the last one.
+test("leaderboard has no dead block under the last row next to a tall Post Growth card", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await installApiMocks(page);
+  const movers = Array.from({ length: 10 }, (_, index) => ({
+    postId: `m${index}`, competitor: `Brand ${index}`, platform: "tiktok", from: 100, to: 160, absolute: 60, percent: 60,
+    fromAt: "2026-12-01T00:00:00Z", toAt: "2026-12-08T00:00:00Z", sparkline: [100, 130, 160], watched: false,
+    checkpoints: { "24h": null, "72h": null, "7d": 160, "30d": null },
+  }));
+  await page.route(/\/api\/dashboard\/growth(\?.*)?$/, (route) => route.fulfill(json({
+    windows: { "7": movers, "30": movers }, postsWithHistory: 300, totalWithHistory: 344, capped: true, watchedCount: 2, hiddenCount: 0,
+    awaitingTracked: [
+      { postId: "w1", competitor: "angel beauty", platform: "instagram", caption: "Stock up", liveThumbnailUrl: null },
+      { postId: "w2", competitor: "angel beauty", platform: "instagram", caption: "Top 5", liveThumbnailUrl: null },
+    ],
+  })));
+  await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json(P15_MANY_DASHBOARD_RESPONSE)));
+  await page.goto("/");
+  await expect(page.getByTestId("leaderboard-row")).toHaveCount(17);
+  const list = page.getByTestId("leaderboard-rows");
+  await list.scrollIntoViewIfNeeded();
+  const geometry = await list.evaluate((node) => {
+    const rows = node.querySelectorAll('[data-testid="leaderboard-row-wrap"]');
+    const last = rows[rows.length - 1].getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    const heights = [...rows].map((row) => Math.round(row.getBoundingClientRect().height));
+    return { tail: Math.round(box.bottom - last.bottom), maxRow: Math.max(...heights), scrolls: node.scrollHeight > node.clientHeight + 1 };
+  });
+  expect(geometry.maxRow, "rows grow only up to their cap").toBeLessThanOrEqual(80);
+  if (!geometry.scrolls) expect(geometry.tail, `dead space under the last row (${geometry.tail}px)`).toBeLessThan(80);
+  await page.getByTestId("leaderboard-card").screenshot({ path: "test-results/screens/layout-gaps/leaderboard-tall-neighbour.png", animations: "disabled" });
+});

@@ -470,6 +470,33 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
         <p role="alert" data-testid="growth-hide-error" style={{ fontSize: "10px", color: "#fca5a5", marginTop: "6px" }}>{hideError}</p>
       )}
 
+      {(growth.awaitingTracked || []).length > 0 && (
+        <div data-testid="growth-awaiting" style={{ marginTop: "10px", padding: "10px", borderRadius: "10px", border: "1px dashed rgba(34,211,238,0.35)", background: "rgba(34,211,238,0.05)" }}>
+          <p style={{ fontSize: "11px", fontWeight: 800, color: "#a5f3fc" }}>
+            Tracked, waiting for a 2nd reading ({growth.awaitingTracked.length})
+          </p>
+          <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "2px", lineHeight: 1.45 }}>
+            Growth needs two readings of a post. Press Refresh metrics (or wait for the next scan) and these will move into the list below.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "8px" }}>
+            {growth.awaitingTracked.map((post) => (
+              <div key={post.postId} data-testid="growth-awaiting-row" style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                <GrowthThumbnail mover={post} />
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: "11px", fontWeight: 700, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {post.competitor || "Unknown"} <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>· {post.platform}</span>
+                  </p>
+                  {post.caption && (
+                    <p style={{ fontSize: "10px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{post.caption}</p>
+                  )}
+                </div>
+                <span style={{ marginLeft: "auto", fontSize: "9px", color: "var(--text-muted)", whiteSpace: "nowrap", border: "1px solid var(--border-subtle)", borderRadius: "999px", padding: "1px 6px" }}>1 reading</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!hasHistory ? (
         <p data-testid="growth-empty" style={{ marginTop: "14px", fontSize: "11px", color: "var(--text-muted)" }}>
           {showHidden ? "No hidden posts." : trackedOnly ? "None of your tracked posts has 2+ readings yet." : "Growth appears after the next scan or refresh."}
