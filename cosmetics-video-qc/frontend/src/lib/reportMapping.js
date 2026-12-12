@@ -8,8 +8,11 @@ export function formatSec(s) {
 export function formatFindingTimestamp(start, end, fallback = null) {
   if (start !== null && start !== undefined && !isNaN(start)) {
     const startFmt = formatSec(start);
-    const effectiveEnd = (end !== null && end !== undefined && !isNaN(end)) ? end : start;
-    const endFmt = formatSec(effectiveEnd);
+    const hasEnd = end !== null && end !== undefined && !isNaN(end);
+    // The end is first rounded to the one decimal the finding text uses, then floored,
+    // so "32.0 s" cannot show as 00:31 when the stored end is 31.99 (float noise),
+    // while 21.5 s still reads 00:21.
+    const endFmt = hasEnd ? formatSec(Math.floor(Math.round(Number(end) * 10) / 10 + 1e-9)) : startFmt;
     if (startFmt !== null) {
       return (endFmt !== null && endFmt !== startFmt) ? `${startFmt} - ${endFmt}` : startFmt;
     }
@@ -136,6 +139,19 @@ export function stageModelLabel(stage, model, status) {
 // P3.3 B2 (A8): the saved audit trail — one row per stage with the model, the
 // prompt version, the stage seconds and its status. Nothing is invented: a
 // missing value stays null and the UI labels it from the stage's nature.
+// Pipeline order for the Run details table; a stage not listed sorts last, in the
+// order the backend reported it.
+export const RUN_STAGE_ORDER = [
+  "preprocessing", "speech_music", "ocr", "quality", "vision_events", "classification",
+  "visual_review", "brand_review", "audio_review", "qc_checks", "qc_judge",
+  "intelligence", "prediction", "reporting",
+];
+
+function runStageRank(stage) {
+  const index = RUN_STAGE_ORDER.indexOf(String(stage || ""));
+  return index === -1 ? RUN_STAGE_ORDER.length : index;
+}
+
 export function mapRunAudit(audit) {
   if (!audit || typeof audit !== "object") return null;
   const stages = audit.stages && typeof audit.stages === "object" ? audit.stages : {};
@@ -162,6 +178,7 @@ export function mapRunAudit(audit) {
         skipReason: row.skip_reason || null,
       };
     });
+  rows.sort((a, b) => runStageRank(a.stage) - runStageRank(b.stage));
   return {
     startedAt: audit.started_at || null,
     finishedAt: audit.finished_at || null,
