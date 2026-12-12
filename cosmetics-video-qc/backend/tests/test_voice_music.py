@@ -148,3 +148,11 @@ def test_unreadable_file_is_no_audio(tmp_path: Path):
     bad.write_bytes(b"not a media file")
     out = vm.measure_voice_music(str(bad), separator=lambda s, r: (s[:, 0], s[:, 1]))
     assert out["measured"] is False and out["reason"] == "no_audio"
+
+
+def test_quiet_stem_bleed_is_not_a_voice():
+    # A voice stem that only carries faint bleed (about -50 dBFS, like an ASMR or music-only clip)
+    # must not count as a voice even though it is "active" relative to its own loud level.
+    out = vm.summarise_stems(_noise(30, -50, seed=3), _noise(30, -25, seed=4), SR)
+    assert out["voice_present"] is False
+    assert out["voice_minus_music_db"] is None
