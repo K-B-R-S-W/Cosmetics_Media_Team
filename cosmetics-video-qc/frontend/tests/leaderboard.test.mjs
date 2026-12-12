@@ -18,6 +18,7 @@ import {
   mean,
   median,
   rankRows,
+  rowForStatsWindow,
   rowsForPlatform,
   summariseGroup,
 } from "../src/lib/leaderboard.js";
@@ -542,4 +543,38 @@ test("R2-11 a missing platform is reported, not counted as zero audience", () =>
   assert.equal(row.followers, 1000, "unknown platforms do not add zero or a guessed value");
   assert.equal(row.followersPlatformsKnown, 1);
   assert.deepEqual([...row.followersMissingPlatforms].sort(), ["tiktok", "youtube"]);
+});
+
+test("Stats window: 30d re-ranks by the last-30-days value, all keeps the all-time value", () => {
+  const rows = [
+    { account: "A", platform: "all", medianViews: 100, stats30d: { medianViews: 10 } },
+    { account: "B", platform: "all", medianViews: 50, stats30d: { medianViews: 40 } },
+  ];
+  assert.deepEqual(rankRows(rows, "medianViews", "all", "all").map((r) => r.account), ["A", "B"]);
+  const recent = rankRows(rows, "medianViews", "all", "30d");
+  assert.deepEqual(recent.map((r) => r.account), ["B", "A"]);
+  assert.equal(recent[0].rankValue, 40);
+});
+
+test("Stats window leaves followers and reels alone and tolerates rows without stats30d", () => {
+  const row = { account: "A", followers: 900, reels: 7, medianViews: 5, stats30d: { medianViews: 9 } };
+  const merged = rowForStatsWindow(row, "30d");
+  assert.equal(merged.followers, 900);
+  assert.equal(merged.reels, 7);
+  assert.equal(merged.medianViews, 9);
+  const bare = { account: "B", medianViews: 3 };
+  assert.equal(rowForStatsWindow(bare, "30d"), bare);
+});
+
+test("followerLookup never subtracts one account's count from a duplicate tracked row", () => {
+  const rows = [
+    { competitor_id: "a", platform: "tiktok", captured_at: "2026-12-12T00:33:00Z", followers: 272 },
+    { competitor_id: "a", platform: "tiktok", captured_at: "2026-12-07T00:00:00Z", followers: 272 },
+    { competitor_id: "b", platform: "tiktok", captured_at: "2026-12-12T00:33:00Z", followers: 130600 },
+    { competitor_id: "b", platform: "tiktok", captured_at: "2026-12-07T00:00:00Z", followers: 130100 },
+  ];
+  assert.deepEqual(followerLookup(rows).get("tiktok"), { latest: 130600, previous: 130100 });
+  // Rows without an id still behave as one series.
+  const bare = rows.slice(2).map(({ competitor_id, ...rest }) => rest);
+  assert.deepEqual(followerLookup(bare).get("tiktok"), { latest: 130600, previous: 130100 });
 });
