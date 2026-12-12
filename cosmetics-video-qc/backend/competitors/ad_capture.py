@@ -16,7 +16,7 @@ What it does, per platform row of the competitor:
 * an advertiser guard that drops a returned ad whose page id/name is not the
   verified competitor, and counts the drops;
 * keeps the newest N ads per competitor per platform (N is chosen at click time,
-  default 2, hard cap 30; the actor is asked for max(10, N) items because it cannot
+  default 2, hard cap 30; the actor is asked for max(30, N) items because it cannot
   sort by recency), and records that N on every snapshot of the capture;
 * a stable internal ad id: (platform, ad_archive_id) never changes on a re-capture,
   and when the actor returns no id the existing ``ad_fingerprint`` builds a
@@ -156,6 +156,9 @@ class PlatformStatus:
     status: str = "ok"  # ok | empty | skipped | error
     items: int = 0
     kept: int = 0
+    # Ads the actor returned that are stored and marked as returned but are outside the
+    # newest N, so they have no snapshot (still running, not part of the progress set).
+    returned_only: int = 0
     dropped: int = 0
     snapshots: int = 0
     followers: int | None = None
@@ -169,6 +172,7 @@ class PlatformStatus:
             "status": self.status,
             "items": self.items,
             "kept": self.kept,
+            "returned_only": self.returned_only,
             "dropped": self.dropped,
             "snapshots": self.snapshots,
             "followers": self.followers,
@@ -380,8 +384,27 @@ def _load_competitor_rows(db, competitor_id: str) -> list[dict]:
     return rows or [first]
 
 
-def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str, *, insert_only: bool = False) -> str | None:
-    """Insert or refresh one ad row and return its stable id (never a new id)."""
+RETURNED_CAPTURE_COLUMN = "last_returned_capture_id"
+# Set once the database is seen to lack the column (migration 065 not applied yet), so
+# capture keeps working and stops retrying the column on every ad.
+_returned_column_missing = False
+
+
+def _missing_returned_column(exc: Exception) -> bool:
+    return RETURNED_CAPTURE_COLUMN in str(exc)
+
+
+def _upsert_ad(
+    db, competitor_name: str, platform: str, ad: dict, now: str, *,
+    insert_only: bool = False, capture_id: str | None = None,
+) -> str | None:
+    """Insert or refresh one ad row and return its stable id (never a new id).
+
+    ``capture_id`` marks the capture that RETURNED the ad (``last_returned_capture_id``),
+    whether or not the ad also gets a snapshot. A database without the column keeps
+    working: the upsert is retried once without it.
+    """
+    global _returned_column_missing
     archive_hint = (
         ad.get("ad_archive_id") or ad.get("adArchiveID") or ad.get("ad_id") or ""
     )
@@ -422,10 +445,25 @@ def _upsert_ad(db, competitor_name: str, platform: str, ad: dict, now: str, *, i
         "raw_json": ad.get("raw_json"),
         "last_seen_at": now,
     }
-    # P34: insert_only uses ON CONFLICT DO NOTHING, so an existing row is never modified.
-    db.table("competitor_ads").upsert(
-        [record], on_conflict="platform,ad_archive_id", ignore_duplicates=insert_only,
-    ).execute()
+    if capture_id and not _returned_column_missing:
+        record[RETURNED_CAPTURE_COLUMN] = capture_id
+
+    def _write(payload: dict) -> None:
+        # P34: insert_only uses ON CONFLICT DO NOTHING, so an existing row is never modified.
+        db.table("competitor_ads").upsert(
+            [payload], on_conflict="platform,ad_archive_id", ignore_duplicates=insert_only,
+        ).execute()
+
+    try:
+        _write(record)
+    except Exception as exc:
+        if RETURNED_CAPTURE_COLUMN not in record or not _missing_returned_column(exc):
+            raise
+        _returned_column_missing = True
+        logger.warning("competitor_ads.%s is missing (apply migration 065); capturing without it",
+                       RETURNED_CAPTURE_COLUMN)
+        record.pop(RETURNED_CAPTURE_COLUMN, None)
+        _write(record)
     found = (
         db.table("competitor_ads")
         .select("id")
@@ -532,13 +570,34 @@ def capture_ads_for_row(
             continue
         kept.append(ad)
 
-    for ad in keep_latest_ads(kept, keep):
-        ad_id = _upsert_ad(db, str(competitor.get("name") or ""), ad_platform, ad, now, insert_only=insert_only)
+    # Every advertiser-matched ad the actor returned is stored (once, deduped) and marked
+    # as returned by THIS capture, so an ad that is still running but outside the newest
+    # N is not mistaken for an ended one. Only the newest N get a snapshot (that set is
+    # what the progress report compares), so progress facts are unchanged.
+    newest = keep_latest_ads(kept, keep)
+    newest_ids = {id(ad) for ad in newest}
+    competitor_name = str(competitor.get("name") or "")
+    for ad in newest:
+        ad_id = _upsert_ad(
+            db, competitor_name, ad_platform, ad, now,
+            insert_only=insert_only, capture_id=capture_id,
+        )
         if not ad_id:
             continue
         _insert_ad_snapshot(db, ad_id, capture_id, ad, now, ads_per_competitor=keep)
         status.kept += 1
         status.snapshots += 1
+    for ad in kept:
+        if id(ad) in newest_ids:
+            continue
+        try:
+            if _upsert_ad(
+                db, competitor_name, ad_platform, ad, now,
+                insert_only=insert_only, capture_id=capture_id,
+            ):
+                status.returned_only += 1
+        except Exception as exc:  # an extra ad failing never loses the kept ones
+            logger.warning("Could not store a returned ad (%s): %s", ad_platform, type(exc).__name__)
 
     # P4.1 A2 (STEP 0d): ads from the MATCHING page prove the link. Store the page id
     # the payload reported and set verified_at - only here, never when a link is typed.
@@ -1122,7 +1181,7 @@ def main(argv=None) -> int:
     parser.add_argument("--name", help="competitor name (instead of an id)")
     parser.add_argument("--country", default=DEFAULT_AD_COUNTRY, help="country the ad query is made for")
     parser.add_argument("--items", type=int, default=None,
-                        help="items to request per platform (default max(10, --ads-per-competitor))")
+                        help="items to request per platform (default max(30, --ads-per-competitor))")
     parser.add_argument("--ads-per-competitor", "--limit", dest="ads_per_competitor", type=int,
                         default=DEFAULT_ADS_PER_COMPETITOR,
                         help="how many of the newest ads to keep per competitor (1-30, default 2)")

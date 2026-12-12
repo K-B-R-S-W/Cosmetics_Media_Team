@@ -221,12 +221,14 @@ def test_a_capture_keeps_the_newest_three_when_three_are_asked_for():
     status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
                                  ads_per_competitor=3, now="2026-11-04T00:00:00+00:00")
 
-    assert calls[0]["n"] == 10, "the actor is asked for up to 10 because it cannot sort by recency"
+    assert calls[0]["n"] == 30, "the actor is asked for up to 30 because it cannot sort by recency"
     assert calls[0]["page_id"] == "15087023444"
     assert status.dropped == 1
     assert status.kept == 3
+    assert status.returned_only == 1
     rows = db.tables["competitor_ads"]
-    assert [row["ad_archive_id"] for row in rows] == ["ad-4", "ad-3", "ad-2"]
+    # The newest three are kept with a snapshot; the 4th returned ad is stored too.
+    assert [row["ad_archive_id"] for row in rows] == ["ad-4", "ad-3", "ad-2", "ad-1"]
     # raw_json is the complete actor item; metrics carry the named numbers.
     assert rows[0]["raw_json"]["adArchiveID"] == "ad-4"
     assert rows[0]["metrics"]["likes"] == 10
@@ -234,6 +236,57 @@ def test_a_capture_keeps_the_newest_three_when_three_are_asked_for():
     assert rows[0]["country_captured"] == "LK", "from the query, never a constant in the normaliser"
     assert len(db.tables["competitor_ad_snapshots"]) == 3
     assert {row["ads_per_competitor"] for row in db.tables["competitor_ad_snapshots"]} == {3}
+
+
+def test_every_returned_ad_is_marked_as_returned_but_only_the_newest_n_get_snapshots():
+    db = FakeDb([_competitor()])
+    fetch, _calls = _fake_fetch({"meta": [
+        _ad(ad_id=f"ad-{index}", start=f"2026-10-{index:02d}") for index in range(1, 6)
+    ]})
+    status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
+                                 ads_per_competitor=2, now="2026-11-04T00:00:00+00:00")
+    rows = {row["ad_archive_id"]: row for row in db.tables["competitor_ads"]}
+    assert set(rows) == {"ad-1", "ad-2", "ad-3", "ad-4", "ad-5"}
+    assert {row["last_returned_capture_id"] for row in rows.values()} == {"capture-1"}
+    assert status.kept == 2 and status.returned_only == 3
+    snapshotted = {row["ad_id"] for row in db.tables["competitor_ad_snapshots"]}
+    assert snapshotted == {rows["ad-5"]["id"], rows["ad-4"]["id"]}
+
+
+def test_a_later_capture_does_not_return_an_ended_ad_and_never_duplicates_a_row():
+    db = FakeDb([_competitor()])
+    first, _ = _fake_fetch({"meta": [_ad(ad_id="ad-1"), _ad(ad_id="ad-2", start="2026-10-02")]})
+    capture_ads_for_row(db, _competitor(), "capture-1", fetch=first, ads_per_competitor=1,
+                        now="2026-11-04T00:00:00+00:00")
+    second, _ = _fake_fetch({"meta": [_ad(ad_id="ad-2", start="2026-10-02")]})
+    capture_ads_for_row(db, _competitor(), "capture-2", fetch=second, ads_per_competitor=1,
+                        now="2026-11-05T00:00:00+00:00")
+    rows = {row["ad_archive_id"]: row for row in db.tables["competitor_ads"]}
+    assert len(db.tables["competitor_ads"]) == 2, "no duplicate row for a re-captured ad"
+    assert rows["ad-2"]["last_returned_capture_id"] == "capture-2"
+    assert rows["ad-1"]["last_returned_capture_id"] == "capture-1", "not returned again: left alone"
+
+
+def test_capture_still_works_when_the_returned_column_is_not_migrated_yet():
+    import competitors.ad_capture as module
+
+    class _NoColumnDb(FakeDb):
+        def _upsert(self, name, records, on_conflict):
+            if name == "competitor_ads" and any("last_returned_capture_id" in r for r in records):
+                raise RuntimeError("column competitor_ads.last_returned_capture_id does not exist")
+            super()._upsert(name, records, on_conflict)
+
+    module._returned_column_missing = False
+    try:
+        db = _NoColumnDb([_competitor()])
+        fetch, _calls = _fake_fetch({"meta": [_ad(ad_id="ad-1"), _ad(ad_id="ad-2", start="2026-10-02")]})
+        status = capture_ads_for_row(db, _competitor(), "capture-1", fetch=fetch,
+                                     ads_per_competitor=1, now="2026-11-04T00:00:00+00:00")
+        assert status.kept == 1 and status.returned_only == 1
+        assert len(db.tables["competitor_ads"]) == 2
+        assert all("last_returned_capture_id" not in row for row in db.tables["competitor_ads"])
+    finally:
+        module._returned_column_missing = False
 
 
 def test_tiktok_ads_are_skipped_and_the_library_actor_is_never_called():

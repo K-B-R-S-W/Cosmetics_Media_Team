@@ -33,3 +33,13 @@ def test_detail_url_keeps_identity_parameters_only():
     different = derive_ad_archive_id({**base, "ad_detail_url": "https://example.test/ad?id=43"})
     assert first == same
     assert first != different
+
+
+def test_signed_url_query_strings_never_change_the_derived_id():
+    """A re-capture of an id-less ad gets fresh signed CDN links (new query tokens);
+    the derived id must stay the same so no duplicate row is created."""
+    base = {"competitor_name": "Spa Ceylon", "platform": "meta", "ad_text": "Glow serum"}
+    first = derive_ad_archive_id({**base, "creative_urls": ["https://cdn.example.com/v/img.jpg?oh=aaa&oe=111"]})
+    second = derive_ad_archive_id({**base, "creative_urls": ["https://cdn.example.com/v/img.jpg?oh=bbb&oe=222"]})
+    assert first and first.startswith("derived_")
+    assert first == second
