@@ -9,6 +9,7 @@ import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, compareHeaderState, compar
 import ForecastBars from "../components/ForecastBars";
 import Sparkline from "../components/Sparkline";
 import KpiImportDialog from "./KpiImportDialog";
+import SocialReportButton from "../components/SocialReportDialog";
 import "./socialKpi.css";
 
 /**
@@ -433,6 +434,7 @@ export default function SocialKpi({ accounts = [] }) {
           <button type="button" onClick={openImport} data-testid="kpi-import-open" className="skpi-btn skpi-btn-primary">
             <Upload size={12} aria-hidden="true" /> Import CSV
           </button>
+          <SocialReportButton variant="kpi" />
           <button type="button" onClick={load} disabled={loading} aria-label="Reload the KPIs" className="skpi-btn">
             <RefreshCw size={12} aria-hidden="true" />
           </button>

@@ -14,6 +14,7 @@ import { formatCompact } from "@/lib/leaderboard";
 import { fetchJson } from "@/lib/sessionFetch";
 import GrowthTracker from "./components/GrowthTracker";
 import PageStatus from "./components/PageStatus";
+import SocialReportButton from "./components/SocialReportDialog";
 import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
 import { displayReportFilename } from "@/lib/reportFilename";
 
@@ -169,13 +170,15 @@ export default function DashboardPage() {
   return (
     <div>
       {/* Header */}
-      <div style={{ marginBottom: "32px", display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+      <div style={{ marginBottom: "32px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "16px", flexWrap: "wrap" }}>
         <div>
           <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Content Intelligence Dashboard</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
             Production health, prediction accuracy calibration, and creator talent intelligence.
           </p>
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+        <SocialReportButton variant="dashboard" />
         <Link 
           href="/analyzer"
           style={{
@@ -188,6 +191,7 @@ export default function DashboardPage() {
           <span>Analyze Video</span>
           <ArrowUpRight size={16} />
         </Link>
+        </div>
       </div>
 
       {/* RUN 15 / F2-12: one always-present polite status line. Derived only from
