@@ -48,3 +48,24 @@ Rules of the importer:
 
 Both are additive and idempotent, with a `_down.sql` sibling, RLS enabled and access
 revoked from `anon`/`authenticated`.
+
+## Monthly Social Report (PDF)
+
+One PDF per month for **our own accounts only** (`competitors.is_own`), built by the worker
+(`backend/export/social_report_job.py`), requested from the Dashboard header ("Generate
+Report", next to "Analyze Video") or the Social KPI toolbar, and queued automatically on the
+1st (Sri Lanka time) by the daily competitor-scan cron.
+
+* **Real data only.** `backend/export/social_report_data.py` computes every figure from
+  `competitor_profile_snapshots`, `competitor_posts`, `kpi_targets` and `kpi_manual_metrics`.
+  A missing value is `None` and prints "Not available"; nothing is zero-filled or estimated.
+  One reading is not a change, so no gain is shown for it.
+* **Gemini writes words only** (`backend/agents/social_report.py`). It sees the computed facts;
+  every sentence is checked and dropped if it contains a number that is not in the facts. If
+  Gemini is unavailable the PDF is still built, and says so.
+* **Post score (0-100)** is a weighted percentile (reach 40%, interaction rate 30%, shares 15%,
+  saves 15%) inside the same platform and format. A measure the platform never reports is left
+  out and the rest re-weighted.
+* Migration `backend/db/migration_067_social_reports.sql` (queue table `social_reports`).
+* Layout lint: `backend/export/pdf_layout_lint.py` (margins, footer, overlapping text), run by
+  pytest and by `frontend/e2e/social-report.spec.mjs` on the downloaded file.

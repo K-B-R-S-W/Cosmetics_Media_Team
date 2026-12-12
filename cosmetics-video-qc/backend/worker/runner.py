@@ -325,6 +325,7 @@ JOB_KIND_LABELS = {
     "job": "analysis",
     "scraper": "scrape",
     "competitor_check": "competitor_check",
+    "social_report": "social_report",
     "product_intel": "product_intel",
     "prediction_checkpoint": "prediction_checkpoint",
 }
@@ -594,6 +595,18 @@ class WorkerService:
             return
         # active_work.kind is a heartbeat label, NOT a competitor_check_runs.kind
         # value; the database kind is CHECK_RUN_KIND ("brand_check").
+        if active.get("kind") == "social_report":
+            try:
+                from db.client import get_db
+                from export.social_report_job import mark_interrupted as mark_report_interrupted
+
+                mark_report_interrupted(get_db(), active.get("id"))
+            except Exception as exc:  # noqa: BLE001 - shutdown must still be prompt
+                logger.warning("SIGTERM: could not mark social report interrupted: %s", exc)
+            self._ping_heartbeat()
+            self.heartbeat_monitor.stop()
+            self._exit_now(143)
+            return
         if active.get("kind") == "competitor_check":
             try:
                 from db.client import get_db
@@ -1009,6 +1022,40 @@ class WorkerService:
         finally:
             self.active_work = None
 
+    def _recover_interrupted_social_reports(self, db: Any) -> None:
+        from export.social_report_job import recover_interrupted
+
+        count = recover_interrupted(db)
+        if count:
+            logger.warning("Marked %s interrupted social report(s) as failed", count)
+
+    def _process_pending_social_reports(self, db: Any) -> bool:
+        """Build one queued monthly Social Report. Never raises into the loop."""
+        from export import social_report_job
+
+        try:
+            row = social_report_job.next_report(db)
+        except Exception:  # noqa: BLE001 - a missing table is an empty queue
+            logger.debug("Could not read the social report queue", exc_info=True)
+            return False
+        if not row:
+            return False
+        timeout = 900
+        self.active_work = {
+            "kind": "social_report",
+            "id": row["id"],
+            "started_at": time.time(),
+            "hard_timeout_sec": timeout,
+        }
+        try:
+            with HardDeadline(timeout, label=f"social_report {row['id']}"):
+                return social_report_job.run_report(db, row["id"]) != "skipped"
+        except Exception:  # noqa: BLE001 - a report never kills the worker
+            logger.exception("Error processing social report %s", row["id"])
+            return True
+        finally:
+            self.active_work = None
+
     def _product_intel_has_work(self, db: Any) -> bool:
         """A queued or running Product Intel store job exists."""
         rows = (
@@ -1105,6 +1152,13 @@ class WorkerService:
             if str(row.get("status") or "").lower() == "queued" and is_stale_queued_run(row):
                 continue
             return True
+        try:
+            from export.social_report_job import has_pending as social_reports_pending
+
+            if social_reports_pending(db):
+                return True
+        except Exception:  # noqa: BLE001 - optional queue
+            logger.debug("Could not read the social report queue", exc_info=True)
         return False
 
     def _prediction_checkpoints_have_work(self, db: Any) -> bool:
@@ -1633,6 +1687,7 @@ class WorkerService:
             ("stale jobs", lambda client: self._recover_stale_jobs(client, allow_idle_cutoff=False)),
             ("stale scrapers", self._reap_stale_scrapers),
             ("interrupted checks", self._recover_interrupted_checks),
+            ("interrupted social reports", self._recover_interrupted_social_reports),
             ("stale product intel jobs", self._recover_stale_product_intel_jobs),
             ("stale trends scans", self._recover_stale_trend_runs),
         )
@@ -1751,6 +1806,10 @@ class WorkerService:
 
                     did_check = self._process_pending_check_runs(db)
                     if did_check and idle_policy.enabled:
+                        idle_policy.reset()
+
+                    did_social_report = self._process_pending_social_reports(db)
+                    if did_social_report and idle_policy.enabled:
                         idle_policy.reset()
 
                     # Product Intel runs LAST: the claims above always win, and
