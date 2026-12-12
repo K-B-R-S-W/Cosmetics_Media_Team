@@ -5,6 +5,7 @@ import {
   boostCandidates,
   buildSocialKpi,
   cadenceFor,
+  detectDrop,
   forecastVsActual,
   importedByAccount,
   kpiColumnValues,
@@ -292,4 +293,45 @@ test("cadence: a month in progress is measured over the days that have passed", 
   // A finished month keeps the 30-day basis.
   const done = cadenceFor(posts, { month: "2026-12", now: Date.parse("2027-01-15T00:00:00Z") });
   assert.equal(done.daysCovered, 30);
+});
+
+test("detectDrop flags a net decrease with severity, week change and sparkline", () => {
+  const day = (n) => `2026-12-${String(n).padStart(2, "0")}T01:30:00Z`;
+  const rows = [snap(day(1), 1000, "youtube"), snap(day(5), 1010, "youtube"), snap(day(8), 1020, "youtube"), snap(day(9), 1000, "youtube")];
+  const result = detectDrop(rows, { now: Date.parse(day(9)) });
+  assert.equal(result.dropped, true);
+  assert.equal(result.change, -20);
+  assert.equal(result.severity, "significant"); // -1.96%
+  assert.equal(result.weekChange, 0); // vs the 1 Dec reading (1000)
+  assert.equal(result.weekDropped, false);
+  assert.equal(result.stale, false);
+  assert.deepEqual(result.spark, [1000, 1010, 1020, 1000]);
+});
+
+test("detectDrop: tiny dip is minor, growth is none, no reading is never a drop", () => {
+  const minor = detectDrop([snap("2026-12-01T00:00:00Z", 100000, "youtube"), snap("2026-12-02T00:00:00Z", 99990, "youtube")], { now: Date.parse("2026-12-02T01:00:00Z") });
+  assert.equal(minor.severity, "minor");
+  const up = detectDrop([snap("2026-12-01T00:00:00Z", 10, "youtube"), snap("2026-12-02T00:00:00Z", 12, "youtube")], { now: Date.parse("2026-12-02T01:00:00Z") });
+  assert.equal(up.dropped, false);
+  assert.equal(up.severity, "none");
+  const none = detectDrop([snap("2026-12-01T00:00:00Z", null, "youtube")]);
+  assert.equal(none.dropped, false);
+  assert.equal(none.latest, null);
+  assert.equal(none.stale, true);
+  const single = detectDrop([snap("2026-12-01T00:00:00Z", 50, "youtube")], { now: Date.parse("2026-12-10T00:00:00Z") });
+  assert.equal(single.change, null);
+  assert.equal(single.stale, true);
+});
+
+test("buildSocialKpi attaches the drop signal to YouTube rows only", () => {
+  const rows = buildSocialKpi({
+    accounts: [{ name: "Cosmetics.lk", isOwn: true }],
+    snapshots: [
+      snap("2026-12-01T00:00:00Z", 500, "youtube"), snap("2026-12-02T00:00:00Z", 480, "youtube"),
+      snap("2026-12-01T00:00:00Z", 900, "instagram"), snap("2026-12-02T00:00:00Z", 880, "instagram"),
+    ],
+    month: "2026-12", currentMonth: "2026-12", now: Date.parse("2026-12-02T02:00:00Z"),
+  });
+  assert.equal(rows.find((row) => row.platform === "youtube").drop.dropped, true);
+  assert.equal(rows.find((row) => row.platform === "instagram").drop, null);
 });

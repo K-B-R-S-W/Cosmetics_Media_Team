@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, BarChart3, ChevronsUpDown, ExternalLink, RefreshCw, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, BarChart3, ChevronsUpDown, ExternalLink, RefreshCw, Sparkles, TrendingDown, TrendingUp, Upload } from "lucide-react";
 
 import { LEADERBOARD_METRICS, formatCompact, formatRate } from "@/lib/leaderboard";
 import { IMPORTED_METRICS, kpiColumnValues, mergeMonthOptions, monthLabel } from "@/lib/socialKpi";
 import { COMPARE_SORT_OPTIONS, compareBarsByPlatform, compareHeaderState, comparePlatforms, rankCompareRows } from "@/lib/socialKpiCompare";
 import ForecastBars from "../components/ForecastBars";
+import Sparkline from "../components/Sparkline";
 import KpiImportDialog from "./KpiImportDialog";
+import "./socialKpi.css";
 
 /**
  * P14 — the monthly Social KPI view (third tab on Competitor Intel).
@@ -38,6 +40,50 @@ function formatRefreshDate(value) {
   }).format(parsed);
 }
 
+
+/** "-340 (-0.4%)" style label for a drop/gain, signed. */
+function signedLabel(change, percent) {
+  if (change === null || change === undefined) return "--";
+  const sign = change > 0 ? "+" : "";
+  const pct = percent === null || percent === undefined ? "" : ` (${percent > 0 ? "+" : ""}${formatRate(percent, 1)})`;
+  return `${sign}${formatCompact(change)}${pct}`;
+}
+
+/** YouTube subscriber-drop badge: down / up / flat chip from the detector result. */
+function DropBadge({ drop }) {
+  if (!drop || drop.change === null || drop.change === undefined) return null;
+  if (drop.dropped) {
+    return (
+      <span
+        className={`skpi-chip ${drop.severity === "significant" ? "skpi-chip-down" : "skpi-chip-warn"}`}
+        data-testid="kpi-drop-badge"
+        data-severity={drop.severity}
+        title="Latest subscriber count is below the previous reading (net change, public count)"
+      >
+        <TrendingDown size={11} aria-hidden="true" /> {signedLabel(drop.change, drop.percent)}
+      </span>
+    );
+  }
+  return (
+    <span className={`skpi-chip ${drop.change > 0 ? "skpi-chip-up" : "skpi-chip-flat"}`} data-testid="kpi-growth-badge">
+      <TrendingUp size={11} aria-hidden="true" /> {drop.change === 0 ? "No change" : signedLabel(drop.change, drop.percent)}
+    </span>
+  );
+}
+
+function ChangeCell({ row, testId }) {
+  const tone = row.change === null ? "skpi-muted" : row.change >= 0 ? "skpi-up" : "skpi-down";
+  return (
+    <td data-testid={testId} className={`skpi-num ${tone}`}>
+      {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
+      {testId !== "compare-change" && row.changePercent !== null && row.changePercent !== undefined ? ` (${formatRate(row.changePercent, 1)})` : ""}
+      {row.drop?.dropped && (
+        <span className="skpi-micro skpi-down">subscribers fell on last reading</span>
+      )}
+    </td>
+  );
+}
+
 function CompareView({
   rows = [],
   ownAccounts = 0,
@@ -50,22 +96,19 @@ function CompareView({
   const visible = rankCompareRows(rows || [], { platform, sortKey, sortDir });
   const platforms = comparePlatforms(rows || []);
   const bars = compareBarsByPlatform(visible);
-  const accent = "#f43f5e";
 
   if (ownAccounts === 0) {
     return (
-      <div data-testid="compare-no-own" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
-        <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>Add our brands in Settings &gt; Our brands.</p>
-        <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-          The compare view needs at least one of our brands to highlight.
-        </p>
+      <div data-testid="compare-no-own" className="skpi-state">
+        <p className="skpi-state-title">Add our brands in Settings &gt; Our brands.</p>
+        <p className="skpi-state-body">The compare view needs at least one of our brands to highlight.</p>
       </div>
     );
   }
   if (!(rows || []).length) {
     return (
-      <div data-testid="compare-empty" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
-        <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>No social KPIs to compare for this month.</p>
+      <div data-testid="compare-empty" className="skpi-state">
+        <p className="skpi-state-title">No social KPIs to compare for this month.</p>
       </div>
     );
   }
@@ -99,45 +142,45 @@ function CompareView({
 
   return (
     <div data-testid="compare-view">
-      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginBottom: "14px" }}>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>Platform</span>
-        <select
-          aria-label="Compare platform filter"
-          data-testid="compare-platform"
-          value={platform}
-          onChange={(event) => onPlatform(event.target.value)}
-          style={{ padding: "5px 8px", borderRadius: "7px", background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", fontSize: "11px" }}
-        >
-          <option value="all">All platforms</option>
-          {platforms.map((key) => (
-            <option key={key} value={key}>{key.charAt(0).toUpperCase() + key.slice(1)}</option>
-          ))}
-        </select>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)" }} data-testid="compare-count">
-          {visible.length} visible
-        </span>
+      <div className="skpi-toolbar" style={{ marginBottom: "14px" }}>
+        <label className="skpi-field">
+          Platform
+          <select
+            aria-label="Compare platform filter"
+            data-testid="compare-platform"
+            value={platform}
+            onChange={(event) => onPlatform(event.target.value)}
+          >
+            <option value="all">All platforms</option>
+            {platforms.map((key) => (
+              <option key={key} value={key}>{key.charAt(0).toUpperCase() + key.slice(1)}</option>
+            ))}
+          </select>
+        </label>
+        <span className="skpi-note" data-testid="compare-count">{visible.length} visible</span>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "12px", marginBottom: "18px" }} data-testid="compare-charts">
+      <div className="skpi-compare-bars" data-testid="compare-charts">
         {bars.map((group) => (
-          <div key={group.platform} className="glass-panel" style={{ padding: "12px", minWidth: 0 }} data-testid={`compare-chart-${group.platform}`}>
-            <p style={{ fontSize: "12px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
+          <div key={group.platform} className="skpi-card" data-testid={`compare-chart-${group.platform}`}>
+            <p className="skpi-card-title" style={{ marginBottom: "10px" }}>
               {group.label} · {group.metric === "subscribers" ? "subscribers" : "followers"}
             </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
               {group.bars.map((bar) => (
-                <div key={bar.account} style={{ display: "grid", gridTemplateColumns: "minmax(70px, 120px) minmax(0, 1fr) auto", gap: "8px", alignItems: "center", fontSize: "10px", minWidth: 0 }}>
-                  <span title={bar.account} style={{ color: bar.isOwn ? accent : "var(--text-secondary)", fontWeight: bar.isOwn ? "800" : "500", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div key={bar.account} className="skpi-bar-row">
+                  <span title={bar.account} style={{ color: bar.isOwn ? "#fb7185" : "var(--text-secondary)", fontWeight: bar.isOwn ? 800 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {bar.account}
                   </span>
-                  <span style={{ height: "8px", borderRadius: "999px", background: "rgba(255,255,255,0.05)", overflow: "hidden", minWidth: 0 }}>
+                  <span className="skpi-bar-track">
                     <span
                       data-testid={bar.isOwn ? "compare-bar-own" : "compare-bar"}
                       data-account={bar.account}
-                      style={{ display: "block", width: `${bar.percent}%`, height: "100%", borderRadius: "999px", background: bar.isOwn ? accent : "rgba(148,163,184,0.55)" }}
+                      className={`skpi-bar-fill${bar.isOwn ? " is-own" : ""}`}
+                      style={{ width: `${bar.percent}%` }}
                     />
                   </span>
-                  <span style={{ color: "#fff", fontWeight: "700" }}>{formatCompact(bar.value)}</span>
+                  <span className="skpi-strong">{formatCompact(bar.value)}</span>
                 </div>
               ))}
             </div>
@@ -145,10 +188,10 @@ function CompareView({
         ))}
       </div>
 
-      <div style={{ overflowX: "auto" }} data-testid="compare-table-scroll">
-        <table style={{ width: "100%", minWidth: "820px", borderCollapse: "collapse", fontSize: "11px" }} data-testid="compare-table">
+      <div className="skpi-table-wrap" data-testid="compare-table-scroll">
+        <table className="skpi-table" style={{ minWidth: "820px" }} data-testid="compare-table">
           <thead>
-            <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
+            <tr>
               {header("rank", "Rank")}
               {header("account", "Account")}
               {header("platform", "Platform")}
@@ -164,54 +207,48 @@ function CompareView({
             {visible.map((row) => {
               const values = kpiColumnValues(row);
               return (
-              <tr
-                key={`${row.account}-${row.platform}`}
-                data-testid="compare-row"
-                data-own={row.isOwn ? "true" : "false"}
-                data-rank={row.rank}
-                style={{
-                  borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)",
-                  background: row.isOwn ? "rgba(244,63,94,0.10)" : "transparent",
-                  boxShadow: row.isOwn ? `inset 3px 0 0 ${accent}` : "none",
-                }}
-              >
-                <td style={{ padding: "7px 8px", fontWeight: "800", color: "#fff" }}>{row.rank}</td>
-                <td style={{ padding: "7px 8px", fontWeight: row.isOwn ? "800" : "600", color: row.isOwn ? accent : "#fff" }}>
-                  {row.account}{row.isOwn ? " (us)" : ""}
-                </td>
-                <td style={{ padding: "9px 10px" }}><span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{row.platformLabel}</span></td>
-                <td data-testid="compare-refreshed" style={{ padding: "7px 8px", whiteSpace: "nowrap", color: row.hasSnapshotThisMonth === false ? "#fcd34d" : "var(--text-muted)" }}>
-                  {row.lastSnapshotAt ? formatRefreshDate(row.lastSnapshotAt) : "never"}
-                  {row.hasSnapshotThisMonth === false && (
-                    <span style={{ display: "block", fontSize: "9px" }}>no snapshot this month</span>
-                  )}
-                </td>
-                <td data-testid="compare-followers" style={{ padding: "7px 8px", color: values.followers === null ? "var(--text-muted)" : "#fff", fontWeight: "700", whiteSpace: "nowrap" }}>
-                  {values.followers === null ? "--" : formatCompact(values.followers)}
-                </td>
-                <td data-testid="compare-subscribers" style={{ padding: "7px 8px", color: values.subscribers === null ? "var(--text-muted)" : "#fff", fontWeight: "700", whiteSpace: "nowrap" }}>
-                  {values.subscribers === null ? "--" : formatCompact(values.subscribers)}
-                </td>
-                <td style={{ padding: "9px 10px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
-                  {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
-                </td>
-                <td style={{ padding: "7px 8px" }} data-testid="compare-cadence">
-                  {row.postsTracked === false ? (
-                    <span style={{ color: "var(--text-muted)" }} title="No posts are scraped for this platform, so a post count would be a false zero">
-                      --
-                      <span style={{ display: "block", fontSize: "9px" }}>posts not tracked</span>
-                    </span>
-                  ) : (
-                    <>
-                      {row.cadence?.perWeek ?? 0} / {row.cadence?.targetPerWeek ?? 0}
-                      <span style={{ display: "block", fontSize: "9px", color: row.cadence?.onTarget ? "#34d399" : "var(--text-muted)" }}>
-                        {row.cadence?.posts ?? 0} posts
+                <tr
+                  key={`${row.account}-${row.platform}`}
+                  data-testid="compare-row"
+                  data-own={row.isOwn ? "true" : "false"}
+                  data-rank={row.rank}
+                  className={`${row.isOwn ? "is-own" : ""}${row.drop?.dropped ? " is-dropping" : ""}`}
+                >
+                  <td className="skpi-strong">{row.rank}</td>
+                  <td className="skpi-strong" style={{ color: row.isOwn ? "#fb7185" : "#fff", fontWeight: row.isOwn ? 800 : 600 }}>
+                    {row.account}{row.isOwn ? " (us)" : ""}
+                  </td>
+                  <td><span className="skpi-chip skpi-chip-platform">{row.platformLabel}</span></td>
+                  <td data-testid="compare-refreshed" style={{ whiteSpace: "nowrap" }} className={row.hasSnapshotThisMonth === false ? "skpi-micro is-warn" : "skpi-muted"}>
+                    {row.lastSnapshotAt ? formatRefreshDate(row.lastSnapshotAt) : "never"}
+                    {row.hasSnapshotThisMonth === false && (
+                      <span className="skpi-micro is-warn">no snapshot this month</span>
+                    )}
+                  </td>
+                  <td data-testid="compare-followers" className={`skpi-num ${values.followers === null ? "skpi-muted" : "skpi-strong"}`} style={{ whiteSpace: "nowrap" }}>
+                    {values.followers === null ? "--" : formatCompact(values.followers)}
+                  </td>
+                  <td data-testid="compare-subscribers" className={`skpi-num ${values.subscribers === null ? "skpi-muted" : "skpi-strong"}`} style={{ whiteSpace: "nowrap" }}>
+                    {values.subscribers === null ? "--" : formatCompact(values.subscribers)}
+                  </td>
+                  <ChangeCell row={row} testId="compare-change" />
+                  <td data-testid="compare-cadence">
+                    {row.postsTracked === false ? (
+                      <span className="skpi-muted" title="No posts are scraped for this platform, so a post count would be a false zero">
+                        --
+                        <span className="skpi-micro">posts not tracked</span>
                       </span>
-                    </>
-                  )}
-                </td>
-                <td style={{ padding: "9px 10px" }}>{formatRate(row.engagement, 2)}</td>
-              </tr>
+                    ) : (
+                      <>
+                        {row.cadence?.perWeek ?? 0} / {row.cadence?.targetPerWeek ?? 0}
+                        <span className={`skpi-micro${row.cadence?.onTarget ? " skpi-up" : ""}`}>
+                          {row.cadence?.posts ?? 0} posts
+                        </span>
+                      </>
+                    )}
+                  </td>
+                  <td className="skpi-num">{formatRate(row.engagement, 2)}</td>
+                </tr>
               );
             })}
           </tbody>
@@ -276,6 +313,8 @@ export default function SocialKpi({ accounts = [] }) {
   const postsSum = rows.reduce((sum, row) => sum + (Number(row.cadence?.posts) || 0), 0);
   const plannedSum = rows.reduce((sum, row) => sum + Math.round((Number(row.cadence?.targetPerWeek) || 0) * 4), 0);
   const achieved = targetSum > 0 ? followerSum / targetSum : null;
+  const droppingRows = rows.filter((row) => row.drop?.dropped);
+  const youtubeTracked = rows.filter((row) => row.drop).length;
   const boostPosts = rows
     .flatMap((row) => (row.boostCandidates || []).map((post) => ({ ...post, row })))
     .sort((a, b) => (b.interactions ?? -1) - (a.interactions ?? -1))
@@ -283,10 +322,20 @@ export default function SocialKpi({ accounts = [] }) {
   const hasImported = rows.some((row) => importedEntries(row).length > 0);
   const summaryTiles = [
     { label: "Total followers", value: formatCompact(followerSum), sub: `${rows.length} account${rows.length === 1 ? "" : "s"} tracked` },
-    { label: "Net change", value: `${changeSum >= 0 ? "+" : ""}${formatCompact(changeSum)}`, sub: "vs previous month", tone: changeSum >= 0 ? "#34d399" : "#fca5a5" },
+    { label: "Net change", value: `${changeSum >= 0 ? "+" : ""}${formatCompact(changeSum)}`, sub: "vs previous month", tone: changeSum >= 0 ? "skpi-up" : "skpi-down" },
     { label: "Target achievement", value: achieved === null ? "--" : `${Math.round(achieved * 100)}%`, sub: targetSum > 0 ? `${formatCompact(followerSum)} of ${formatCompact(targetSum)}` : "No target set" },
     { label: "Posts this month", value: String(postsSum), sub: plannedSum > 0 ? `target ${plannedSum}` : "no cadence target" },
   ];
+  if (youtubeTracked > 0) {
+    summaryTiles.push({
+      label: "YouTube subscriber drops",
+      value: String(droppingRows.length),
+      sub: droppingRows.length ? "channel(s) fell on last reading" : `${youtubeTracked} channel${youtubeTracked === 1 ? "" : "s"}, none falling`,
+      tone: droppingRows.length ? "skpi-down" : "skpi-up",
+      alert: droppingRows.length > 0,
+      testId: "kpi-tile-drops",
+    });
+  }
 
   const toggleCompareSort = (key) => {
     if (key === compareSortKey) {
@@ -351,85 +400,90 @@ export default function SocialKpi({ accounts = [] }) {
   };
 
   return (
-    <div data-testid="social-kpi">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <BarChart3 size={17} color="#f472b6" />
-          <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>Social KPI</h3>
-          <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{monthLabel(activeMonth)}</span>
+    <div data-testid="social-kpi" className="skpi">
+      <div className="skpi-head">
+        <div className="skpi-title">
+          <span className="skpi-title-icon"><BarChart3 size={17} color="#f472b6" aria-hidden="true" /></span>
+          <div>
+            <h3>Social KPI</h3>
+            <small>{monthLabel(activeMonth)}</small>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-          <div role="group" aria-label="Social KPI view" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
-            <button
-              type="button"
-              data-testid="kpi-view-own"
-              aria-pressed={view === "own"}
-              onClick={() => setView("own")}
-              style={{
-                fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer",
-                background: view === "own" ? "rgba(244,63,94,0.18)" : "transparent",
-                color: view === "own" ? "#fda4af" : "var(--text-muted)", border: 0,
-              }}
-            >
+        <div className="skpi-toolbar">
+          <div role="group" aria-label="Social KPI view" className="skpi-seg">
+            <button type="button" data-testid="kpi-view-own" aria-pressed={view === "own"} onClick={() => setView("own")}>
               Our brands
             </button>
-            <button
-              type="button"
-              data-testid="kpi-view-compare"
-              aria-pressed={view === "compare"}
-              onClick={() => setView("compare")}
-              style={{
-                fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer",
-                background: view === "compare" ? "rgba(244,63,94,0.18)" : "transparent",
-                color: view === "compare" ? "#fda4af" : "var(--text-muted)", border: 0,
-                borderLeft: "1px solid var(--border-subtle)",
-              }}
-            >
+            <button type="button" data-testid="kpi-view-compare" aria-pressed={view === "compare"} onClick={() => setView("compare")}>
               Compare with competitors
             </button>
           </div>
-          <label style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
+          <label className="skpi-field">
             Month
-            <select value={activeMonth || ""} onChange={(event) => setMonth(event.target.value)} data-testid="kpi-month" style={{ background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "6px", padding: "4px 6px", fontSize: "11px" }}>
+            <select value={activeMonth || ""} onChange={(event) => setMonth(event.target.value)} data-testid="kpi-month">
               {(monthOptions.length ? monthOptions : [activeMonth]).filter(Boolean).map((key) => (
                 <option key={key} value={key}>{monthLabel(key)}</option>
               ))}
             </select>
           </label>
-          <label style={{ fontSize: "11px", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "5px" }}>
+          <label className="skpi-field">
             Target/week
-            <input type="number" min="1" max="14" value={targetWeek} onChange={(event) => setTargetWeek(Number(event.target.value) || 5)} data-testid="kpi-cadence-target" style={{ width: "58px", background: "rgba(255,255,255,0.05)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "6px", padding: "4px 6px", fontSize: "11px" }} />
+            <input type="number" min="1" max="14" value={targetWeek} onChange={(event) => setTargetWeek(Number(event.target.value) || 5)} data-testid="kpi-cadence-target" />
           </label>
-          <button type="button" onClick={openImport} data-testid="kpi-import-open" style={{ fontSize: "11px", fontWeight: "700", padding: "5px 10px", borderRadius: "7px", cursor: "pointer", background: "rgba(244,63,94,0.14)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", display: "inline-flex", alignItems: "center", gap: "5px" }}>
-            <Upload size={12} /> Import CSV
+          <button type="button" onClick={openImport} data-testid="kpi-import-open" className="skpi-btn skpi-btn-primary">
+            <Upload size={12} aria-hidden="true" /> Import CSV
           </button>
-          <button type="button" onClick={load} disabled={loading} aria-label="Reload the KPIs" style={{ fontSize: "11px", padding: "5px 8px", borderRadius: "7px", cursor: "pointer", background: "transparent", border: "1px solid var(--border-subtle)", color: "var(--text-muted)" }}>
-            <RefreshCw size={12} />
+          <button type="button" onClick={load} disabled={loading} aria-label="Reload the KPIs" className="skpi-btn">
+            <RefreshCw size={12} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <p style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "14px" }}>
+      <p className="skpi-note">
         Scraped (public) from the last profile snapshot of the month · Imported (CSV) from your export · no account login is used anywhere.
+        {youtubeTracked > 0 ? " YouTube subscribers are read daily from the YouTube Data API; counts are net and rounded by YouTube." : ""}
       </p>
 
+      {loading && !error && rows.length === 0 && (
+        <div data-testid="kpi-loading" aria-busy="true" className="skpi-tiles">
+          <div className="skpi-skeleton" /><div className="skpi-skeleton" /><div className="skpi-skeleton" /><div className="skpi-skeleton" />
+        </div>
+      )}
+
+      {!error && view === "own" && droppingRows.length > 0 && (
+        <div className="skpi-alert" role="alert" data-testid="kpi-drop-alert">
+          <span className="skpi-alert-icon"><AlertTriangle size={16} aria-hidden="true" /></span>
+          <div>
+            <h4>YouTube subscribers dropped on the last reading</h4>
+            <ul>
+              {droppingRows.map((row) => (
+                <li key={`${row.account}-drop`} data-testid="kpi-drop-item">
+                  <strong>{row.account}</strong>: {signedLabel(row.drop.change, row.drop.percent)} to {formatCompact(row.drop.latest?.value)}
+                  {row.drop.weekChange !== null && row.drop.weekChange !== undefined ? ` · ${signedLabel(row.drop.weekChange, row.drop.weekPercent)} over 7 days` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {!error && view === "own" && rows.length > 0 && (
-        <div data-testid="kpi-summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px", marginBottom: "18px" }}>
+        <div data-testid="kpi-summary" className="skpi-tiles">
           {summaryTiles.map((tile) => (
-            <div key={tile.label} className="glass-panel" style={{ padding: "13px 15px", minWidth: 0 }}>
-              <p style={{ fontSize: "10px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-muted)" }}>{tile.label}</p>
-              <p style={{ fontSize: "20px", fontWeight: "800", color: tile.tone || "#fff", marginTop: "3px" }}>{tile.value}</p>
-              <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "1px", overflowWrap: "anywhere" }}>{tile.sub}</p>
+            <div key={tile.label} className={`skpi-tile${tile.alert ? " is-alert" : ""}`} data-testid={tile.testId}>
+              <p className="skpi-tile-label">{tile.label}</p>
+              <p className={`skpi-tile-value ${tile.tone || ""}`}>{tile.value}</p>
+              <p className="skpi-tile-sub">{tile.sub}</p>
             </div>
           ))}
         </div>
       )}
 
       {error ? (
-        <div data-testid="kpi-error-state" style={{ padding: "28px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)" }}>
-          <p style={{ fontSize: "13px", fontWeight: "700", color: "#fca5a5" }}>Social KPI could not load</p>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }} data-testid="kpi-error-message">{error}</p>
-          <button type="button" onClick={load} style={{ marginTop: "10px", fontSize: "11px", fontWeight: "700", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", cursor: "pointer" }}>
+        <div data-testid="kpi-error-state" className="skpi-state is-error">
+          <p className="skpi-state-title" style={{ color: "#fca5a5" }}>Social KPI could not load</p>
+          <p className="skpi-state-body" data-testid="kpi-error-message">{error}</p>
+          <button type="button" onClick={load} className="skpi-btn skpi-btn-primary" style={{ marginTop: "12px" }}>
             Retry
           </button>
         </div>
@@ -444,31 +498,31 @@ export default function SocialKpi({ accounts = [] }) {
           onSort={toggleCompareSort}
         />
       ) : rows.length === 0 ? (
-        <div data-testid="kpi-empty" style={{ padding: "36px 20px", textAlign: "center", borderRadius: "10px", background: "rgba(0,0,0,0.18)", border: "1px dashed var(--border-subtle)" }}>
-          <p style={{ fontSize: "13px", fontWeight: "600", color: "#fff" }}>
-            {data.ownAccounts === 0 ? "Add our brands in Settings > Our brands." : `No social KPIs for ${monthLabel(activeMonth)}`}
-          </p>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "4px" }}>
-            {data.ownAccounts === 0 ? "The Social KPI view only lists our own brands." : "Run a scan, or import an export with the button above."}
-          </p>
-        </div>
+        !loading && (
+          <div data-testid="kpi-empty" className="skpi-state">
+            <p className="skpi-state-title">
+              {data.ownAccounts === 0 ? "Add our brands in Settings > Our brands." : `No social KPIs for ${monthLabel(activeMonth)}`}
+            </p>
+            <p className="skpi-state-body">
+              {data.ownAccounts === 0 ? "The Social KPI view only lists our own brands." : "Run a scan, or import an export with the button above."}
+            </p>
+          </div>
+        )
       ) : (
         <>
           {/* Deck-style Forecast vs Actual, one chart per account/platform. */}
           {charts.length > 0 && (
-            <div data-testid="kpi-charts" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "14px", marginBottom: "22px" }}>
+            <div data-testid="kpi-charts" className="skpi-cards">
               {charts.map(({ row, entries }) => (
-                <div key={`${row.account}-${row.platform}-chart`} className="glass-panel" style={{ padding: "16px", minWidth: 0 }} data-testid="kpi-chart">
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", marginBottom: "6px" }}>
+                <div key={`${row.account}-${row.platform}-chart`} className="skpi-card" data-testid="kpi-chart">
+                  <div className="skpi-card-head">
                     <div style={{ minWidth: 0 }}>
-                      <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff" }}>{row.account}</p>
-                      <p style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                      <p className="skpi-card-title">{row.account}</p>
+                      <p className="skpi-card-sub">
                         {row.metric === "subscribers" ? "Subscribers" : "Followers"} · forecast vs actual
                       </p>
                     </div>
-                    <span style={{ fontSize: "9px", fontWeight: "800", padding: "3px 8px", borderRadius: "999px", background: "rgba(168,85,247,0.16)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.35)" }}>
-                      {row.platformLabel}
-                    </span>
+                    <span className="skpi-chip skpi-chip-platform">{row.platformLabel}</span>
                   </div>
                   <ForecastBars entries={entries} label={row.metric} account={row.account} platformLabel={row.platformLabel} />
                 </div>
@@ -476,48 +530,60 @@ export default function SocialKpi({ accounts = [] }) {
             </div>
           )}
 
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }} data-testid="kpi-table">
+          <div className="skpi-table-wrap">
+            <table className="skpi-table" data-testid="kpi-table">
               <thead>
-                <tr style={{ color: "var(--text-muted)", textAlign: "left", fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  <th style={{ padding: "8px 10px" }}>Account</th>
-                  <th style={{ padding: "8px 10px" }}>Platform</th>
-                  <th style={{ padding: "8px 10px" }}>Month-end</th>
-                  <th style={{ padding: "8px 10px" }}>Change</th>
-                  <th style={{ padding: "8px 10px" }}>Target</th>
-                  <th style={{ padding: "8px 10px" }}>Cadence</th>
-                  <th style={{ padding: "8px 10px" }}>Format mix</th>
-                  {hasImported && <th style={{ padding: "8px 10px" }}>Imported (CSV)</th>}
+                <tr>
+                  <th>Account</th>
+                  <th>Platform</th>
+                  <th>Month-end</th>
+                  <th>Change</th>
+                  <th>Target</th>
+                  <th>Cadence</th>
+                  <th>Format mix</th>
+                  {hasImported && <th>Imported (CSV)</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={`${row.account}-${row.platform}`} data-testid="kpi-row" className="list-item-hover" style={{ borderTop: "1px solid var(--border-subtle)", color: "var(--text-secondary)", background: row.isOwn ? "rgba(244,63,94,0.05)" : "transparent" }}>
-                    <td style={{ padding: "9px 10px", color: "#fff", fontWeight: "700" }}>{row.account}</td>
-                    <td style={{ padding: "9px 10px" }}>
-                      {row.platformLabel}
-                      <span data-testid="kpi-last-refreshed" style={{ display: "block", fontSize: "9px", color: row.hasSnapshotThisMonth === false ? "#fcd34d" : "var(--text-muted)" }}>
+                  <tr key={`${row.account}-${row.platform}`} data-testid="kpi-row" className={`${row.isOwn ? "is-own" : ""}${row.drop?.dropped ? " is-dropping" : ""}`}>
+                    <td className="skpi-strong">{row.account}</td>
+                    <td>
+                      <span className="skpi-chip skpi-chip-platform">{row.platformLabel}</span>
+                      <span data-testid="kpi-last-refreshed" className={`skpi-micro${row.hasSnapshotThisMonth === false ? " is-warn" : ""}`}>
                         Last refreshed: {row.lastSnapshotAt ? formatRefreshDate(row.lastSnapshotAt) : "never"}
                       </span>
                       {row.hasSnapshotThisMonth === false && (
-                        <span data-testid="kpi-stale-hint" style={{ display: "block", fontSize: "9px", color: "#fcd34d" }}>
+                        <span data-testid="kpi-stale-hint" className="skpi-micro is-warn">
                           No snapshot this month
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: "9px 10px" }}>
-                      <span style={{ color: "#fff", fontWeight: "700" }} data-testid="kpi-month-end">{formatCompact(row.monthEndValue)}</span>
-                      <span style={{ display: "block", fontSize: "9px", color: "var(--text-muted)" }}>Scraped (public) · {row.metric}</span>
+                    <td>
+                      <span className="skpi-strong skpi-num" data-testid="kpi-month-end">{formatCompact(row.monthEndValue)}</span>
+                      <span className="skpi-micro">Scraped (public) · {row.metric}</span>
+                      {row.drop && (
+                        <span className="skpi-trend" data-testid="kpi-yt-trend">
+                          <Sparkline
+                            points={row.drop.spark}
+                            width={84}
+                            height={24}
+                            color={row.drop.dropped ? "#fb7185" : "#34d399"}
+                            label={`${row.account} daily subscribers`}
+                          />
+                          <DropBadge drop={row.drop} />
+                        </span>
+                      )}
+                      {row.drop?.stale && row.drop.readings > 0 && (
+                        <span className="skpi-micro is-warn" data-testid="kpi-yt-stale">Daily reading is older than 3 days</span>
+                      )}
                     </td>
-                    <td style={{ padding: "9px 10px", color: row.change === null ? "var(--text-muted)" : row.change >= 0 ? "#34d399" : "#fca5a5" }}>
-                      {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
-                      {row.changePercent !== null && row.changePercent !== undefined ? ` (${formatRate(row.changePercent, 1)})` : ""}
-                    </td>
-                    <td style={{ padding: "9px 10px" }}>
+                    <ChangeCell row={row} testId="kpi-change" />
+                    <td>
                       {editing === `${row.account}-${row.platform}` ? (
-                        <span style={{ display: "inline-flex", gap: "4px" }}>
-                          <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Target value" data-testid="kpi-target-input" style={{ width: "80px", background: "rgba(255,255,255,0.06)", color: "#fff", border: "1px solid var(--border-subtle)", borderRadius: "5px", padding: "2px 5px", fontSize: "11px" }} />
-                          <button type="button" disabled={saving} onClick={() => saveTarget(row)} data-testid="kpi-target-save" style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "5px", background: "rgba(52,211,153,0.16)", border: "1px solid rgba(52,211,153,0.4)", color: "#6ee7b7", cursor: "pointer" }}>Save</button>
+                        <span className="skpi-target-edit">
+                          <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Target value" data-testid="kpi-target-input" />
+                          <button type="button" disabled={saving} onClick={() => saveTarget(row)} data-testid="kpi-target-save">Save</button>
                         </span>
                       ) : (
                         <button
@@ -528,29 +594,29 @@ export default function SocialKpi({ accounts = [] }) {
                           }}
                           data-testid="kpi-target-edit"
                           title="Type the Forecast target for this month"
-                          style={{ fontSize: "11px", background: "transparent", border: "1px dashed var(--border-subtle)", borderRadius: "5px", padding: "2px 7px", color: row.target?.target ? "#fff" : "var(--text-muted)", cursor: "pointer" }}
+                          className={`skpi-target-btn${row.target?.target ? " has-value" : ""}`}
                         >
                           {row.target?.target === null || row.target?.target === undefined ? "Add target" : `${formatCompact(row.target.target)} · ${row.target.achieved === null ? "--" : `${Math.round(row.target.achieved * 100)}%`}`}
                         </button>
                       )}
                     </td>
-                    <td style={{ padding: "9px 10px" }}>
+                    <td>
                       {row.cadence.perWeek}/week
-                      <span style={{ display: "block", fontSize: "9px", color: row.cadence.onTarget ? "#34d399" : "#fca5a5" }}>
+                      <span className={`skpi-micro ${row.cadence.onTarget ? "skpi-up" : "skpi-down"}`}>
                         target {row.cadence.minimumPerWeek}-{row.cadence.targetPerWeek} · {row.cadence.posts} post{row.cadence.posts === 1 ? "" : "s"}
                       </span>
                     </td>
-                    <td style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>
+                    <td style={{ whiteSpace: "nowrap" }}>
                       reel {row.cadence.mix.reel} · carousel {row.cadence.mix.carousel} · photo {row.cadence.mix.photo}
                     </td>
-                    {hasImported && <td style={{ padding: "9px 10px" }}>
+                    {hasImported && <td>
                       {/* The API sends `metrics` as a plain object; a Map is accepted too. */}
                       {importedEntries(row).filter(([metric]) => IMPORTED_METRICS.includes(metric)).slice(0, 3).map(([metric, list]) => (
-                        <span key={metric} data-testid="kpi-imported" style={{ display: "inline-block", marginRight: "6px", marginBottom: "2px", padding: "1px 6px", borderRadius: "999px", border: "1px solid rgba(245,158,11,0.4)", color: "#fbbf24", fontSize: "9px" }}>
+                        <span key={metric} data-testid="kpi-imported" className="skpi-imported">
                           {metric} {formatCompact(list[0].value)}
                         </span>
                       ))}
-                      {importedEntries(row).length === 0 && <span style={{ color: "var(--text-muted)" }}>--</span>}
+                      {importedEntries(row).length === 0 && <span className="skpi-muted">--</span>}
                     </td>}
                   </tr>
                 ))}
@@ -559,20 +625,20 @@ export default function SocialKpi({ accounts = [] }) {
           </div>
 
           {/* Boost candidates: the strongest posts of the month. */}
-          <div style={{ marginTop: "22px" }} data-testid="kpi-boost">
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-              <Sparkles size={14} color="#fbbf24" />
-              <p style={{ fontSize: "12px", fontWeight: "800", color: "#fff" }}>Boost candidates</p>
-              <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>{monthLabel(activeMonth)}</span>
+          <div data-testid="kpi-boost">
+            <div className="skpi-section-title">
+              <Sparkles size={14} color="#fbbf24" aria-hidden="true" />
+              <span>Boost candidates</span>
+              <span className="skpi-note">{monthLabel(activeMonth)}</span>
             </div>
             {boostPosts.length === 0 ? (
-              <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>No posts captured this month yet.</p>
+              <p className="skpi-note">No posts captured this month yet.</p>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "10px" }}>
+              <div className="skpi-boost-grid">
                 {boostPosts.map((post) => (
-                  <div key={`${post.platform}-${post.postId}`} style={{ padding: "12px 14px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
+                  <div key={`${post.platform}-${post.postId}`} className="skpi-boost">
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                      <span style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(168,85,247,0.14)", color: "#e9d5ff", border: "1px solid rgba(168,85,247,0.30)" }}>{post.platform}</span>
+                      <span className="skpi-chip skpi-chip-platform">{post.platform}</span>
                       {post.url && (
                         <a
                           href={post.url}
@@ -587,20 +653,20 @@ export default function SocialKpi({ accounts = [] }) {
                         </a>
                       )}
                     </div>
-                    <p title={post.caption || ""} style={{ marginTop: "7px", fontSize: "12px", fontWeight: "600", color: "#fff", lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                    <p title={post.caption || ""} className="skpi-boost-caption">
                       {post.caption || "Untitled post"}
                     </p>
-                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "8px", fontSize: "10px", color: "var(--text-secondary)" }}>
-                      <span><strong style={{ color: "#fff" }}>{post.views === null || post.views === undefined ? "--" : formatCompact(post.views)}</strong> views</span>
-                      <span><strong style={{ color: "#fff" }}>{post.interactions === null || post.interactions === undefined ? "--" : formatCompact(post.interactions)}</strong> interactions</span>
-                      <span><strong style={{ color: "#fff" }}>{post.perView === null || post.perView === undefined ? "--" : formatRate(post.perView, 2)}</strong> /view</span>
+                    <div className="skpi-boost-stats">
+                      <span><strong>{post.views === null || post.views === undefined ? "--" : formatCompact(post.views)}</strong> views</span>
+                      <span><strong>{post.interactions === null || post.interactions === undefined ? "--" : formatCompact(post.interactions)}</strong> interactions</span>
+                      <span><strong>{post.perView === null || post.perView === undefined ? "--" : formatRate(post.perView, 2)}</strong> /view</span>
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
-          <p style={{ marginTop: "14px", fontSize: "10px", color: "var(--text-muted)" }}>
+          <p className="skpi-note">
             Rank/cadence maths is shared with the talent board. Metrics list: {LEADERBOARD_METRICS.length} leaderboard keys, {IMPORTED_METRICS.length} importable metrics.
           </p>
         </>

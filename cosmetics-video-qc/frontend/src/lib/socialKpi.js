@@ -135,6 +135,57 @@ export function monthEndWithChange(snapshots = [], field = "followers") {
   });
 }
 
+/** A reading below this share of the previous one is a "significant" drop (1%). */
+export const DROP_SIGNIFICANT_PERCENT = 0.01;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Subscriber-drop detector (YouTube). Pure: works on the profile snapshots of ONE
+ * account+platform, no extra table.
+ *
+ * Compares the newest known reading with the one before it, and with the newest reading
+ * at least 7 days older. `dropped` is true on any net decrease against the previous
+ * reading; `severity` is "significant" at >= 1% down, "minor" below that, "none" otherwise.
+ * Public counts are NET (a lost subscriber offset by a new one shows nothing) and YouTube
+ * rounds large channels, so this is a signal, not an unsubscribe count.
+ */
+export function detectDrop(snapshots = [], { field = "followers", now = Date.now(), sparkPoints = 30 } = {}) {
+  const readings = [];
+  for (const row of snapshots || []) {
+    const value = knownCount(row?.[field]);
+    const time = Date.parse(row?.captured_at ?? row?.capturedAt);
+    if (value === null || !Number.isFinite(time)) continue;
+    readings.push({ time, value, capturedAt: row.captured_at ?? row.capturedAt });
+  }
+  readings.sort((a, b) => a.time - b.time);
+  const empty = { readings: readings.length, latest: null, previous: null, change: null, percent: null, weekChange: null, weekPercent: null, dropped: false, weekDropped: false, severity: "none", stale: true, spark: [] };
+  if (!readings.length) return empty;
+  const latest = readings[readings.length - 1];
+  const previous = readings.length > 1 ? readings[readings.length - 2] : null;
+  const weekRef = [...readings].reverse().find((entry) => entry.time <= latest.time - 7 * DAY_MS) || null;
+  const change = previous ? latest.value - previous.value : null;
+  const percent = previous && previous.value ? change / previous.value : null;
+  const weekChange = weekRef ? latest.value - weekRef.value : null;
+  const weekPercent = weekRef && weekRef.value ? weekChange / weekRef.value : null;
+  const dropped = change !== null && change < 0;
+  const severity = !dropped ? "none" : percent !== null && percent <= -DROP_SIGNIFICANT_PERCENT ? "significant" : "minor";
+  return {
+    readings: readings.length,
+    latest: { value: latest.value, capturedAt: latest.capturedAt },
+    previous: previous ? { value: previous.value, capturedAt: previous.capturedAt } : null,
+    change,
+    percent,
+    weekChange,
+    weekPercent,
+    dropped,
+    weekDropped: weekChange !== null && weekChange < 0,
+    severity,
+    // A reading older than 3 days means the daily profile run did not happen.
+    stale: now - latest.time > 3 * DAY_MS,
+    spark: readings.slice(-sparkPoints).map((entry) => entry.value),
+  };
+}
+
 /**
  * Forecast vs Actual per account for one month/metric: the scraped month-end actual and the
  * user's typed target, with the gap and the % achieved (null when the target is missing).
@@ -300,7 +351,8 @@ export function ownAccountsFromCompetitors(competitors = []) {
   return accounts;
 }
 
-export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5, currentMonth = null } = {}) {
+export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], imported = [], targets = [], month, targetPerWeek = 5, currentMonth = null, now = Date.now() } = {}) {
+  const dropNow = now;
   const rows = [];
   for (const account of accounts) {
     for (const platform of PLATFORMS) {
@@ -352,6 +404,8 @@ export function buildSocialKpi({ accounts = [], snapshots = [], posts = [], impo
         change: endOfMonth?.change ?? null,
         changePercent: endOfMonth?.percent ?? null,
         label: "Scraped (public)",
+        // YouTube only: daily subscriber reading, drop signal and sparkline points.
+        drop: platform === "youtube" ? detectDrop(accountSnapshots, { field, now: dropNow }) : null,
         imported: importedByAccount(importedRows),
         target: forecastVsActual({
           account: account.name,

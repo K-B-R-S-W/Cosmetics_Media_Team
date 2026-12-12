@@ -14,3 +14,16 @@ def pytest_addoption(parser):
         default=False,
         help="run tests requiring an explicitly disposable Supabase project",
     )
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_live_youtube_api(monkeypatch):
+    """Tests never call the real YouTube Data API, even when a key is in the env."""
+    try:
+        from competitors import youtube_channel_api
+    except Exception:
+        return
+    monkeypatch.setattr(youtube_channel_api, "api_key", lambda: "")

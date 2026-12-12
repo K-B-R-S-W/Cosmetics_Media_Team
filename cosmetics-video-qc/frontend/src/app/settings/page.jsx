@@ -231,6 +231,8 @@ export default function SettingsPage() {
   const importFileRef = useRef(null);
 
   const [revealed, setRevealed] = useState({});
+  const [youtubeKeyTest, setYoutubeKeyTest] = useState(null);
+  const [youtubeKeyTesting, setYoutubeKeyTesting] = useState(false);
 
 
   const [keysData, setKeysData] = useState(EMPTY_KEYS);
@@ -645,6 +647,28 @@ export default function SettingsPage() {
   const handleTabClick = (tabId) => {
     // A removed or unknown section can never leave the page on an empty panel.
     setActiveSection(KNOWN_SECTIONS.includes(tabId) ? tabId : "brand");
+  };
+
+  const testYoutubeKey = async () => {
+    if (!adminPassword.trim()) {
+      setYoutubeKeyTest({ ok: false, message: "Enter the admin authorization key (field at the bottom) to test the key." });
+      return;
+    }
+    setYoutubeKeyTesting(true);
+    setYoutubeKeyTest(null);
+    try {
+      const res = await fetch("/api/settings/keys/test-youtube", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-key": adminPassword.trim() },
+        body: JSON.stringify({ key: keysData.youtube?.YOUTUBE_API_KEY || "" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      setYoutubeKeyTest(res.ok ? json : { ok: false, message: json.error || "Test failed." });
+    } catch {
+      setYoutubeKeyTest({ ok: false, message: "Could not run the test. Try again." });
+    } finally {
+      setYoutubeKeyTesting(false);
+    }
   };
 
   const toggleReveal = (field) => {
@@ -1620,49 +1644,64 @@ export default function SettingsPage() {
                         </button>
                       </div>
                     </div>
-                    <div>
-                      <label htmlFor="settings-key-youtube" style={{ display: "block", fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>
-                        YOUTUBE DATA API (DIRECT)
-                      </label>
-                      <span style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px", display: "block" }}>
-                        Direct Google Cloud API key for YouTube fallback.
+                  </div>
+                </div>
+
+                <div data-testid="youtube-api-card" style={{ padding: "18px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px", flexWrap: "wrap" }}>
+                    <label htmlFor="settings-key-youtube" style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
+                      YOUTUBE DATA API V3
+                    </label>
+                    <span data-testid="youtube-key-status" style={{ fontSize: "11px", color: keysData.youtube?.YOUTUBE_API_KEY ? "#10b981" : "var(--text-muted)", fontWeight: "600" }}>
+                      {keysData.youtube?.YOUTUBE_API_KEY ? "Configured" : "Not configured"}
+                    </span>
+                  </div>
+                  <p style={{ margin: "0 0 12px", fontSize: "11px", lineHeight: 1.6, color: "var(--text-muted)" }}>
+                    Official Google Cloud key used for the daily YouTube subscriber count (subscriber-drop alerts on Social KPI).
+                    Free quota of 10,000 units per day; each channel check costs 1 unit, so no Apify spend. Apify is only the fallback if this call fails.
+                  </p>
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <input
+                      id="settings-key-youtube"
+                      type={revealed.YOUTUBE_API_KEY ? "text" : "password"}
+                      value={keysData.youtube?.YOUTUBE_API_KEY || ""}
+                      onChange={(e) => { updateKeyField("youtube", "YOUTUBE_API_KEY", e.target.value); setYoutubeKeyTest(null); }}
+                      placeholder="Google Cloud API Key (YouTube Data API v3)"
+                      style={{
+                        width: "100%",
+                        padding: "12px 42px 12px 14px",
+                        borderRadius: "8px",
+                        background: "rgba(0,0,0,0.3)",
+                        border: "1px solid var(--border-subtle)",
+                        color: "#fff",
+                        fontSize: "13px",
+                        fontFamily: revealed.YOUTUBE_API_KEY ? "var(--font-mono)" : "inherit",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={revealed.YOUTUBE_API_KEY ? "Hide YouTube API key" : "Show YouTube API key"}
+                      onClick={() => toggleReveal("YOUTUBE_API_KEY")}
+                      style={{ position: "absolute", right: "12px", background: "transparent", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center", padding: "4px" }}
+                    >
+                      {revealed.YOUTUBE_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "12px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      data-testid="youtube-key-test"
+                      onClick={testYoutubeKey}
+                      disabled={youtubeKeyTesting}
+                      style={{ fontSize: "12px", fontWeight: "700", padding: "8px 14px", borderRadius: "8px", cursor: youtubeKeyTesting ? "wait" : "pointer", background: "rgba(34,211,238,0.12)", border: "1px solid rgba(34,211,238,0.35)", color: "#a5f3fc" }}
+                    >
+                      {youtubeKeyTesting ? "Testing..." : "Test key"}
+                    </button>
+                    {youtubeKeyTest && (
+                      <span data-testid="youtube-key-result" role="status" style={{ fontSize: "12px", fontWeight: "600", color: youtubeKeyTest.ok ? "#10b981" : "#fca5a5" }}>
+                        {youtubeKeyTest.message}
                       </span>
-                      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                        <input
-                          id="settings-key-youtube"
-                          type={revealed.YOUTUBE_API_KEY ? "text" : "password"}
-                          value={keysData.youtube?.YOUTUBE_API_KEY || ""}
-                          onChange={(e) => updateKeyField("youtube", "YOUTUBE_API_KEY", e.target.value)}
-                          placeholder="Google Cloud API Key"
-                          style={{
-                            width: "100%",
-                            padding: "10px 42px 10px 14px",
-                            borderRadius: "8px",
-                            background: "rgba(0,0,0,0.3)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "#fff",
-                            fontSize: "13px",
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal("YOUTUBE_API_KEY")}
-                          style={{
-                            position: "absolute",
-                            right: "12px",
-                            background: "transparent",
-                            border: "none",
-                            color: "var(--text-muted)",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            padding: "4px",
-                          }}
-                        >
-                          {revealed.YOUTUBE_API_KEY ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </div>
 
