@@ -84,6 +84,8 @@ export default function DashboardPage() {
     mustFixRate: "0.0%",
     avgQcScore: "--",
     calibrationMape: "--",
+    linkedCount: 0,
+    checkpointCount: 0,
     presenters: [],
     leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" },
     asOf: null,
@@ -275,11 +277,30 @@ export default function DashboardPage() {
               background: "linear-gradient(135deg, rgba(6,182,212,0.06), rgba(0,0,0,0.10))",
             }}>
               <Target size={20} color="#67e8f9" style={{ flexShrink: 0, marginTop: "1px" }} />
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast accuracy unlocks with post actuals</p>
                 <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5, marginTop: "3px" }}>
                   Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy
                   diagnostics appear here automatically.
+                </p>
+                <ul data-testid="calibration-progress" style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {[
+                    { label: "analyzed", value: data.videosAnalyzed ?? 0 },
+                    { label: "linked to a post", value: data.linkedCount ?? 0 },
+                    { label: "checkpoints captured", value: data.checkpointCount ?? 0 },
+                  ].map((step) => (
+                    <li key={step.label} style={{ fontSize: "11px", color: "var(--text-secondary)", padding: "3px 9px", borderRadius: "999px", background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)", whiteSpace: "nowrap" }}>
+                      <strong style={{ color: "#fff", fontVariantNumeric: "tabular-nums" }}>{step.value}</strong> {step.label}
+                    </li>
+                  ))}
+                </ul>
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", lineHeight: 1.5 }}>
+                  {(data.linkedCount ?? 0) === 0
+                    ? "No video is linked to its published post yet."
+                    : "Linked posts are measured at 24h, 72h, 7d and 30d; the first accuracy appears after the first on-time checkpoint."}{" "}
+                  <Link href="/analyzer" data-testid="calibration-link-cta" style={{ color: "#67e8f9", fontWeight: 600, textDecoration: "none" }}>
+                    Link a published post in Analyzer
+                  </Link>
                 </p>
               </div>
             </div>
