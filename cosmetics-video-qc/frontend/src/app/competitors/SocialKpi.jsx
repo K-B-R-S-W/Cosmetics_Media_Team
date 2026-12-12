@@ -540,7 +540,7 @@ export default function SocialKpi({ accounts = [] }) {
                   <th>Change</th>
                   <th>Target</th>
                   <th>Cadence</th>
-                  <th>Format mix</th>
+                  <th>Subscriber trend</th>
                   {hasImported && <th>Imported (CSV)</th>}
                 </tr>
               </thead>
@@ -562,21 +562,6 @@ export default function SocialKpi({ accounts = [] }) {
                     <td>
                       <span className="skpi-strong skpi-num" data-testid="kpi-month-end">{formatCompact(row.monthEndValue)}</span>
                       <span className="skpi-micro">Scraped (public) · {row.metric}</span>
-                      {row.drop && (
-                        <span className="skpi-trend" data-testid="kpi-yt-trend">
-                          <Sparkline
-                            points={row.drop.spark}
-                            width={84}
-                            height={24}
-                            color={row.drop.dropped ? "#fb7185" : "#34d399"}
-                            label={`${row.account} daily subscribers`}
-                          />
-                          <DropBadge drop={row.drop} />
-                        </span>
-                      )}
-                      {row.drop?.stale && row.drop.readings > 0 && (
-                        <span className="skpi-micro is-warn" data-testid="kpi-yt-stale">Daily reading is older than 3 days</span>
-                      )}
                     </td>
                     <ChangeCell row={row} testId="kpi-change" />
                     <td>
@@ -606,8 +591,26 @@ export default function SocialKpi({ accounts = [] }) {
                         target {row.cadence.minimumPerWeek}-{row.cadence.targetPerWeek} · {row.cadence.posts} post{row.cadence.posts === 1 ? "" : "s"}
                       </span>
                     </td>
-                    <td style={{ whiteSpace: "nowrap" }}>
-                      reel {row.cadence.mix.reel} · carousel {row.cadence.mix.carousel} · photo {row.cadence.mix.photo}
+                    <td>
+                      {row.drop ? (
+                        <>
+                          <span className="skpi-trend" data-testid="kpi-yt-trend" style={{ marginTop: 0 }}>
+                            <Sparkline
+                              points={row.drop.spark}
+                              width={84}
+                              height={24}
+                              color={row.drop.dropped ? "#fb7185" : "#34d399"}
+                              label={`${row.account} daily subscribers`}
+                            />
+                            <DropBadge drop={row.drop} />
+                          </span>
+                          {row.drop.stale && row.drop.readings > 0 && (
+                            <span className="skpi-micro is-warn" data-testid="kpi-yt-stale">Daily reading is older than 3 days</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="skpi-muted">--</span>
+                      )}
                     </td>
                     {hasImported && <td>
                       {/* The API sends `metrics` as a plain object; a Map is accepted too. */}
