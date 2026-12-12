@@ -10,6 +10,8 @@ export const revalidate = 0;
 const WINDOWS = [7, 30];
 const METRICS = ["views", "likes", "comments", "shares", "saves"];
 const MAX_POSTS = 300;
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 50;
 
 /**
  * P13 — top movers over the last 7 and 30 days, read only.
@@ -24,6 +26,10 @@ export async function GET(request) {
     const metric = METRICS.includes((searchParams.get("metric") || "").toLowerCase())
       ? (searchParams.get("metric") || "").toLowerCase()
       : "likes";
+    const requestedLimit = Number.parseInt(searchParams.get("limit") || "", 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(MAX_LIMIT, Math.max(1, requestedLimit)) : DEFAULT_LIMIT;
+    const trackedOnly = searchParams.get("tracked") === "1";
+    const showHidden = searchParams.get("hidden") === "1";
     const supabase = getServerSupabase();
 
     const since = new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString();
@@ -82,17 +88,35 @@ export async function GET(request) {
       }
       byPost.get(key).snapshots.push(row);
     }
-    const posts = [...byPost.values()].filter((post) => post.snapshots.length >= 2).slice(0, MAX_POSTS);
+    // Best effort: a missing watchlist or hidden table must never break the card.
+    const idSet = async (table) => {
+      try {
+        const { data: rows, error: tableError } = await supabase.from(table).select("post_id").limit(2000);
+        if (tableError) return new Set();
+        return new Set((rows || []).map((row) => String(row.post_id)));
+      } catch (_) {
+        return new Set();
+      }
+    };
+    const [watchedIds, hiddenIds] = await Promise.all([idSet("post_watchlist"), idSet("post_growth_hidden")]);
+
+    const withHistory = [...byPost.values()].filter((post) => post.snapshots.length >= 2);
+    const hiddenCount = withHistory.filter((post) => hiddenIds.has(post.postId)).length;
+    const visible = withHistory.filter((post) => (showHidden ? hiddenIds.has(post.postId) : !hiddenIds.has(post.postId)));
+    const watchedCount = visible.filter((post) => watchedIds.has(post.postId)).length;
+    const scoped = trackedOnly ? visible.filter((post) => watchedIds.has(post.postId)) : visible;
+    const posts = scoped.slice(0, MAX_POSTS);
 
     const snapshotsByPost = new Map(posts.map((post) => [post.postId, post.snapshots]));
     const percentOrNull = (mover) => mover.percent;
     const windows = Object.fromEntries(
       WINDOWS.map((days) => [
         String(days),
-        topMovers(posts, { metric, windowDays: days }).slice(0, 10).map((mover) => {
+        topMovers(posts, { metric, windowDays: days }).slice(0, limit).map((mover) => {
           const history = snapshotsByPost.get(mover.postId) || [];
           return {
             ...mover,
+            watched: watchedIds.has(String(mover.postId)),
             // The four checkpoint chips: the value measured at 24h/72h/7d/30d, or null.
             checkpoints: Object.fromEntries(
               ["24h", "72h", "7d", "30d"].map((key) => {
@@ -109,6 +133,12 @@ export async function GET(request) {
       metric,
       windows,
       postsWithHistory: posts.length,
+      // The real total before the 300-post cap, so the card never says "300" for 1,200.
+      totalWithHistory: scoped.length,
+      watchedCount,
+      hiddenCount,
+      limit,
+      capped: scoped.length > MAX_POSTS,
       measuredSince: since,
       // Nothing runs here; the numbers exist only after scans/refreshes.
       updatedAt: new Date().toISOString(),

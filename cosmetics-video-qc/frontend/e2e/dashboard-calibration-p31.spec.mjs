@@ -24,6 +24,8 @@ test("P31 no calibration buttons, honest growth and Where we stand", async ({ pa
   await expect(card).toBeVisible();
   await expect(page.getByRole("button", { name: /5-Way Breakdown/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Open Accuracy Diagnostics/i })).toHaveCount(0);
+  await expect(page.getByTestId("calibration-progress")).toContainText("0 linked to a post");
+  await expect(page.getByTestId("calibration-link-cta")).toHaveAttribute("href", "/analyzer");
   await expect(page.getByTestId("where-we-stand")).toContainText("#2");
   await expect(page.getByTestId("where-we-stand")).toContainText("+2.3");
   await expect(page.getByTestId("where-we-stand-top-posts")).toContainText("Glow serum");

@@ -45,6 +45,30 @@ const GOOD = "#6ee7b7";
 const BAD = "#fca5a5";
 const noLine = { textDecoration: "none" };
 
+// Medal colours for the top three brands; everything else stays neutral.
+const MEDAL = {
+  1: { fg: "#fde68a", bg: "rgba(250,204,21,0.16)", edge: "rgba(250,204,21,0.45)" },
+  2: { fg: "#e2e8f0", bg: "rgba(203,213,225,0.14)", edge: "rgba(203,213,225,0.38)" },
+  3: { fg: "#fdba74", bg: "rgba(251,146,60,0.14)", edge: "rgba(251,146,60,0.38)" },
+};
+
+// Hover, focus and motion live in one scoped block (inline styles cannot do :hover).
+// Transitions are short and switch off for visitors who ask for reduced motion.
+const SCOPED_CSS = `
+.pid-brand-row { transition: background-color 160ms ease; border-radius: 10px; }
+.pid-brand-row:hover { background: rgba(255,255,255,0.035); }
+.pid-brand-row[data-open="true"] { background: rgba(167,139,250,0.07); box-shadow: inset 2px 0 0 rgba(167,139,250,0.65); }
+.pid-brand-btn:focus-visible { outline: 2px solid rgba(167,139,250,0.7); outline-offset: 1px; border-radius: 8px; }
+.pid-stock-fill, .pid-gap-fill { transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+.pid-gap-row { padding: 7px 8px; margin: 0 -8px; border-radius: 10px; transition: background-color 160ms ease; }
+.pid-gap-row:hover { background: rgba(255,255,255,0.035); }
+.pid-footer { transition: gap 160ms ease, opacity 160ms ease; }
+.pid-footer:hover { gap: 8px; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .pid-brand-row, .pid-stock-fill, .pid-gap-fill, .pid-gap-row, .pid-footer { transition: none; }
+}
+`;
+
 function Card({ children, style, tone }) {
   return (
     <div
@@ -131,6 +155,7 @@ function CardFooter({ href, label, tone }) {
   return (
     <Link
       href={href}
+      className="pid-footer"
       style={{
         ...noLine,
         marginTop: "auto",
@@ -167,16 +192,26 @@ function DivergingBar({ pct, max }) {
   return (
     <div
       aria-hidden="true"
-      style={{ position: "relative", height: "10px", background: "rgba(255,255,255,0.06)", borderRadius: "999px", overflow: "hidden" }}
+      style={{
+        position: "relative",
+        height: "10px",
+        background: "linear-gradient(180deg, rgba(0,0,0,0.28), rgba(255,255,255,0.05))",
+        borderRadius: "999px",
+        overflow: "hidden",
+        boxShadow: "inset 0 1px 2px rgba(0,0,0,0.35)",
+      }}
     >
-      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: "2px", marginLeft: "-1px", background: "rgba(255,255,255,0.35)", zIndex: 1 }} />
+      <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: "2px", marginLeft: "-1px", background: "rgba(255,255,255,0.45)", zIndex: 1 }} />
       <div
+        className="pid-gap-fill"
         style={{
           position: "absolute",
-          top: 0,
-          bottom: 0,
+          top: 1,
+          bottom: 1,
           [cheaper ? "right" : "left"]: "50%",
           width: `${width}%`,
+          borderRadius: cheaper ? "999px 0 0 999px" : "0 999px 999px 0",
+          boxShadow: cheaper ? "0 0 10px rgba(248,113,113,0.35)" : "0 0 10px rgba(110,231,183,0.35)",
           background: cheaper
             ? "linear-gradient(90deg, rgba(248,113,113,0.55), rgba(248,113,113,0.95))"
             : "linear-gradient(90deg, rgba(110,231,183,0.95), rgba(110,231,183,0.55))",
@@ -224,21 +259,22 @@ function EmptyState({ reason }) {
 function StockBar({ inStock, total, widthPct }) {
   const share = total > 0 ? Math.min(100, (inStock / total) * 100) : 0;
   return (
-    <div aria-hidden="true" style={{ height: "6px", width: `${Math.max(6, widthPct)}%`, borderRadius: "999px", background: "rgba(255,255,255,0.09)", overflow: "hidden" }}>
-      <div style={{ height: "100%", width: `${share}%`, background: "linear-gradient(90deg, rgba(110,231,183,0.65), rgba(110,231,183,0.95))" }} />
+    <div aria-hidden="true" style={{ height: "8px", width: `${Math.max(6, widthPct)}%`, borderRadius: "999px", background: "rgba(255,255,255,0.09)", overflow: "hidden", boxShadow: "inset 0 1px 2px rgba(0,0,0,0.3)" }}>
+      <div className="pid-stock-fill" style={{ height: "100%", width: `${share}%`, borderRadius: "999px", background: "linear-gradient(90deg, rgba(110,231,183,0.65), rgba(110,231,183,0.95))" }} />
     </div>
   );
 }
 
 function BrandRow({ brand, open, onToggle }) {
-  const first = brand.our_rank === 1;
+  const medal = MEDAL[brand.our_rank] || null;
   const rankChip = brand.our_rank ? `#${brand.our_rank}` : "–";
   const rank = brand.our_rank ? `we are #${brand.our_rank} of ${brand.stores_carrying}` : "not carried";
   const biggest = Math.max(1, ...brand.stores.map((store) => store.total || store.in_stock + store.out_of_stock || 0));
   return (
-    <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
+    <div className="pid-brand-row" data-open={open ? "true" : "false"} style={{ borderTop: "1px solid var(--border-subtle)" }}>
       <button
         type="button"
+        className="pid-brand-btn"
         onClick={onToggle}
         aria-expanded={open}
         style={{
@@ -268,9 +304,9 @@ function BrandRow({ brand, open, onToggle }) {
               fontSize: "11px",
               fontWeight: 800,
               fontVariantNumeric: "tabular-nums",
-              color: first ? "#a5f3fc" : "var(--text-secondary)",
-              background: first ? "rgba(6,182,212,0.16)" : "rgba(255,255,255,0.06)",
-              border: `1px solid ${first ? "rgba(6,182,212,0.40)" : "transparent"}`,
+              color: medal ? medal.fg : "var(--text-secondary)",
+              background: medal ? medal.bg : "rgba(255,255,255,0.06)",
+              border: `1px solid ${medal ? medal.edge : "transparent"}`,
             }}
           >
             {rankChip}
@@ -293,7 +329,7 @@ function BrandRow({ brand, open, onToggle }) {
           }}
         >
           {rank} · {brand.our_products} of our products
-          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
         </span>
       </button>
       {open ? (
@@ -398,6 +434,7 @@ export default function ProductIntelDashboardSection() {
 
   return (
     <section ref={holderRef} data-testid="pi-dashboard-section" style={{ marginBottom: "32px" }}>
+      <style>{SCOPED_CSS}</style>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px", marginBottom: "12px", flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
           <Store size={17} color="#a5f3fc" />
@@ -424,7 +461,7 @@ export default function ProductIntelDashboardSection() {
           }}
         >
           <Card tone={TONE.brands}>
-            <BlockTitle icon={Store} title="Competitor brand ranking" hint="Priority brands" tone={TONE.brands} />
+            <BlockTitle icon={Store} title="Competitor brand ranking" hint="Priority brands" tone={TONE.brands} count={brands.length} />
             {brands.length === 0 ? (
               <Empty>No priority-brand matches yet.</Empty>
             ) : (
@@ -437,6 +474,14 @@ export default function ProductIntelDashboardSection() {
                     onToggle={() => setOpenBrand(openBrand === brand.brand ? null : brand.brand)}
                   />
                 ))}
+                <div aria-hidden="true" style={{ display: "flex", gap: "14px", paddingTop: "10px", fontSize: "10px", color: "var(--text-muted)" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "14px", height: "6px", borderRadius: "999px", background: "rgba(110,231,183,0.9)" }} /> in stock
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "14px", height: "6px", borderRadius: "999px", background: "rgba(255,255,255,0.14)" }} /> out of stock
+                  </span>
+                </div>
               </div>
             )}
             <CardFooter href="/product-intel?tab=brands" label="Brand presence" tone={TONE.brands} />
@@ -447,17 +492,30 @@ export default function ProductIntelDashboardSection() {
             {storeGaps.length === 0 ? (
               <Empty>Not enough verified pairs per store yet.</Empty>
             ) : (
-              <div style={{ display: "grid", gap: "11px" }}>
+              <div style={{ display: "grid", gap: "4px" }}>
                 {storeGaps.map((row) => {
                   const cheaper = row.median_gap_pct < 0;
                   return (
-                    <div key={row.store} style={{ display: "grid", gap: "4px", minWidth: 0 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", gap: "8px", minWidth: 0 }}>
+                    <div key={row.store} className="pid-gap-row" style={{ display: "grid", gap: "6px", minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", gap: "8px", minWidth: 0 }}>
                         <span style={{ color: "#fff", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
                           {row.store}
                           {row.partial_scan ? " · partial scan" : ""}
                         </span>
-                        <span style={{ color: cheaper ? BAD : GOOD, fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>
+                        <span
+                          style={{
+                            color: cheaper ? BAD : GOOD,
+                            background: cheaper ? "rgba(248,113,113,0.12)" : "rgba(110,231,183,0.12)",
+                            border: `1px solid ${cheaper ? "rgba(248,113,113,0.30)" : "rgba(110,231,183,0.30)"}`,
+                            borderRadius: "999px",
+                            padding: "1px 9px",
+                            fontSize: "11px",
+                            fontWeight: 800,
+                            fontVariantNumeric: "tabular-nums",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
                           {gapText(row.median_gap_pct)}
                         </span>
                       </div>
@@ -465,7 +523,7 @@ export default function ProductIntelDashboardSection() {
                     </div>
                   );
                 })}
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", color: "var(--text-muted)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", color: "var(--text-muted)", paddingTop: "4px" }}>
                   <span>cheaper than us</span>
                   <span>parity</span>
                   <span>dearer than us</span>

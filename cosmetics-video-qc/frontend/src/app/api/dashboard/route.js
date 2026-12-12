@@ -152,11 +152,31 @@ export async function GET() {
       }
     } catch (_) {}
 
+    // Progress toward the first accuracy number, so the empty state can say where
+    // things stand instead of only "awaiting". Best effort: a missing table or
+    // column just leaves the counts at 0 and never breaks the dashboard.
+    let linkedCount = 0;
+    let checkpointCount = 0;
+    try {
+      const [linkedRes, actualsRes] = await Promise.all([
+        supabase
+          .from("prediction_runs")
+          .select("id", { count: "exact", head: true })
+          .not("published_post_url", "is", null)
+          .neq("is_test", true),
+        supabase.from("prediction_actuals").select("id", { count: "exact", head: true }),
+      ]);
+      if (!linkedRes?.error) linkedCount = linkedRes?.count || 0;
+      if (!actualsRes?.error) checkpointCount = actualsRes?.count || 0;
+    } catch (_) {}
+
     return NextResponse.json({
       videosAnalyzed: vCount,
       mustFixRate,
       avgQcScore: avgScore,
       calibrationMape,
+      linkedCount,
+      checkpointCount,
       presenters,
       leaderboard,
       asOf,
