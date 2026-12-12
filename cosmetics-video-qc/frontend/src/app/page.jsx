@@ -272,36 +272,49 @@ export default function DashboardPage() {
 
           {!hasCalibration && (
             <div data-testid="calibration-empty" style={{
-              display: "flex", alignItems: "flex-start", gap: "12px", padding: "16px",
+              display: "flex", flexDirection: "column", gap: "14px", padding: "16px",
               borderRadius: "12px", border: "1px dashed var(--border-subtle)",
               background: "linear-gradient(135deg, rgba(6,182,212,0.06), rgba(0,0,0,0.10))",
             }}>
-              <Target size={20} color="#67e8f9" style={{ flexShrink: 0, marginTop: "1px" }} />
-              <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>Forecast accuracy unlocks with post actuals</p>
-                <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5, marginTop: "3px" }}>
-                  Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy
-                  diagnostics appear here automatically.
-                </p>
-                <ul data-testid="calibration-progress" style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                  {[
-                    { label: "analyzed", value: data.videosAnalyzed ?? 0 },
-                    { label: "linked to a post", value: data.linkedCount ?? 0 },
-                    { label: "checkpoints captured", value: data.checkpointCount ?? 0 },
-                  ].map((step) => (
-                    <li key={step.label} style={{ fontSize: "11px", color: "var(--text-secondary)", padding: "3px 9px", borderRadius: "999px", background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)", whiteSpace: "nowrap" }}>
-                      <strong style={{ color: "#fff", fontVariantNumeric: "tabular-nums" }}>{step.value}</strong> {step.label}
-                    </li>
-                  ))}
-                </ul>
-                <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "8px", lineHeight: 1.5 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                <span style={{
+                  width: "32px", height: "32px", borderRadius: "10px", flexShrink: 0,
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  background: "rgba(6,182,212,0.14)", border: "1px solid rgba(6,182,212,0.30)",
+                }}>
+                  <Target size={17} color="#67e8f9" />
+                </span>
+                <p style={{ fontSize: "14px", fontWeight: "800", color: "#fff", lineHeight: 1.3, minWidth: 0 }}>Forecast accuracy unlocks with post actuals</p>
+              </div>
+              <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.55, margin: 0 }}>
+                Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy
+                diagnostics appear here automatically.
+              </p>
+              <ul data-testid="calibration-progress" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
+                {[
+                  { label: "analyzed", value: data.videosAnalyzed ?? 0 },
+                  { label: "linked to a post", value: data.linkedCount ?? 0 },
+                  { label: "checkpoints", value: data.checkpointCount ?? 0 },
+                ].map((step) => (
+                  <li key={step.label} style={{ padding: "8px 6px", borderRadius: "10px", textAlign: "center", background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)", minWidth: 0 }}>
+                    <strong style={{ display: "block", fontSize: "18px", lineHeight: 1.1, color: "#fff", fontVariantNumeric: "tabular-nums" }}>{step.value}</strong>{" "}
+                    <span style={{ display: "block", fontSize: "10px", marginTop: "3px", color: "var(--text-muted)", lineHeight: 1.25 }}>{step.label}</span>
+                  </li>
+                ))}
+              </ul>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", paddingTop: "12px", borderTop: "1px solid var(--border-subtle)" }}>
+                <p style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.45, margin: 0, flex: "1 1 160px", minWidth: 0 }}>
                   {(data.linkedCount ?? 0) === 0
                     ? "No video is linked to its published post yet."
-                    : "Linked posts are measured at 24h, 72h, 7d and 30d; the first accuracy appears after the first on-time checkpoint."}{" "}
-                  <Link href="/analyzer" data-testid="calibration-link-cta" style={{ color: "#67e8f9", fontWeight: 600, textDecoration: "none" }}>
-                    Link a published post in Analyzer
-                  </Link>
+                    : "The first accuracy appears after the first on-time checkpoint."}
                 </p>
+                <Link href="/analyzer" data-testid="calibration-link-cta" style={{
+                  display: "inline-flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap", textDecoration: "none",
+                  fontSize: "11px", fontWeight: 700, color: "#a5f3fc", padding: "6px 11px", borderRadius: "8px",
+                  background: "rgba(6,182,212,0.12)", border: "1px solid rgba(6,182,212,0.35)",
+                }}>
+                  Link a post in Analyzer <ArrowUpRight size={12} aria-hidden="true" />
+                </Link>
               </div>
             </div>
           )}

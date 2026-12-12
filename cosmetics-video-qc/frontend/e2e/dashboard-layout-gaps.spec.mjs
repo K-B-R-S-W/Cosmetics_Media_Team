@@ -1,0 +1,86 @@
+/**
+ * Layout guards for two Dashboard blocks: no big empty gap inside the two Competitor store
+ * intelligence cards (they share one height), and an aligned Forecast Calibration empty state.
+ */
+import { test, expect } from "@playwright/test";
+import { installApiMocks } from "./support/mockApi.mjs";
+
+const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+
+const brandNames = ["cetaphil", "larocheposay", "garnier", "palmers", "theordinary", "jovees", "neutrogena", "tresemme", "medicube", "nivea", "loreal", "cerave"];
+const brands = brandNames.map((brand, index) => ({
+  brand, our_rank: 1, stores_carrying: 4 + (index % 8), our_products: 80 - index * 3,
+  stores: [
+    { store: "cosmetics.lk", in_stock: 30, out_of_stock: 5, total: 35, partial_scan: false, is_ours: true },
+    { store: "watsans.lk", in_stock: 20, out_of_stock: 2, total: 22, partial_scan: false, is_ours: false },
+  ],
+}));
+const storeNames = ["glowskinlk.com", "kikibeauty.lk", "realcosmetics.lk", "blushme.lk", "orionxoxo.lk", "runrabbit.lk", "watsans.lk", "essentials.lk", "libertystore.lk", "angelsbeauty.lk", "beautyharbour.lk"];
+const storeGaps = storeNames.map((store, index) => ({ store, median_gap_pct: index === 10 ? 0.6 : -30 + index * 2.6, samples: 60, partial_scan: false }));
+
+const dashboard = {
+  videosAnalyzed: 57, mustFixRate: "41.9%", avgQcScore: "14%", calibrationMape: "--", linkedCount: 0, checkpointCount: 0,
+  presenters: [], leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" }, asOf: "2026-12-10T00:00:00Z", recentReports: [],
+};
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`no dead space in the store cards and an aligned calibration block at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installApiMocks(page);
+    await page.route("**/api/product-intel/dashboard", (route) => route.fulfill(json({
+      available: true, as_of: "12 Dec 2026, 10:00", brands, store_gaps: storeGaps, store_gaps_hidden: 1,
+    })));
+    await page.route(/\/api\/dashboard\/growth(\?.*)?$/, (route) => route.fulfill(json({ windows: { "7": [], "30": [] }, postsWithHistory: 0 })));
+    await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json(dashboard)));
+    await page.goto("/");
+
+    // ---- Forecast Calibration empty state ----
+    const empty = page.getByTestId("calibration-empty");
+    await empty.scrollIntoViewIfNeeded();
+    await expect(empty).toBeVisible();
+    const calibration = await empty.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const inside = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.left >= box.left - 1 && r.right <= box.right + 1;
+      };
+      const items = [...node.querySelectorAll("li")].map((li) => li.getBoundingClientRect());
+      const cta = node.querySelector('[data-testid="calibration-link-cta"]');
+      return {
+        allInside: [...node.querySelectorAll("*")].every(inside),
+        tilesSameRow: new Set(items.map((r) => Math.round(r.top))).size === 1,
+        tilesSameHeight: new Set(items.map((r) => Math.round(r.height))).size === 1,
+        ctaInside: inside(cta),
+        pageScrolls: document.documentElement.scrollWidth > window.innerWidth + 2,
+      };
+    });
+    expect(calibration.allInside, "nothing in the calibration block spills out of it").toBe(true);
+    expect(calibration.tilesSameRow, "the three counters sit on one row").toBe(true);
+    expect(calibration.tilesSameHeight, "the three counters are the same height").toBe(true);
+    expect(calibration.ctaInside).toBe(true);
+    expect(calibration.pageScrolls, "no sideways scroll").toBe(false);
+    await empty.screenshot({ path: `test-results/screens/layout-gaps/calibration-${viewport.width}.png`, animations: "disabled" });
+
+    // ---- Competitor store intelligence ----
+    const section = page.getByTestId("pi-dashboard-section");
+    await section.scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("pi-brand-list")).toBeVisible({ timeout: 20000 });
+    // Let the lazily loaded section settle.
+    await page.waitForTimeout(300);
+    const gaps = await section.evaluate((node) => {
+      const measure = (listTestId) => {
+        const list = node.querySelector(`[data-testid="${listTestId}"]`);
+        const card = list.closest(".glass-panel");
+        const footer = card.querySelector("a:last-of-type");
+        const listBottom = Math.max(...[...list.querySelectorAll("*")].map((el) => el.getBoundingClientRect().bottom));
+        return Math.round(footer.getBoundingClientRect().top - listBottom);
+      };
+      return { brand: measure("pi-brand-list"), price: measure("pi-gap-list") };
+    });
+    // The footer link may sit ~12px (card gap) plus padding below the last content; anything
+    // near 100px is the dead block the owner reported.
+    expect(gaps.brand, `empty space under the brand list (${gaps.brand}px)`).toBeLessThan(48);
+    expect(gaps.price, `empty space under the price list (${gaps.price}px)`).toBeLessThan(48);
+    await section.screenshot({ path: `test-results/screens/layout-gaps/store-intel-${viewport.width}.png`, animations: "disabled" });
+  });
+}
