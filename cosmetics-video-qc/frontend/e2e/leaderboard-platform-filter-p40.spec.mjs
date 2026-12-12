@@ -116,11 +116,11 @@ test("P40 each platform chip ranks its nested rows by followers", async ({ page 
     await page.getByTestId(`leaderboard-platform-${platform}`).click();
     await expect(page.getByTestId(`leaderboard-platform-${platform}`)).toHaveAttribute("aria-pressed", "true");
 
-    // 16 accounts on every platform: 14 rows on the card, Show all (16).
-    await expect(page.getByTestId("leaderboard-row")).toHaveCount(14);
-    await expect(page.getByTestId("leaderboard-show-all")).toHaveText("Show all (16)");
+    // 16 accounts on every platform: all 16 rows on the card, no Show all button.
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(16);
+    await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
     expect(await page.getByTestId("leaderboard-row-account").allTextContents())
-      .toEqual(expectedOrder([platform]).slice(0, 14));
+      .toEqual(expectedOrder([platform]).slice(0, 16));
 
     // A platform view says the platform label under every row, never "All platforms".
     const subtitles = await page.getByTestId("leaderboard-row-platform").allTextContents();
@@ -129,10 +129,10 @@ test("P40 each platform chip ranks its nested rows by followers", async ({ page 
 
   // Back to All restores one row per account, ranked by the summed followers.
   await page.getByTestId("leaderboard-platform-all").click();
-  await expect(page.getByTestId("leaderboard-row")).toHaveCount(14);
-  await expect(page.getByTestId("leaderboard-show-all")).toHaveText("Show all (16)");
+  await expect(page.getByTestId("leaderboard-row")).toHaveCount(16);
+  await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
   expect(await page.getByTestId("leaderboard-row-account").allTextContents())
-    .toEqual(expectedOrder(PLATFORMS).slice(0, 14));
+    .toEqual(expectedOrder(PLATFORMS).slice(0, 16));
   const allSubtitle = await page.getByTestId("leaderboard-row-platform").first().textContent();
   await expect(page.getByTestId("leaderboard-platform-badges").first()).toBeVisible();
   expect(allSubtitle).not.toContain("1 platforms");
@@ -150,9 +150,9 @@ test("P40 a platform with no data shows the empty state and All restores the acc
   await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
 
   await page.getByTestId("leaderboard-platform-all").click();
-  await expect(page.getByTestId("leaderboard-row")).toHaveCount(14);
+  await expect(page.getByTestId("leaderboard-row")).toHaveCount(16);
   expect(await page.getByTestId("leaderboard-row-account").allTextContents())
-    .toEqual(expectedOrder(platformsWithData).slice(0, 14));
+    .toEqual(expectedOrder(platformsWithData).slice(0, 16));
 });
 
 test("P40 an account's expanded panel still opens under a platform chip", async ({ page }) => {

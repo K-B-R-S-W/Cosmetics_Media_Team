@@ -641,8 +641,12 @@ export function formatRate(ratio, digits = 2) {
 /** The gap between two leaderboard columns; also used to size the scroll container. */
 export const LEADERBOARD_COLUMN_GAP = 12;
 
-/** How many ranked accounts the card lists before "Show all" becomes necessary. */
-export const LEADERBOARD_VISIBLE_ROWS = 14;
+/**
+ * How many ranked accounts the card lists before "Show all" becomes necessary. The list
+ * scrolls inside its card, so every normal board (tens of accounts) shows in full with no
+ * button; the dialog only appears as a safeguard for an unusually large board.
+ */
+export const LEADERBOARD_VISIBLE_ROWS = 50;
 
 /** The card's visible slice and the "Show all" decision, from the SAME limit. */
 export function leaderboardVisibleRows(rows = [], limit = LEADERBOARD_VISIBLE_ROWS) {

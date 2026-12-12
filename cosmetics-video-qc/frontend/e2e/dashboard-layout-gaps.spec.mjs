@@ -84,3 +84,41 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 1000
     await section.screenshot({ path: `test-results/screens/layout-gaps/store-intel-${viewport.width}.png`, animations: "disabled" });
   });
 }
+
+// The talent leaderboard lists every ranked account in its own scrolling list: no Show all
+// button for a normal board, and no empty block under the last row.
+import { P15_MANY_DASHBOARD_RESPONSE } from "./support/fixtures.mjs";
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`leaderboard lists all 17 accounts with no Show all button at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installApiMocks(page);
+    await page.route(/\/api\/dashboard\/growth(\?.*)?$/, (route) => route.fulfill(json({ windows: {}, postsWithHistory: 0 })));
+    await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json(P15_MANY_DASHBOARD_RESPONSE)));
+    await page.goto("/");
+    await expect(page.getByTestId("leaderboard-row").first()).toBeVisible();
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(17);
+    await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
+
+    const list = page.getByTestId("leaderboard-rows");
+    const geometry = await list.evaluate((node) => ({
+      sideways: node.scrollWidth > node.clientWidth + 2,
+      pageSideways: document.documentElement.scrollWidth > window.innerWidth + 2,
+    }));
+    expect(geometry.sideways, "no sideways scroll inside the list").toBe(false);
+    expect(geometry.pageSideways, "no sideways page scroll").toBe(false);
+
+    // The last account is reachable by scrolling the list, and sits at the very bottom of it
+    // (no dead block under it).
+    await list.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    const tail = await list.evaluate((node) => {
+      const rows = node.querySelectorAll('[data-testid="leaderboard-row"]');
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      return { below: Math.round(box.bottom - last.bottom), clipped: last.bottom > box.bottom + 1 };
+    });
+    expect(tail.clipped, "the last row is fully reachable inside the list").toBe(false);
+    expect(tail.below, `space under the last row (${tail.below}px)`).toBeLessThan(24);
+    await page.getByTestId("leaderboard-card").screenshot({ path: `test-results/screens/layout-gaps/leaderboard-${viewport.width}.png`, animations: "disabled" });
+  });
+}
