@@ -5,6 +5,7 @@ import { isCronAuthorized } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { enqueueDueRuns } from "@/lib/competitorCron";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { runYoutubeSubscriberSnapshots } from "@/lib/youtubeSubscribers";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -24,6 +25,9 @@ export async function GET(request) {
 
   try {
     const supabase = getServerSupabase();
+    // Daily YouTube subscriber reading through the YouTube Data API. Runs every day,
+    // independent of the weekly schedule, never wakes Fly and never throws.
+    const youtubeSubscribers = await runYoutubeSubscriberSnapshots({ supabase });
     const loaded = await readCompetitorSchedule(supabase);
     if (loaded.error) {
       return internalError(new Error(loaded.error), { route: "cron/competitor-scan" });
@@ -43,6 +47,7 @@ export async function GET(request) {
     if (!result.enqueued) {
       return NextResponse.json({
         success: true,
+        youtubeSubscribers,
         enqueued: 0,
         reason: result.reason,
         skipped: result.skipped,
@@ -54,6 +59,7 @@ export async function GET(request) {
     const first = result.runs[0];
     return NextResponse.json({
       success: true,
+      youtubeSubscribers,
       enqueued: result.enqueued,
       runs: result.runs,
       runId: first.runId,

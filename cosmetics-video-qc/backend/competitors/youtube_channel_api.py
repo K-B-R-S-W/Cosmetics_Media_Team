@@ -46,7 +46,12 @@ def _lookup_param(account: str) -> dict | None:
             return {"id": parts[1]}
         if head == "user" and len(parts) > 1:
             return {"forUsername": parts[1]}
-        return None  # /c/<custom> needs a 100-unit search; leave it to the actor
+        if head == "c" and len(parts) > 1:
+            return {"forHandle": f"@{parts[1]}"}
+        if len(parts) == 1:
+            # youtube.com/<name>: a custom URL, which is normally also the @handle.
+            return {"forHandle": f"@{head}"}
+        return None
     return {"forHandle": f"@{text.lstrip('@')}"}
 
 
