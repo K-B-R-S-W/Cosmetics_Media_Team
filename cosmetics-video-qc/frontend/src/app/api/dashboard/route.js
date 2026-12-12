@@ -2,24 +2,10 @@ import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildLeaderboard } from "@/lib/leaderboard";
 import { errorPct } from "@/lib/errorPct";
+import { pagedRows } from "@/lib/pagedRows";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-
-// The API returns at most 1000 rows per request whatever .limit() says, so a single query
-// silently dropped every post past the newest 1000. Page until a short page comes back.
-const PAGE = 1000;
-const MAX_ROWS = 20000;
-async function pagedRows(makeQuery) {
-  const rows = [];
-  for (let from = 0; from < MAX_ROWS; from += PAGE) {
-    const { data, error } = await makeQuery().range(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    rows.push(...(data || []));
-    if ((data || []).length < PAGE) break;
-  }
-  return rows;
-}
 
 export async function GET() {
   try {

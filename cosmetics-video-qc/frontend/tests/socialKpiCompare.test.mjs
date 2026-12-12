@@ -138,3 +138,18 @@ test("compareHeaderState returns aria-sort and active direction", () => {
     active: true, direction: "desc", ariaSort: "descending",
   });
 });
+
+test("a platform with no scraped posts is marked not tracked, not 0 posts", () => {
+  const rows = [
+    { account: "A", platform: "youtube", monthEndValue: 900, metric: "subscribers", cadence: { posts: 0, mix: {} } },
+    { account: "B", platform: "youtube", monthEndValue: 100, metric: "subscribers", cadence: { posts: 0, mix: {} } },
+    { account: "A", platform: "instagram", monthEndValue: 500, metric: "followers", cadence: { posts: 4, mix: { reel: 4 } } },
+    { account: "B", platform: "instagram", monthEndValue: 300, metric: "followers", cadence: { posts: 0, mix: {} } },
+  ];
+  const ranked = rankCompareRows(rows, { platform: "all" });
+  assert.ok(ranked.filter((row) => row.platform === "youtube").every((row) => row.postsTracked === false));
+  // Instagram has posts for A, so B's 0 is a real zero.
+  assert.ok(ranked.filter((row) => row.platform === "instagram").every((row) => row.postsTracked === true));
+  // The platform filter does not change the answer.
+  assert.equal(rankCompareRows(rows, { platform: "youtube" })[0].postsTracked, false);
+});

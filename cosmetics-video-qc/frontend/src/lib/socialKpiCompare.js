@@ -19,7 +19,6 @@ export const COMPARE_SORT_OPTIONS = [
   { key: "subscribers", label: "Subscribers" },
   { key: "change", label: "Change" },
   { key: "cadence", label: "Posts/week vs target" },
-  { key: "format", label: "Format mix" },
   { key: "engagement", label: "Engagement" },
 ];
 
@@ -118,6 +117,13 @@ export function rankCompareRows(rows = [], {
   sortDir = "desc",
 } = {}) {
   const wanted = String(platform || "all").toLowerCase();
+  // A platform with no scraped post for ANY account this month is not being tracked, so its
+  // "0 posts" would be a false zero. The table shows "not tracked" instead.
+  const postsByPlatform = new Map();
+  for (const row of rows || []) {
+    const key = String(row?.platform || "").toLowerCase();
+    postsByPlatform.set(key, (postsByPlatform.get(key) || 0) + (Number(row?.cadence?.posts) || 0));
+  }
   const visible = (rows || []).filter((row) => {
     if (wanted === "all") return true;
     return String(row?.platform || "").toLowerCase() === wanted;
@@ -146,6 +152,7 @@ export function rankCompareRows(rows = [], {
     isOwn: row?.isOwn === true,
     platformLabel: row?.platformLabel || PLATFORM_LABELS[row?.platform] || row?.platform,
     mixLabel: formatMixLabel(row?.cadence?.mix),
+    postsTracked: (postsByPlatform.get(String(row?.platform || "").toLowerCase()) || 0) > 0,
   }));
 }
 

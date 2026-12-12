@@ -169,12 +169,17 @@ export function cadenceFor(posts = [], { month, now = Date.now(), targetPerWeek 
     else if (["image", "photo", "picture"].includes(type)) mix.photo += 1;
     else mix.other += 1;
   }
-  // Weeks in the month = posts per week over roughly 4.3 weeks, matching the deck's cadence.
-  const weeks = 30 / 7;
+  // A finished month is measured over roughly 4.3 weeks, matching the deck's cadence. The
+  // month still in progress is measured over the days that have passed (at least one week),
+  // otherwise 3 posts on day 10 would read as 0.7/week.
+  const elapsed = monthOf(new Date(now).toISOString()) === month ? new Date(now).getUTCDate() : null;
+  const daysCovered = elapsed === null ? 30 : Math.min(30, Math.max(7, elapsed));
+  const weeks = daysCovered / 7;
   const perWeek = inMonth.length ? round(inMonth.length / weeks, 1) : 0;
   return {
     month,
     posts: inMonth.length,
+    daysCovered,
     perWeek,
     targetPerWeek,
     minimumPerWeek,

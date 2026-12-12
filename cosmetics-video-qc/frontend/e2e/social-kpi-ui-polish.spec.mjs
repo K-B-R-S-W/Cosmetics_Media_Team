@@ -219,7 +219,8 @@ test.describe("Social KPI UI polish", () => {
 
     const sortButtons = page.locator('[data-testid^="compare-sort-"]');
     const count = await sortButtons.count();
-    expect(count).toBe(8);
+    // Format mix was removed from the compare table, leaving 7 sortable headers.
+    expect(count).toBe(7);
     for (let i = 0; i < count; i += 1) {
       const dec = await sortButtons.nth(i).evaluate((el) => getComputedStyle(el).textDecorationLine);
       expect(dec).toBe("none");

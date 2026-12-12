@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
+import { pagedRows } from "@/lib/pagedRows";
 import { allAccountsFromCompetitors, buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
 
 export const dynamic = "force-dynamic";
@@ -27,25 +28,28 @@ export async function GET(request) {
     const targetPerWeek = Number(searchParams.get("targetPerWeek")) || DEFAULT_CADENCE;
     const supabase = getServerSupabase();
 
-    const [{ data: competitors, error: competitorError }, { data: snapshots }, { data: posts }, { data: imported }, { data: targets }] =
+    // The API caps every request at 1000 rows, so the big tables are paged: a single query
+    // dropped the NEWEST snapshots once the table passed 1000 rows.
+    const [{ data: competitors, error: competitorError }, snapshots, posts, imported, { data: targets }] =
       await Promise.all([
         supabase.from("competitors").select("id,name,is_own").order("name"),
-        supabase
+        pagedRows(() => supabase
           .from("competitor_profile_snapshots")
           .select("competitor_id,platform,captured_at,followers")
           .order("captured_at", { ascending: true })
-          .limit(5000),
-        supabase
+          .order("id", { ascending: true })),
+        pagedRows(() => supabase
           .from("competitor_posts")
           .select("id,competitor_name,platform,post_url,caption,posted_at,post_date,media_type,views,likes,comments,shares")
           .gte("posted_at", `${month}-01T00:00:00Z`)
           .order("posted_at", { ascending: false })
-          .limit(2000),
-        supabase
+          .order("id", { ascending: false })),
+        // Imported metrics are optional: a missing table must not break the page.
+        pagedRows(() => supabase
           .from("kpi_manual_metrics")
           .select("id,platform,account,metric,period_start,period_end,value,import_id")
           .order("period_start", { ascending: false })
-          .limit(2000),
+          .order("id", { ascending: false })).catch(() => []),
         supabase.from("kpi_targets").select("account,platform,metric,month,target").eq("month", `${month}-01`),
       ]);
     if (competitorError) throw new Error(`Failed to load competitors: ${competitorError.message}`);

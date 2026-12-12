@@ -279,3 +279,17 @@ test("V5 H4 a newer NULL snapshot does not move the last refreshed date", () => 
   assert.equal(row.monthEndValue, 120);
 });
 
+
+test("cadence: a month in progress is measured over the days that have passed", () => {
+  const posts = Array.from({ length: 6 }, (_, index) => ({ posted_at: `2026-12-0${index + 1}T10:00:00Z`, media_type: "reel" }));
+  const mid = cadenceFor(posts, { month: "2026-12", now: Date.parse("2026-12-14T00:00:00Z") });
+  assert.equal(mid.daysCovered, 14);
+  assert.equal(mid.perWeek, 3);
+  // Very early in the month the window never shrinks below one week.
+  const early = cadenceFor(posts.slice(0, 1), { month: "2026-12", now: Date.parse("2026-12-02T00:00:00Z") });
+  assert.equal(early.daysCovered, 7);
+  assert.equal(early.perWeek, 1);
+  // A finished month keeps the 30-day basis.
+  const done = cadenceFor(posts, { month: "2026-12", now: Date.parse("2027-01-15T00:00:00Z") });
+  assert.equal(done.daysCovered, 30);
+});
