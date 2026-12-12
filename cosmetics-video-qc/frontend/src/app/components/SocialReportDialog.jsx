@@ -99,10 +99,14 @@ export function SocialReportDialog({ onClose }) {
       if (!res.ok || !body.url) throw new Error(body.error || "Could not prepare the PDF");
       const link = document.createElement("a");
       link.href = body.url;
-      link.target = "_blank";
+      // Same tab, no new window: the signed URL answers with Content-Disposition: attachment, so
+      // the page stays put. A new tab pushed this one to the background, which made Chrome warn
+      // about a preloaded stylesheet "not used within a few seconds".
       link.rel = "noopener noreferrer";
       if (body.downloadName) link.download = body.downloadName;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
     } catch (error) {
       setActionError(error.message || "Could not prepare the PDF");
     } finally {
