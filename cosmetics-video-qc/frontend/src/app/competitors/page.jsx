@@ -1636,7 +1636,11 @@ export default function CompetitorIntelligencePage() {
                 const isMeta = ad.platform === "meta";
                 const isTikTok = ad.platform === "tiktok";
                 const isGoogle = ad.platform === "google";
-                const activeDuration = (isTikTok || isGoogle) ? null : computeActiveDuration(ad.startDate, ad.endDate);
+                // A saved ad the newest check no longer returns has no real end date, so a
+                // running-time figure ("95d active") would be misleading there.
+                const activeDuration = (isTikTok || isGoogle || ad.historicalReason)
+                  ? null
+                  : computeActiveDuration(ad.startDate, ad.endDate);
                 const firstSeen = isTikTok ? tiktokFirstSeen(ad) : null;
                 const cardStats = isTikTok ? tiktokCardStats(ad) : [];
                 const tiktokBoosted = isTikTok && ad.source === "tiktok_spark";
@@ -1651,7 +1655,10 @@ export default function CompetitorIntelligencePage() {
                   ? (ad.isActive ? `ACTIVE · ${lastShownBadge}` : `ENDED · ${lastShownBadge}`)
                   : (isTikTok
                     ? (tiktokStatusLabel(ad.source) || "TikTok ad")
-                    : (ad.isActive ? "ACTIVE" : "ENDED"));
+                    : (ad.historicalReason
+                      // Saved ad the newest check no longer returned (Meta reports no end date).
+                      ? `${ad.historicalReason === "not_returned" ? "NO LONGER RUNNING" : "OLDER CHECK"}${formatAdDate(ad.lastSeenAt) ? ` · LAST SEEN ${formatAdDate(ad.lastSeenAt)}` : ""}`
+                      : (ad.isActive ? "ACTIVE" : "ENDED")));
                 const statusColor = isGoogle
                   ? (ad.isActive ? "#34d399" : "#9ca3af")
                   : (isTikTok
@@ -1681,7 +1688,7 @@ export default function CompetitorIntelligencePage() {
                     <div>
                       {/* Top platform & status bar */}
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 }}>
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
                             padding: "4px 8px", borderRadius: "6px",

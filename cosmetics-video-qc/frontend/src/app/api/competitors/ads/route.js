@@ -12,6 +12,7 @@ import {
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { effectiveAdStatus, referenceDateFor, statusSortDate } from "@/lib/adStatus";
 import { mapChunksInOrder } from "@/lib/supabaseChunk";
+import { SNAPSHOT_ID_CHUNK, pagedSnapshotChunk } from "@/lib/adSnapshots";
 import { createServerTiming } from "@/lib/serverTiming";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { detailsWithScope, scopeKey } from "@/lib/runScope";
@@ -22,6 +23,22 @@ export const maxDuration = 60;
 
 /** Newest rows kept per (competitor, source) before the per-source visible rule runs. */
 const PER_SOURCE_LIMIT = 300;
+
+// Migration 065 column. Selected only once the database is known to have it, so the page
+// keeps working before the migration is applied.
+const RETURNED_COLUMN = "last_returned_capture_id";
+let returnedColumnState = { ok: null, checkedAt: 0 };
+const RETURNED_COLUMN_RECHECK_MS = 60_000;
+
+async function listColumns(supabase) {
+  const now = Date.now();
+  const stale = returnedColumnState.ok !== true && now - returnedColumnState.checkedAt > RETURNED_COLUMN_RECHECK_MS;
+  if (returnedColumnState.ok === null || stale) {
+    const probe = await supabase.from("competitor_ads").select(RETURNED_COLUMN).limit(1);
+    returnedColumnState = { ok: !probe.error, checkedAt: now };
+  }
+  return returnedColumnState.ok ? `${LIST_COLUMNS},${RETURNED_COLUMN}` : LIST_COLUMNS;
+}
 
 // P28: the list never selects raw_json/creative_urls (the details route loads them).
 const LIST_COLUMNS = [
@@ -78,11 +95,11 @@ function slimRaw(row) {
 async function snapshotRows(supabase, rows) {
   const adIds = rows.map((row) => row.id).filter(Boolean);
   if (!adIds.length) return [];
-  const results = await mapChunksInOrder(adIds, (chunk) => supabase
-    .from("competitor_ad_snapshots")
-    .select("ad_id,capture_id,captured_at,ads_per_competitor")
-    .in("ad_id", chunk)
-    .order("captured_at", { ascending: false }));
+  const results = await mapChunksInOrder(
+    adIds,
+    (chunk) => pagedSnapshotChunk(supabase, chunk),
+    { size: SNAPSHOT_ID_CHUNK },
+  );
   // History is a nice-to-have: without it, show the rows rather than fail the page.
   if (results.some((result) => result?.error)) return [];
   return results.flatMap((result) => result?.data || []);
@@ -98,20 +115,21 @@ async function snapshotRows(supabase, rows) {
  * capture hid every Meta ad (Janet lost 5 of 5 Meta ads).
  */
 async function selectVisibleRows(supabase, applyFilters) {
-  const initial = await applyFilters(supabase.from("competitor_ads").select(LIST_COLUMNS))
+  const columns = await listColumns(supabase);
+  const initial = await applyFilters(supabase.from("competitor_ads").select(columns))
     .order("last_seen_at", { ascending: false })
     .order("captured_at", { ascending: false })
     .limit(PER_SOURCE_LIMIT);
   const { error } = initial;
   if (error) throw new Error(`Failed to query competitor ads: ${error.message}`);
-  const rows = await fillSourceGroups(supabase, applyFilters, initial.data || []);
+  const rows = await fillSourceGroups(supabase, applyFilters, initial.data || [], columns);
   const limited = applyPerSourceLimit(rows, PER_SOURCE_LIMIT);
   const snapshots = await snapshotRows(supabase, limited.rows);
   return latestCaptureBySource(limited.rows, snapshots);
 }
 
 /** Fetch the rest of every (competitor, source) group in one request per group. */
-async function fillSourceGroups(supabase, applyFilters, rows) {
+async function fillSourceGroups(supabase, applyFilters, rows, columns = LIST_COLUMNS) {
   const groups = [...new Set(rows.map((row) => `${row.competitor_name}::${sourceKey(row)}`))];
   if (!groups.length) return rows;
   const seen = new Set(rows.map((row) => String(row.id)));
@@ -122,7 +140,7 @@ async function fillSourceGroups(supabase, applyFilters, rows) {
     const key = group.slice(split + 2);
     const [platform, source] = key.split(":");
     if (!competitorName) return [];
-    let builder = applyFilters(supabase.from("competitor_ads").select(LIST_COLUMNS))
+    let builder = applyFilters(supabase.from("competitor_ads").select(columns))
       .eq("competitor_name", competitorName)
       .eq("platform", platform);
     builder = source ? builder.eq("source", source) : builder.is("source", null);
@@ -177,16 +195,19 @@ export async function GET(request) {
     ]);
     if (countResult.error) throw new Error(`Failed to count competitor ads: ${countResult.error.message}`);
     const {
-      visible: visibleRows, excluded: excludedRows, captureByAd, latestByGroup,
+      visible: visibleRows, excluded: excludedRows, historicalReason, captureByAd, latestByGroup,
     } = visibleResult;
     const ownRows = (competitorResult.data || []).filter((row) => row?.is_own === true);
     const ownNames = ownNameSet(ownRows.map((row) => row.name));
     // P31: scope is applied on the server before counts and mapping.
-    const scopedRows = scopeRows(visibleRows, scope, ownNames);
+    // Stored ads the newest scan of their source no longer lists are NOT dropped: they
+    // go to Historical (never Active) so every saved ad is reachable on the page.
+    const scopedRows = scopeRows([...visibleRows, ...excludedRows], scope, ownNames);
 
     if (countsOnly && searchParams.get("groupBy") !== "competitor") {
       let activeCount = 0;
       for (const r of scopedRows) {
+        if (historicalReason.has(String(r.id))) continue;
         const capture = captureByAd.get(String(r.id))
           || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`)
           || null;
@@ -248,7 +269,15 @@ export async function GET(request) {
         r,
         capture || latestByGroup.get(`${String(r.competitor_name || "")}::${sourceKey(r)}`),
       );
-      const effective = effectiveAdStatus(r, referenceDate);
+      const heldBack = historicalReason.get(String(r.id)) || null;
+      const effective = heldBack
+        ? {
+          isActive: false,
+          basis: heldBack === "not_returned"
+            ? "no longer returned by the ad library in the newest check"
+            : "belongs to an earlier check",
+        }
+        : effectiveAdStatus(r, referenceDate);
       // P4.2 STEP 2: the preview is decided once, by kind, so a video never becomes an
       // <img> src. The cached poster (our storage) is preferred over the live Meta URL.
       const previewCacheUrl = await presignPreview((r.metrics || {}).preview_cache_key || null);
@@ -322,6 +351,9 @@ export async function GET(request) {
         // P11: the EFFECTIVE value everywhere the UI reads it.
         isActive: effective.isActive,
         statusBasis: effective.basis,
+        // "not_returned" | "older_scan" | null: why a stored ad sits in Historical even
+        // though no end date was reported.
+        historicalReason: heldBack,
         storedIsActive: r.is_active ?? null,
         referenceDate,
         statusSortDate: statusSortDate(r),
@@ -389,8 +421,10 @@ export async function GET(request) {
     const activeAds = ads.filter((ad) => ad.isActive);
     const inactiveAds = ads.filter((ad) => !ad.isActive);
     const counts = { active: activeAds.length, inactive: inactiveAds.length, total: ads.length };
-    // P11: a row that fell out of its source's newest capture may have been cut by the
-    // ads-per-competitor limit, not ended, so it is never pulled into the Historical tab.
+    // Rows the newest capture of their source did not return are listed in Historical
+    // (historicalReason says why). The capture now records every ad the actor returned, so
+    // an ad cut by the ads-per-competitor limit is still Active; only an ad the actor no
+    // longer lists (or an older row with no marker) lands here.
     const olderCaptureExcluded = excludedRows.length;
 
     const shownAds = status === "active"

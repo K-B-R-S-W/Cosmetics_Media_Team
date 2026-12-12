@@ -64,6 +64,62 @@ test("a source with two captures shows only its newest ads", () => {
   assert.equal(captureByAd.get("m2").captureId, "cap-new");
 });
 
+const returned = (id, captureId, platform = "meta", source = "meta_ad_library") => ({
+  ...ad(id, platform, source),
+  last_returned_capture_id: captureId,
+});
+
+test("a still-running ad outside the newest N stays visible (returned, no snapshot)", () => {
+  const rows = [
+    returned("m1", "cap-new"), // newest N, has a snapshot
+    returned("m2", "cap-new"), // returned by the same capture but cut by N: no snapshot
+  ];
+  const snapshots = [snap("m1", "cap-new", "2026-11-05T10:00:00Z", 1)];
+  const { visible, excluded, captureByAd } = latestCaptureBySource(rows, snapshots);
+  assert.deepEqual(visible.map((row) => row.id).sort(), ["m1", "m2"]);
+  assert.equal(excluded.length, 0);
+  assert.equal(captureByAd.get("m2").captureId, "cap-new");
+});
+
+test("an ad the newest capture no longer returned goes to Historical, labelled not_returned", () => {
+  const rows = [returned("m1", "cap-old"), returned("m2", "cap-new")];
+  const snapshots = [
+    snap("m1", "cap-old", "2026-11-04T10:00:00Z", 1),
+    snap("m2", "cap-new", "2026-11-05T10:00:00Z", 1),
+  ];
+  const { visible, excluded, historicalReason } = latestCaptureBySource(rows, snapshots);
+  assert.deepEqual(visible.map((row) => row.id), ["m2"]);
+  assert.deepEqual(excluded.map((row) => row.id), ["m1"]);
+  assert.equal(historicalReason.get("m1"), "not_returned");
+});
+
+test("a row stored before the marker existed is labelled older_scan, never lost", () => {
+  const rows = [ad("m1", "meta", "meta_ad_library"), returned("m2", "cap-new")];
+  const snapshots = [
+    snap("m1", "cap-old", "2026-11-04T10:00:00Z", 1),
+    snap("m2", "cap-new", "2026-11-05T10:00:00Z", 1),
+  ];
+  const { visible, excluded, historicalReason } = latestCaptureBySource(rows, snapshots);
+  assert.deepEqual(visible.map((row) => row.id), ["m2"]);
+  assert.deepEqual(excluded.map((row) => row.id), ["m1"]);
+  assert.equal(historicalReason.get("m1"), "older_scan");
+});
+
+test("Google keeps its date rule while Meta uses the returned rule (pinned)", () => {
+  const rows = [
+    ad("g1", "google", "google_ads_transparency"),
+    returned("m1", "cap-old"),
+    returned("m2", "cap-new"),
+  ];
+  const snapshots = [
+    snap("m1", "cap-old", "2026-11-04T10:00:00Z", 1),
+    snap("m2", "cap-new", "2026-11-05T10:00:00Z", 1),
+  ];
+  const { visible, excluded } = latestCaptureBySource(rows, snapshots);
+  assert.ok(visible.some((row) => row.id === "g1"), "Google is never held back by a capture");
+  assert.deepEqual(excluded.map((row) => row.id), ["m1"]);
+});
+
 test("TikTok top ads and TikTok Spark keep separate latest captures", () => {
   const rows = [
     ad("c1", "tiktok", "tiktok_creative_center"),

@@ -8,7 +8,10 @@ const ROUTE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src
 const source = fs.readFileSync(ROUTE, "utf8");
 
 test("P28 the ads list never selects every column", () => {
-  assert.match(source, /\.select\(LIST_COLUMNS\)/);
+  // The list select is LIST_COLUMNS, plus the migration-065 column once the database has it.
+  assert.match(source, /\.select\(columns\)/);
+  assert.match(source, /async function listColumns\(/);
+  assert.match(source, /\$\{LIST_COLUMNS\},\$\{RETURNED_COLUMN\}/);
   assert.doesNotMatch(source, /competitor_ads"\)\.select\("\*"\)/);
 });
 

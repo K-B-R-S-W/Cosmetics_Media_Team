@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   ADS_PER_COMPETITOR_STORAGE_KEY,
   DEFAULT_ADS_PER_COMPETITOR,
+  ITEMS_REQUESTED_PER_PLATFORM,
   MAX_ADS_PER_COMPETITOR,
   MIN_ADS_PER_COMPETITOR,
   estimatedCostUsd,
@@ -47,12 +49,21 @@ test("the stepper clamps instead of going out of range", () => {
   assert.equal(stepAdsPerCompetitor("junk", 1), 3, "an unreadable value falls back to the default");
 });
 
-test("the estimate is competitors x max(10, N)", () => {
-  assert.equal(itemsPerPlatform(2), 10);
-  assert.equal(itemsPerPlatform(10), 10);
+test("the request size matches the backend constant (parity)", () => {
+  const source = readFileSync(
+    new URL("../../backend/config/competitor_check.py", import.meta.url), "utf8",
+  );
+  const match = source.match(/^ITEMS_REQUESTED_PER_PLATFORM\s*=\s*(\d+)/m);
+  assert.ok(match, "backend constant ITEMS_REQUESTED_PER_PLATFORM not found");
+  assert.equal(ITEMS_REQUESTED_PER_PLATFORM, Number(match[1]));
+});
+
+test("the estimate is competitors x max(30, N)", () => {
+  assert.equal(itemsPerPlatform(2), 30);
+  assert.equal(itemsPerPlatform(10), 30);
   assert.equal(itemsPerPlatform(30), 30);
-  assert.equal(estimatedItems(5, 2), 50);
-  assert.equal(estimatedItems(5, 31), 50, "N above the cap falls back to the default, never inflates the request");
+  assert.equal(estimatedItems(5, 2), 150);
+  assert.equal(estimatedItems(5, 31), 150, "N above the cap falls back to the default, never inflates the request");
   assert.equal(estimatedItems(0, 2), 0);
   assert.ok(estimatedCostUsd(5, 2) > 0);
   assert.equal(formatEstimate(0), "$0.000");
@@ -75,7 +86,7 @@ test("the remembered choice survives and a blocked storage never throws", () => 
 test("the popup's two lines name the count and the estimate", () => {
   const lines = runEstimateLines(3, 30);
   assert.equal(lines.items, 90);
-  assert.match(lines.itemsLabel, /3 competitor\(s\) x max\(10, 30\) = 90 Apify items/);
+  assert.match(lines.itemsLabel, /3 competitor\(s\) x max\(30, 30\) = 90 Apify items/);
   assert.match(lines.costLabel, /^Estimated ads cost \$/);
   assert.match(lines.costLabel, /profile snapshots are charged per brand on top/);
   assert.equal(parseAdsPerCompetitor("4"), 4);

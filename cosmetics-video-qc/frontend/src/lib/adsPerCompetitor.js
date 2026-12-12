@@ -16,15 +16,18 @@ export const ADS_PER_COMPETITOR_STORAGE_KEY = "competitors.adsPerCompetitor";
 
 /**
  * The Meta actor cannot sort by recency, so the backend always asks it for at least
- * 10 items per platform; a larger N raises the request, a smaller one does not.
+ * this many items per platform (mirror of ITEMS_REQUESTED_PER_PLATFORM in
+ * backend/config/competitor_check.py; a parity test keeps them equal).
  */
+export const ITEMS_REQUESTED_PER_PLATFORM = 30;
+
 export function itemsPerPlatform(adsPerCompetitor) {
   // parseAdsPerCompetitor clamps to 1..30, so a stale or hostile value can never
   // inflate the request (the backend validates the same range again).
-  return Math.max(10, parseAdsPerCompetitor(adsPerCompetitor));
+  return Math.max(ITEMS_REQUESTED_PER_PLATFORM, parseAdsPerCompetitor(adsPerCompetitor));
 }
 
-/** Total Apify items one run asks for: competitors x max(10, N). */
+/** Total Apify items one run asks for: competitors x max(30, N). */
 export function estimatedItems(competitorCount, adsPerCompetitor) {
   const count = Number(competitorCount);
   if (!Number.isFinite(count) || count <= 0) return 0;
@@ -104,7 +107,7 @@ export function runEstimateLines(competitorCount, adsPerCompetitor) {
   return {
     items,
     costUsd: cost,
-    itemsLabel: `${competitorCount} competitor(s) x max(10, ${parseAdsPerCompetitor(adsPerCompetitor)}) = ${items} Apify items`,
+    itemsLabel: `${competitorCount} competitor(s) x max(${ITEMS_REQUESTED_PER_PLATFORM}, ${parseAdsPerCompetitor(adsPerCompetitor)}) = ${items} Apify items`,
     costLabel: `Estimated ads cost ${formatEstimate(cost)} (profile snapshots are charged per brand on top)`,
   };
 }
