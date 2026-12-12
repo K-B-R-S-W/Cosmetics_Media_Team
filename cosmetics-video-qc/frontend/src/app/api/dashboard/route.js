@@ -6,6 +6,21 @@ import { errorPct } from "@/lib/errorPct";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+// The API returns at most 1000 rows per request whatever .limit() says, so a single query
+// silently dropped every post past the newest 1000. Page until a short page comes back.
+const PAGE = 1000;
+const MAX_ROWS = 20000;
+async function pagedRows(makeQuery) {
+  const rows = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error } = await makeQuery().range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data || []));
+    if ((data || []).length < PAGE) break;
+  }
+  return rows;
+}
+
 export async function GET() {
   try {
     const supabase = getServerSupabase();
@@ -96,18 +111,18 @@ export async function GET() {
     let presenters = [];
     let asOf = null;
     try {
-      const [{ data: postsData }, { data: competitorsData }, { data: profileData }] = await Promise.all([
-        supabase
+      const [postsData, { data: competitorsData }, profileData] = await Promise.all([
+        pagedRows(() => supabase
           .from("competitor_posts")
           .select("id,competitor_name,platform,post_url,caption,posted_at,post_date,views,likes,comments,shares,saves")
           .order("posted_at", { ascending: false })
-          .limit(5000),
+          .order("id", { ascending: false })),
         supabase.from("competitors").select("id,name,is_own"),
-        supabase
+        pagedRows(() => supabase
           .from("competitor_profile_snapshots")
           .select("competitor_id,platform,captured_at,followers")
           .order("captured_at", { ascending: false })
-          .limit(2000),
+          .order("id", { ascending: false })),
       ]);
       const built = buildLeaderboard(postsData || [], competitorsData || [], profileData || [], { metric: "followers" });
       leaderboard = { ...built, rows: built.rows };
