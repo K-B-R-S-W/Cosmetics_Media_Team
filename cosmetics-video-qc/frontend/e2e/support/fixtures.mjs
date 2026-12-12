@@ -1527,5 +1527,12 @@ export const P15_DASHBOARD_RESPONSE = leaderboardResponse(P16_ACCOUNT_ROWS);
 export const P15_MANY_DASHBOARD_RESPONSE = leaderboardResponse(P15_MANY_ACCOUNT_ROWS);
 export const P15_FEW_DASHBOARD_RESPONSE = leaderboardResponse(P15_FEW_ACCOUNT_ROWS);
 
+// 55 accounts: above the 50-row limit, so the card shows 50 rows plus "Show all (55)".
+const P15_HUGE_ACCOUNTS = [
+  ...P15_MANY_ACCOUNTS,
+  ...Array.from({ length: 55 - P15_MANY_ACCOUNTS.length }, (_, index) => `extra brand ${String(index + 1).padStart(2, "0")}`),
+];
+export const P15_HUGE_DASHBOARD_RESPONSE = leaderboardResponse(buildAccountRows(P15_HUGE_ACCOUNTS));
+
 // P16's Show all tests need more than the visible-row limit.
-export const P16_DASHBOARD_RESPONSE = P15_MANY_DASHBOARD_RESPONSE;
+export const P16_DASHBOARD_RESPONSE = P15_HUGE_DASHBOARD_RESPONSE;

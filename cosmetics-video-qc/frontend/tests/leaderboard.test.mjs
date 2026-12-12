@@ -419,16 +419,21 @@ test("P16 the stats window switch changes the numbers without touching the defau
   assert.equal(row.stats30d.avgLikes, 100);
 });
 
-test("P34 the card lists 14 rows and only then offers Show all", () => {
-  assert.equal(LEADERBOARD_VISIBLE_ROWS, 14);
+test("P34 the card lists up to 50 rows and only then offers Show all", () => {
+  assert.equal(LEADERBOARD_VISIBLE_ROWS, 50);
   const rows = (count) => Array.from({ length: count }, (_, index) => ({ account: `account ${index}` }));
 
-  const many = leaderboardVisibleRows(rows(17));
-  assert.equal(many.visible.length, 14);
-  assert.equal(many.hasMore, true);
+  const huge = leaderboardVisibleRows(rows(55));
+  assert.equal(huge.visible.length, 50);
+  assert.equal(huge.hasMore, true);
 
-  const exact = leaderboardVisibleRows(rows(14));
-  assert.equal(exact.visible.length, 14);
+  // 17 accounts are all listed, with no Show all button.
+  const many = leaderboardVisibleRows(rows(17));
+  assert.equal(many.visible.length, 17);
+  assert.equal(many.hasMore, false);
+
+  const exact = leaderboardVisibleRows(rows(50));
+  assert.equal(exact.visible.length, 50);
   assert.equal(exact.hasMore, false);
 
   const twelve = leaderboardVisibleRows(rows(12));

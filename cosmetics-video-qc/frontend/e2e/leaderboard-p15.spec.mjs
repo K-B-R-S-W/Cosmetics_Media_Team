@@ -3,7 +3,7 @@
  *
  * Covers: readable listbox + keyboard selection, the "Show all" modal (focus trap, Esc,
  * focus return), single-open accordion, a card height that does not change on expand, the
- * 14-row list (and the fixed 520px list when stacked), NULL values as "--", the 30-day
+ * all-rows list (and the fixed 520px list when stacked), NULL values as "--", the 30-day
  * reels headline, and the equal-height dashboard cards.
  */
 import { test, expect } from "@playwright/test";
@@ -12,6 +12,7 @@ import {
   P15_DASHBOARD_RESPONSE,
   P15_FEW_DASHBOARD_RESPONSE,
   P15_MANY_DASHBOARD_RESPONSE,
+  P15_HUGE_DASHBOARD_RESPONSE,
 } from "./support/fixtures.mjs";
 
 import { shot } from "./support/shots.mjs";
@@ -122,17 +123,24 @@ test.describe("P15 leaderboard", () => {
     expect(scrollsInside).toBe(true);
   });
 
-  test("17 accounts show 14 rows, a Show all (17) button and all 17 in the dialog", async ({ page }) => {
+  test("17 accounts are all listed in the card with no Show all button", async ({ page }) => {
     const errors = watchErrors(page);
     await openBoard(page, P15_MANY_DASHBOARD_RESPONSE);
-    const rows = page.getByTestId("leaderboard-row");
-    await expect(rows).toHaveCount(14);
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(17);
+    await expect(page.getByTestId("leaderboard-show-all")).toHaveCount(0);
+    await assertNoErrors(errors, "the 17-account board");
+  });
+
+  test("55 accounts show 50 rows, a Show all (55) button and all 55 in the dialog", async ({ page }) => {
+    const errors = watchErrors(page);
+    await openBoard(page, P15_HUGE_DASHBOARD_RESPONSE);
+    await expect(page.getByTestId("leaderboard-row")).toHaveCount(50);
     const opener = page.getByTestId("leaderboard-show-all");
-    await expect(opener).toContainText("Show all (17)");
+    await expect(opener).toContainText("Show all (55)");
     await opener.click();
     await expect(page.getByTestId("leaderboard-modal")).toBeVisible();
-    await expect(page.getByTestId("leaderboard-all-row")).toHaveCount(17);
-    await assertNoErrors(errors, "the 17-account board");
+    await expect(page.getByTestId("leaderboard-all-row")).toHaveCount(55);
+    await assertNoErrors(errors, "the 55-account board");
   });
 
   test("12 accounts are all shown with no Show all button", async ({ page }) => {
@@ -205,9 +213,9 @@ test.describe("P15 leaderboard", () => {
 
   test("Show all opens a modal with a search box, a focus trap and Esc", async ({ page }) => {
     const errors = watchErrors(page);
-    await openBoard(page, P15_MANY_DASHBOARD_RESPONSE);
+    await openBoard(page, P15_HUGE_DASHBOARD_RESPONSE);
     const opener = page.getByTestId("leaderboard-show-all");
-    await expect(opener).toContainText("Show all (17)");
+    await expect(opener).toContainText("Show all (55)");
     await opener.click();
 
     const modal = page.getByTestId("leaderboard-modal");
