@@ -197,10 +197,19 @@ function CompareView({
                   {row.change === null ? "--" : `${row.change > 0 ? "+" : ""}${formatCompact(row.change)}`}
                 </td>
                 <td style={{ padding: "7px 8px" }} data-testid="compare-cadence">
-                  {row.cadence?.perWeek ?? 0} / {row.cadence?.targetPerWeek ?? 0}
-                  <span style={{ display: "block", fontSize: "9px", color: row.cadence?.onTarget ? "#34d399" : "var(--text-muted)" }}>
-                    {row.cadence?.posts ?? 0} posts
-                  </span>
+                  {row.postsTracked === false ? (
+                    <span style={{ color: "var(--text-muted)" }} title="No posts are scraped for this platform, so a post count would be a false zero">
+                      --
+                      <span style={{ display: "block", fontSize: "9px" }}>posts not tracked</span>
+                    </span>
+                  ) : (
+                    <>
+                      {row.cadence?.perWeek ?? 0} / {row.cadence?.targetPerWeek ?? 0}
+                      <span style={{ display: "block", fontSize: "9px", color: row.cadence?.onTarget ? "#34d399" : "var(--text-muted)" }}>
+                        {row.cadence?.posts ?? 0} posts
+                      </span>
+                    </>
+                  )}
                 </td>
                 <td style={{ padding: "9px 10px" }}>{row.mixLabel}</td>
                 <td style={{ padding: "9px 10px" }}>{formatRate(row.engagement, 2)}</td>
