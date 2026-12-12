@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertCircle, AlertTriangle, Check, Download, Sparkles, XCircle } from "lucide-react";
 import { shouldShowAiFindersOffNote } from "@/lib/reportMapping";
-import { buildVerdictSummary, formatAudioLevel, formatClassificationLabel, groupEarlierVideos } from "../analyzerHelpers";
+import { buildVerdictSummary, formatAudioLevel, formatVoiceMusic, formatClassificationLabel, groupEarlierVideos } from "../analyzerHelpers";
 
 function PresenterRepeatItem({ p }) {
   const [expanded, setExpanded] = useState(false);
@@ -188,6 +188,7 @@ export default function ReportVerdictSection({
   });
   const classificationLabel = formatClassificationLabel(reportData.classification, classificationMissing);
   const audioLevel = formatAudioLevel(reportData.audioLoudness, reportData.audioTruePeak);
+  const voiceMusic = formatVoiceMusic(reportData.audioVoiceMusic);
   const audioColor = audioLevel.tone === "pass"
     ? "var(--pass)"
     : audioLevel.tone === "warn"
@@ -255,6 +256,17 @@ export default function ReportVerdictSection({
                 <p data-testid="verdict-loudness-detail" style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>
                   {audioLevel.detail}
                 </p>
+              )}
+              {voiceMusic && (
+                <div
+                  data-testid="verdict-voice-music"
+                  title="Estimated from separated audio. Informational, not a pass/fail check."
+                  style={{ display: "flex", flexDirection: "column", gap: "2px", maxWidth: "190px" }}
+                >
+                  {voiceMusic.lines.map((line) => (
+                    <p key={line} style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "600" }}>{line}</p>
+                  ))}
+                </div>
               )}
             </div>
             <div data-testid="verdict-export" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", borderLeft: "1px solid var(--border-subtle)", paddingLeft: "16px" }}>

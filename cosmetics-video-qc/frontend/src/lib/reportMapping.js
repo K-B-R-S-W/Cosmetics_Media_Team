@@ -36,6 +36,25 @@ export function mapAudioTruePeak(audio) {
   return raw !== null && raw !== "" && Number.isFinite(value) ? value : null;
 }
 
+// Voice vs music, measured from separated audio (backend preprocessor/voice_music.py).
+// null unless the worker really measured it: an off / not-installed / failed run, or an
+// older report without the block, must never show a number.
+export function mapVoiceMusic(audio) {
+  const block = audio && typeof audio === "object" ? audio.voice_music : null;
+  if (!block || typeof block !== "object" || block.measured !== true) return null;
+  const num = (value) => {
+    if (value === null || value === undefined || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  return {
+    voicePresent: block.voice_present === true,
+    voiceActivePct: num(block.voice_active_pct),
+    gapDb: block.voice_present === true ? num(block.voice_minus_music_db) : null,
+    within6Pct: block.voice_present === true ? num(block.music_within_6db_pct) : null,
+  };
+}
+
 export function extractReportWarnings(fullReportJson) {
   const warnings = fullReportJson?.artifacts?.warnings;
   return Array.isArray(warnings) ? warnings : [];

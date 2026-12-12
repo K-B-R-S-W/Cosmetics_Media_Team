@@ -10,6 +10,7 @@ import {
   buildVerdictSummary,
   formatAudioLevel,
   formatClassificationLabel,
+  formatVoiceMusic,
   formatCtaStatus,
   formatHistoryStatus,
   formatRepetitionRisk,
@@ -80,12 +81,12 @@ test("formatAudioLevel uses existing QC loudness_range thresholds (-17 to -11 LU
   assert.equal(good.detail, "-14.2 LUFS · -1.1 dBTP");
 
   const quiet = formatAudioLevel(-21.4, -4.0);
-  assert.equal(quiet.label, "Too quiet");
+  assert.equal(quiet.label, "Mix below range");
   assert.equal(quiet.tone, "warn");
   assert.equal(quiet.detail, "-21.4 LUFS · -4 dBTP");
 
   const loud = formatAudioLevel(-9.5, null);
-  assert.equal(loud.label, "Too loud");
+  assert.equal(loud.label, "Mix above range");
   assert.equal(loud.tone, "warn");
   assert.equal(loud.detail, "-9.5 LUFS");
 
@@ -205,4 +206,25 @@ test("Stage 3 UI source checks: single verdict, plain findings, CTA, and AI sugg
   const findingsIdx = page.indexOf("<ReportFindingsSection");
   const aiIdx = page.indexOf('data-testid="ai-suggestions"');
   assert.ok(findingsIdx > 0 && aiIdx > findingsIdx, "AI suggestions moved below findings");
+});
+
+test("formatVoiceMusic states the measured gap and nothing when it was not measured", () => {
+  assert.equal(formatVoiceMusic(null), null);
+  assert.equal(formatVoiceMusic(undefined), null);
+  assert.deepEqual(formatVoiceMusic({ voicePresent: false }), { lines: ["No voice detected"] });
+  assert.deepEqual(
+    formatVoiceMusic({ voicePresent: true, gapDb: 4.8, within6Pct: 34.7 }).lines,
+    ["Voice 4.8 dB above the music", "Music within 6 dB of the voice for 35% of speech"],
+  );
+  assert.deepEqual(
+    formatVoiceMusic({ voicePresent: true, gapDb: -2, within6Pct: null }).lines,
+    ["Music 2.0 dB louder than the voice"],
+  );
+  // A voice with no usable numbers shows nothing rather than an invented line.
+  assert.equal(formatVoiceMusic({ voicePresent: true, gapDb: null, within6Pct: null }), null);
+});
+
+test("the old whole-mix wording no longer reads like a voice-level verdict", () => {
+  assert.notEqual(formatAudioLevel(-21.4, null).label, "Too quiet");
+  assert.notEqual(formatAudioLevel(-9.5, null).label, "Too loud");
 });

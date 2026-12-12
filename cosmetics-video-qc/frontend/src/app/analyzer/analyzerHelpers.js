@@ -161,15 +161,33 @@ export function formatAudioLevel(lufs, truePeak) {
   let label = "Good volume";
   let tone = "pass";
   if (value < AUDIO_LOUDNESS_MIN_LUFS) {
-    label = "Too quiet";
+    label = "Mix below range";
     tone = "warn";
   } else if (value > AUDIO_LOUDNESS_MAX_LUFS) {
-    label = "Too loud";
+    label = "Mix above range";
     tone = "warn";
   }
 
   const detail = hasPeak ? `${lufs} LUFS · ${truePeak} dBTP` : `${lufs} LUFS`;
   return { label, tone, detail };
+}
+
+// Voice vs music lines for the Audio block. null when it was not measured: nothing invented.
+// Informational only: it is not a pass/fail check (no threshold could be calibrated).
+export function formatVoiceMusic(voiceMusic) {
+  if (!voiceMusic || typeof voiceMusic !== "object") return null;
+  if (!voiceMusic.voicePresent) return { lines: ["No voice detected"] };
+  const lines = [];
+  const gap = Number(voiceMusic.gapDb);
+  if (voiceMusic.gapDb !== null && voiceMusic.gapDb !== undefined && Number.isFinite(gap)) {
+    const size = Math.abs(gap).toFixed(1);
+    lines.push(gap >= 0 ? `Voice ${size} dB above the music` : `Music ${size} dB louder than the voice`);
+  }
+  const close = Number(voiceMusic.within6Pct);
+  if (voiceMusic.within6Pct !== null && voiceMusic.within6Pct !== undefined && Number.isFinite(close)) {
+    lines.push(`Music within 6 dB of the voice for ${Math.round(close)}% of speech`);
+  }
+  return lines.length ? { lines } : null;
 }
 
 export function formatCtaStatus(ctaVerdict) {

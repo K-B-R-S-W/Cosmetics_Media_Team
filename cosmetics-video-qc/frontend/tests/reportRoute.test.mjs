@@ -8,6 +8,7 @@ import {
   formatSec,
   formatFindingTimestamp,
   mapAudioLoudness,
+  mapVoiceMusic,
   extractReportWarnings,
   mapFindingRow,
   mapVideoEvent,
@@ -310,4 +311,31 @@ test("run details time is Sri Lanka local and shows the elapsed time", () => {
   assert.equal(formatRunTime("not a date"), "unknown");
   assert.equal(formatRunElapsed("2026-12-12T08:42:53.332062+00:00", "2026-12-12T08:46:21.712997+00:00"), "3m 28s");
   assert.equal(formatRunElapsed(null, null), null);
+});
+
+test("mapVoiceMusic returns null unless the worker really measured it", () => {
+  assert.equal(mapVoiceMusic(null), null);
+  assert.equal(mapVoiceMusic({}), null);
+  assert.equal(mapVoiceMusic({ voice_music: null }), null);
+  assert.equal(mapVoiceMusic({ voice_music: { measured: false, reason: "disabled" } }), null);
+  assert.equal(mapVoiceMusic({ voice_music: { measured: "yes" } }), null);
+});
+
+test("mapVoiceMusic maps a measured voice and drops numbers when there is no voice", () => {
+  const withVoice = mapVoiceMusic({
+    voice_music: {
+      measured: true, voice_present: true, voice_active_pct: 80.6,
+      voice_minus_music_db: 4.9, music_within_6db_pct: 34.3,
+    },
+  });
+  assert.deepEqual(withVoice, { voicePresent: true, voiceActivePct: 80.6, gapDb: 4.9, within6Pct: 34.3 });
+
+  const none = mapVoiceMusic({
+    voice_music: { measured: true, voice_present: false, voice_active_pct: 0, voice_minus_music_db: 7, music_within_6db_pct: 1 },
+  });
+  assert.deepEqual(none, { voicePresent: false, voiceActivePct: 0, gapDb: null, within6Pct: null });
+
+  // Junk numbers become null, never NaN or a made-up zero.
+  const junk = mapVoiceMusic({ voice_music: { measured: true, voice_present: true, voice_minus_music_db: "abc" } });
+  assert.equal(junk.gapDb, null);
 });
