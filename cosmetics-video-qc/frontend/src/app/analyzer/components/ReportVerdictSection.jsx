@@ -27,6 +27,7 @@ function PresenterRepeatItem({ p }) {
     >
       <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", minWidth: 0 }}>
         {p.thumbnail && (
+          // eslint-disable-next-line @next/next/no-img-element -- external presenter thumbnail
           <img
             src={p.thumbnail}
             alt="Presenter"

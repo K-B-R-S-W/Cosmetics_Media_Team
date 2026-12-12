@@ -78,6 +78,8 @@ export default function AnalyzerPage() {
   const activeJobIdsRef = useRef(new Set());
   // RUN 11 / F-06: at most one login redirect per page load.
   const redirectingRef = useRef(false);
+  const pollJobStatusRef = useRef(null);
+  const loadActiveJobsRef = useRef(null);
 
   // RUN 11 / F-13: the upload limit the SERVER enforces. /api/analyze/upload-url
   // returns maxUploadMb (MAX_UPLOAD_MB, default 300); until the first response we show
@@ -95,10 +97,10 @@ export default function AnalyzerPage() {
     setActiveJobId(null);
     try {
       localStorage.removeItem("qc_active_job");
-    } catch (_) {}
+    } catch {}
   };
 
-  const pollJobStatus = (jobId, _targetPlatforms = []) => {
+  const pollJobStatus = (jobId) => {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
     }
@@ -233,16 +235,23 @@ export default function AnalyzerPage() {
     return () => clearInterval(timer);
   }, [analyzing]);
 
+  // Keep the refs on the newest closures. Declared before the mount-only
+  // effects so they are filled before those effects read them.
+  useEffect(() => {
+    pollJobStatusRef.current = pollJobStatus;
+    loadActiveJobsRef.current = loadActiveJobs;
+  });
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem("qc_active_job");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed?.jobId) {
-          pollJobStatus(parsed.jobId, parsed.platforms || []);
+          pollJobStatusRef.current(parsed.jobId);
         }
       }
-    } catch (_) {}
+    } catch {}
 
     return () => {
       if (pollIntervalRef.current) {
@@ -276,6 +285,8 @@ export default function AnalyzerPage() {
 
   // RUN 8: read-only shared list. Hidden tabs stop asking; a job that leaves the
   // list means History changed for everyone, so reload it once.
+  // The mount-only effects below run once but must always call the newest
+  // closures, so they go through these refs instead of capturing render 1.
   const loadActiveJobs = async ({ reloadHistoryOnRemoval = true } = {}) => {
     if (typeof document !== "undefined" && document.hidden) return [];
     try {
@@ -297,7 +308,7 @@ export default function AnalyzerPage() {
       setActiveJobs(jobs);
       if (removed && reloadHistoryOnRemoval) loadHistory();
       return jobs;
-    } catch (_) {
+    } catch {
       return [];
     }
   };
@@ -335,12 +346,12 @@ export default function AnalyzerPage() {
 
   // RUN 8: 5 s shared-list poll. The existing 2 s per-job poll is untouched.
   useEffect(() => {
-    loadActiveJobs();
+    loadActiveJobsRef.current();
     const timer = setInterval(() => {
-      if (!document.hidden) loadActiveJobs();
+      if (!document.hidden) loadActiveJobsRef.current();
     }, 5000);
     const onVisibilityChange = () => {
-      if (!document.hidden) loadActiveJobs();
+      if (!document.hidden) loadActiveJobsRef.current();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
@@ -587,9 +598,9 @@ export default function AnalyzerPage() {
             submittedAt: Date.now(),
           })
         );
-      } catch (_) {}
+      } catch {}
 
-      pollJobStatus(jobId, targetPlatforms);
+      pollJobStatus(jobId);
     } catch (err) {
       setErrorMessage(err.message || "Failed to start video analysis");
       setStageIndex(-1);
@@ -642,7 +653,7 @@ export default function AnalyzerPage() {
     setErrorMessage(null);
     setNoticeMessage(null);
     setPdfNotice(null);
-    pollJobStatus(job.jobId, job.targetPlatforms || []);
+    pollJobStatus(job.jobId);
   };
 
   const requestStopActiveJob = (job) => {
