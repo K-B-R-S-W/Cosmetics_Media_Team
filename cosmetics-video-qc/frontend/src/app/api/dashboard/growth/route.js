@@ -103,7 +103,31 @@ export async function GET(request) {
     const withHistory = [...byPost.values()].filter((post) => post.snapshots.length >= 2);
     const hiddenCount = withHistory.filter((post) => hiddenIds.has(post.postId)).length;
     const visible = withHistory.filter((post) => (showHidden ? hiddenIds.has(post.postId) : !hiddenIds.has(post.postId)));
-    const watchedCount = visible.filter((post) => watchedIds.has(post.postId)).length;
+    // The watchlist can hold posts that do not have a second reading yet (just added, or not
+    // refreshed since). They cannot show growth, so they are listed separately as "waiting".
+    const withHistoryIds = new Set(withHistory.map((post) => post.postId));
+    const waitingIds = [...watchedIds].filter((id) => !withHistoryIds.has(id) && !hiddenIds.has(id));
+    let awaitingTracked = [];
+    if (waitingIds.length > 0) {
+      try {
+        const { data: waitingPosts } = await supabase
+          .from("competitor_posts")
+          .select("id,competitor_name,platform,caption,thumbnail_url,post_url")
+          .in("id", waitingIds.slice(0, 50));
+        awaitingTracked = (waitingPosts || []).map((post) => ({
+          postId: String(post.id),
+          competitor: post.competitor_name,
+          platform: post.platform,
+          caption: post.caption || null,
+          postUrl: post.post_url || null,
+          liveThumbnailUrl: post.thumbnail_url && /^https?:/i.test(post.thumbnail_url) ? post.thumbnail_url : null,
+        }));
+      } catch (_) {
+        awaitingTracked = [];
+      }
+    }
+    // Every watchlist post counts as tracked, with or without a second reading.
+    const watchedCount = watchedIds.size - [...watchedIds].filter((id) => hiddenIds.has(id)).length;
     const scoped = trackedOnly ? visible.filter((post) => watchedIds.has(post.postId)) : visible;
     const posts = scoped.slice(0, MAX_POSTS);
 
@@ -136,6 +160,7 @@ export async function GET(request) {
       // The real total before the 300-post cap, so the card never says "300" for 1,200.
       totalWithHistory: scoped.length,
       watchedCount,
+      awaitingTracked: showHidden ? [] : awaitingTracked,
       hiddenCount,
       limit,
       capped: scoped.length > MAX_POSTS,

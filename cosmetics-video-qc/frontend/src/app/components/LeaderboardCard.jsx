@@ -288,7 +288,16 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
 /** One row of the list: a button (accordion header) and, when open, the expanded panel. */
 function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow }) {
   return (
-    <div style={{ borderRadius: "8px", background: row.isOwn ? "rgba(244,63,94,0.07)" : "rgba(255,255,255,0.03)", border: `1px solid ${row.isOwn ? "rgba(244,63,94,0.3)" : "var(--border-subtle)"}` }}>
+    <div
+      data-testid="leaderboard-row-wrap"
+      style={{
+        borderRadius: "8px", background: row.isOwn ? "rgba(244,63,94,0.07)" : "rgba(255,255,255,0.03)", border: `1px solid ${row.isOwn ? "rgba(244,63,94,0.3)" : "var(--border-subtle)"}`,
+        // Spare height in the card is shared between the rows (up to a cap) instead of
+        // piling up as an empty block under the last one. Content never shrinks.
+        flex: "1 1 auto", display: "flex", flexDirection: "column", justifyContent: "center",
+        maxHeight: open ? "none" : "78px",
+      }}
+    >
       <button
         type="button"
         onClick={onToggle}

@@ -123,6 +123,8 @@ export async function installApiMocks(page, overrides = {}) {
     };
     return route.fulfill(json(filtered));
   });
+  // The Competitors page loads the saved watchlist on mount; an empty one by default.
+  await page.route(/\/api\/competitors\/posts\/watch(\?.*)?$/, (route) => route.fulfill(json({ tracked: [], count: 0 })));
   await page.route(/\/api\/health\/detail(\?.*)?$/, (route) => route.fulfill(json(HEALTH_RESPONSE)));
   await page.route(/\/api\/settings(\?.*)?$/, (route) => route.fulfill(json({ competitors: [], keys: {} })));
   await page.route(/\/api\/dashboard(\?.*)?$/, (route) => route.fulfill(json({ recent: [], stats: {} })));

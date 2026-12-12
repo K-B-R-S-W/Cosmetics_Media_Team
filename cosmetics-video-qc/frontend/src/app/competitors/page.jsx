@@ -116,6 +116,19 @@ export default function CompetitorIntelligencePage() {
   const [detailsPost, setDetailsPost] = useState(null);
   // P13: which posts are on the growth watchlist (ids only; the API is the source of truth).
   const [trackedPostIds, setTrackedPostIds] = useState(() => new Set());
+  // Load the saved watchlist once, so "Tracking" survives a refresh or a tab switch.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/competitors/posts/watch")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => {
+        if (cancelled || !json || !Array.isArray(json.tracked)) return;
+        // Merge, never replace: a toggle made while this was loading must survive.
+        setTrackedPostIds((previous) => new Set([...previous, ...json.tracked.map((row) => String(row.post_id))]));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   // P6 STEP 2g: the organic tab reuses the ONE shared competitor picker.
   const [organicSelection, setOrganicSelection] = useState(allSelection());
   const [posts, setPosts] = useState([]);
