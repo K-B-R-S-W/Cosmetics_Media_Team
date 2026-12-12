@@ -7,7 +7,6 @@ import { normalizeOptionalChecks } from "@/lib/optionalChecks";
 import { duplicateJobPayload, findDuplicateActiveJobInDb } from "@/lib/duplicateJob";
 import {
   isStorageConfigured,
-  validateUploadRequest,
   verifyUploadedObject,
 } from "../../../lib/s3Server.js";
 

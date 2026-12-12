@@ -78,6 +78,11 @@ export async function GET(request, { params }) {
       .eq("job_id", jobId)
       .order("created_at", { ascending: true });
 
+    if (findingsErr) {
+      // Fall back to the stored report JSON, but leave a trace instead of hiding it.
+      console.error("[analyze/report] findings query failed:", findingsErr.code || "unknown");
+    }
+
     let findings = [];
     if (findingsRows && findingsRows.length > 0) {
       findings = findingsRows.map(mapFindingRow);
