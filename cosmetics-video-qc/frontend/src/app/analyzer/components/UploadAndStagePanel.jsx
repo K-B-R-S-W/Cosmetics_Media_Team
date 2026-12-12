@@ -101,37 +101,7 @@ export default function UploadAndStagePanel({
 
         <div className="upload-footer-bar" data-testid="upload-footer-bar">
           <div className="upload-file-summary" data-testid="upload-file-summary">
-            {selectedFile ? (
-              <>
-                <span style={{ fontSize: "12px", fontWeight: "700", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={selectedFile.name}>
-                  {selectedFile.name}
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                  {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB
-                </span>
-                <button
-                  type="button"
-                  data-testid="upload-change-file"
-                  onClick={() => {
-                    const input = document.createElement("input");
-                    input.type = "file";
-                    input.accept = "video/mp4,video/quicktime";
-                    input.onchange = (e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        onSelectFile(e.target.files[0]);
-                      }
-                    };
-                    input.click();
-                  }}
-                  style={{
-                    fontSize: "11px", fontWeight: "700", color: "var(--accent-cyan)",
-                    background: "transparent", border: "none", padding: 0, cursor: "pointer",
-                  }}
-                >
-                  Change
-                </button>
-              </>
-            ) : (
+            {!selectedFile && (
               <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>No video selected</span>
             )}
           </div>
