@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Clock, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Clock, EyeOff, RefreshCw, Undo2 } from "lucide-react";
 
 import { formatCompact } from "@/lib/leaderboard";
 import { formatDelta, formatGrowthCount } from "@/lib/postGrowth";
@@ -20,6 +21,8 @@ import GrowthDialog from "./GrowthDialog";
 const METRICS = ["views", "likes", "comments", "shares"];
 const WINDOWS = ["7", "30"];
 const STALE_READING_MS = 14 * 24 * 3600 * 1000;
+const DEFAULT_LIMIT = 10;
+const EXPANDED_LIMIT = 30;
 
 function formatShortDayMonth(iso) {
   if (!iso) return null;
@@ -53,6 +56,15 @@ function rangeBadgeStyle(position) {
   if (position === "above") return { color: "#a5f3fc", borderColor: "rgba(34,211,238,0.4)" };
   if (position === "below") return { color: "#fcd34d", borderColor: "rgba(251,191,36,0.35)" };
   return { color: "var(--text-muted)", borderColor: "var(--border-subtle)" };
+}
+
+function chipStyle(active) {
+  return {
+    fontSize: "10px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", cursor: "pointer", whiteSpace: "nowrap",
+    background: active ? "rgba(34,211,238,0.16)" : "transparent",
+    border: `1px solid ${active ? "rgba(34,211,238,0.4)" : "var(--border-subtle)"}`,
+    color: active ? "#a5f3fc" : "var(--text-muted)",
+  };
 }
 
 function growthX(from, to) {
@@ -122,15 +134,41 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   const [openLinked, setOpenLinked] = useState(null);
   const [history, setHistory] = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [trackedOnly, setTrackedOnly] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [hideError, setHideError] = useState(null);
+
+  const rowLimit = expanded ? EXPANDED_LIMIT : DEFAULT_LIMIT;
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch(`/api/dashboard/growth?metric=${metric}`);
+      const query = new URLSearchParams({ metric, limit: String(rowLimit) });
+      if (trackedOnly) query.set("tracked", "1");
+      if (showHidden) query.set("hidden", "1");
+      const response = await fetch(`/api/dashboard/growth?${query.toString()}`);
       if (response.ok) setGrowth(await response.json());
     } catch (_) {
       // Keep the last numbers rather than blanking the card.
     }
-  }, [metric]);
+  }, [metric, rowLimit, trackedOnly, showHidden]);
+
+  // Hide (or restore) one post. Non-destructive: it only writes a marker row.
+  const setPostHidden = async (mover, hide) => {
+    setHideError(null);
+    try {
+      const response = await fetch("/api/dashboard/growth/hide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId: mover.postId, hide }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(json.error || "Could not update the list");
+      await load();
+    } catch (error) {
+      setHideError(error.message);
+    }
+  };
 
   const loadLinked = useCallback(async () => {
     try {
@@ -221,6 +259,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
   };
 
   const hasHistory = (growth?.postsWithHistory || 0) > 0 && shownMovers.length > 0;
+  const totalWithHistory = growth?.totalWithHistory ?? growth?.postsWithHistory ?? 0;
   const refreshRunning = refresh.state === "running";
   const lastRefreshed = refresh.lastRefreshedAt || meta.asOf || null;
 
@@ -377,8 +416,8 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
         <p data-testid="growth-status" style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "8px" }}>
-          {growth.postsWithHistory > 0
-            ? `${growth.postsWithHistory} tracked post${growth.postsWithHistory === 1 ? "" : "s"} have 2+ readings; growth updates after the next scan or refresh.`
+          {totalWithHistory > 0
+            ? `${showHidden ? "Hidden: " : ""}${totalWithHistory}${growth.capped ? "+" : ""} post${totalWithHistory === 1 ? " has" : "s have"} 2+ readings${trackedOnly ? " on your watchlist" : ""}; showing the top ${Math.min(shownMovers.length, totalWithHistory)} movers. Growth updates after the next scan or refresh.`
             : "No tracked post has 2+ readings yet; growth appears after the next scan or refresh."}
         </p>
         <div style={{ display: "flex", gap: "4px" }}>
@@ -399,9 +438,41 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
         </div>
       </div>
 
+      <style>{`
+        .growth-row-wrap { position: relative; flex-shrink: 0; }
+        .growth-hide-btn { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid transparent; background: rgba(0,0,0,0.35); color: var(--text-muted); cursor: pointer; opacity: 0.55; transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease; }
+        .growth-row-wrap:hover .growth-hide-btn, .growth-hide-btn:focus-visible { opacity: 1; }
+        .growth-hide-btn:hover { color: #fff; background: rgba(244,63,94,0.28); border-color: rgba(244,63,94,0.45); }
+        @media (prefers-reduced-motion: reduce) { .growth-hide-btn { transition: none; } }
+      `}</style>
+      <div data-testid="growth-filters" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginTop: "8px" }}>
+        <button type="button" aria-pressed={trackedOnly} data-testid="growth-filter-tracked" title="Only posts you added with Track growth on the Competitors page"
+          onClick={() => setTrackedOnly((value) => !value)} style={chipStyle(trackedOnly)}>
+          Tracked only ({growth.watchedCount || 0})
+        </button>
+        <button type="button" aria-pressed={showHidden} data-testid="growth-filter-hidden" title="Posts you hid from this list; restore them here"
+          onClick={() => setShowHidden((value) => !value)} style={chipStyle(showHidden)}>
+          Hidden ({growth.hiddenCount || 0})
+        </button>
+        {totalWithHistory > DEFAULT_LIMIT && (
+          <button type="button" data-testid="growth-show-more" onClick={() => setExpanded((value) => !value)} style={chipStyle(false)}>
+            {expanded ? "Show top 10" : `Show top ${Math.min(EXPANDED_LIMIT, totalWithHistory)}`}
+          </button>
+        )}
+        <Link href="/competitors" data-testid="growth-add-posts" style={{ fontSize: "10px", fontWeight: 700, color: "#a5f3fc", textDecoration: "none", marginLeft: "auto" }}>
+          Track more posts
+        </Link>
+      </div>
+      <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "6px", lineHeight: 1.45 }}>
+        Every scanned post is measured. &quot;Tracked&quot; means on your watchlist (Competitors, Track growth), which Refresh re-reads first.
+      </p>
+      {hideError && (
+        <p role="alert" data-testid="growth-hide-error" style={{ fontSize: "10px", color: "#fca5a5", marginTop: "6px" }}>{hideError}</p>
+      )}
+
       {!hasHistory ? (
         <p data-testid="growth-empty" style={{ marginTop: "14px", fontSize: "11px", color: "var(--text-muted)" }}>
-          Growth appears after the next scan or refresh.
+          {showHidden ? "No hidden posts." : trackedOnly ? "None of your tracked posts has 2+ readings yet." : "Growth appears after the next scan or refresh."}
         </p>
       ) : (
         <div style={{ position: "relative", marginTop: "10px" }}>
@@ -415,8 +486,8 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
               const spanText = spanLabel(mover, windowDays);
               const staleText = staleReadingLabel(mover.toAt);
               return (
+              <div key={mover.postId} className="growth-row-wrap" data-testid="growth-row-wrap">
               <button
-                key={mover.postId}
                 type="button"
                 onClick={() => openHistory(mover)}
                 className="growth-mover-row"
@@ -458,6 +529,17 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
                 </div>
                 <span style={{ fontSize: "10px", color: "var(--text-muted)", whiteSpace: "nowrap", justifySelf: "end", fontVariantNumeric: "tabular-nums" }}>{growthX(mover.from, mover.to)}</span>
               </button>
+              <button
+                type="button"
+                className="growth-hide-btn"
+                data-testid={showHidden ? "growth-restore" : "growth-hide"}
+                aria-label={`${showHidden ? "Restore" : "Hide"} ${mover.competitor || "post"} ${showHidden ? "in" : "from"} Post Growth`}
+                title={showHidden ? "Restore to the list" : "Hide from this list (nothing is deleted)"}
+                onClick={() => setPostHidden(mover, !showHidden)}
+              >
+                {showHidden ? <Undo2 size={12} /> : <EyeOff size={12} />}
+              </button>
+              </div>
               );
             })}
           </div>
