@@ -271,7 +271,7 @@ function BrandRow({ brand, open, onToggle }) {
   const rank = brand.our_rank ? `we are #${brand.our_rank} of ${brand.stores_carrying}` : "not carried";
   const biggest = Math.max(1, ...brand.stores.map((store) => store.total || store.in_stock + store.out_of_stock || 0));
   return (
-    <div className="pid-brand-row" data-open={open ? "true" : "false"} style={{ borderTop: "1px solid var(--border-subtle)" }}>
+    <div className="pid-brand-row" data-open={open ? "true" : "false"} style={{ borderTop: "1px solid var(--border-subtle)", flex: "1 1 auto", display: "flex", flexDirection: "column", justifyContent: "center" }}>
       <button
         type="button"
         className="pid-brand-btn"
@@ -465,7 +465,7 @@ export default function ProductIntelDashboardSection() {
             {brands.length === 0 ? (
               <Empty>No priority-brand matches yet.</Empty>
             ) : (
-              <div>
+              <div data-testid="pi-brand-list" style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", minHeight: 0 }}>
                 {brands.map((brand) => (
                   <BrandRow
                     key={brand.brand}
@@ -492,11 +492,11 @@ export default function ProductIntelDashboardSection() {
             {storeGaps.length === 0 ? (
               <Empty>Not enough verified pairs per store yet.</Empty>
             ) : (
-              <div style={{ display: "grid", gap: "4px" }}>
+              <div data-testid="pi-gap-list" style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", minHeight: 0 }}>
                 {storeGaps.map((row) => {
                   const cheaper = row.median_gap_pct < 0;
                   return (
-                    <div key={row.store} className="pid-gap-row" style={{ display: "grid", gap: "6px", minWidth: 0 }}>
+                    <div key={row.store} className="pid-gap-row" style={{ display: "grid", gap: "6px", minWidth: 0, flex: "1 1 auto", alignContent: "center" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", gap: "8px", minWidth: 0 }}>
                         <span style={{ color: "#fff", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
                           {row.store}
