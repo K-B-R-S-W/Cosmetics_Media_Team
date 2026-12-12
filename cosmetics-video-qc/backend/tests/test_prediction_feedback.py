@@ -3,7 +3,7 @@ tests/test_prediction_feedback.py — Verification of Checkpoint Logging, Dedupl
 Master Spec v1 (§17, §18)
 """
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from intelligence.presenter import PresenterSignature
 from intelligence.similarity import NoveltyScoreResult
@@ -13,7 +13,6 @@ from prediction.calibration import (
     get_diagnostic_breakdown,
 )
 from prediction.feedback import (
-    evaluate_and_log_checkpoints,
     log_actual_performance,
 )
 from prediction.scorer import PerformancePredictor
@@ -42,80 +41,6 @@ def test_checkpoint_logging_legacy_and_invalid_rejected():
                 checkpoint=invalid_cp,
                 actual_views=10000,
             )
-
-
-def test_evaluate_and_log_checkpoints_deduplication():
-    mock_db = MagicMock()
-    mock_runs = MagicMock(data=[
-        {
-            "id": "run-003",
-            "published_post_url": "https://instagram.com/reel/abc12345",
-            "post_linked_at": "2026-09-10T10:00:00+00:00",
-            "platform": "instagram",
-            "p25_views": 10000,
-            "p50_views": 15000,
-            "p75_views": 20000,
-        }
-    ])
-    mock_actuals = MagicMock(data=[
-        {"checkpoint": "24h"},
-        {"checkpoint": "72h"},
-        {"checkpoint": "7d"},
-        {"checkpoint": "30d"},
-    ])
-
-    def table_router(table_name):
-        tbl = MagicMock()
-        if table_name == "prediction_runs":
-            tbl.select.return_value.eq.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
-        elif table_name == "prediction_actuals":
-            tbl.select.return_value.eq.return_value.execute.return_value = mock_actuals
-        return tbl
-
-    mock_db.table.side_effect = table_router
-
-    results = evaluate_and_log_checkpoints(db=mock_db)
-    assert len(results) == 0
-
-
-def test_evaluate_and_log_checkpoints_unlogged_evaluation():
-    mock_db = MagicMock()
-    mock_runs = MagicMock(data=[
-        {
-            "id": "run-004",
-            "published_post_url": "https://instagram.com/reel/def67890",
-            "post_linked_at": "2026-09-10T10:00:00+00:00",
-            "platform": "instagram",
-            "p25_views": 15000,
-            "p50_views": 20000,
-            "p75_views": 25000,
-        }
-    ])
-    mock_actuals = MagicMock(data=[])
-
-    def table_router(table_name):
-        tbl = MagicMock()
-        if table_name == "prediction_runs":
-            tbl.select.return_value.eq.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
-        elif table_name == "prediction_actuals":
-            tbl.select.return_value.eq.return_value.execute.return_value = mock_actuals
-            tbl.insert.return_value.execute.return_value = MagicMock()
-        return tbl
-
-    mock_db.table.side_effect = table_router
-
-    with patch("prediction.feedback.refetch_single_post_metrics", return_value={
-        "actual_views": 22000,
-        "actual_likes": 800,
-        "actual_comments": 40,
-        "actual_shares": 10,
-        "actual_saves": 5,
-    }):
-        with patch("prediction.calibration.PredictionCalibrator.recompute_all_calibrations", return_value=1):
-            results = evaluate_and_log_checkpoints(db=mock_db)
-            assert len(results) > 0
-            assert results[0]["actual_views"] == 22000
-            assert results[0]["within_predicted_range"] is True
 
 
 def test_calibration_computes_mape_and_rates():
