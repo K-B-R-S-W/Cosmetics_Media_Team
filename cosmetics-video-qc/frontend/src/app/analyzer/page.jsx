@@ -7,7 +7,7 @@ import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
 import StartingNote from "../components/StartingNote";
 import PageStatus from "../components/PageStatus";
-import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress } from "@/lib/analyzerStages";
+import { mapStageNameToIndex, resolvePipelineDisplay, creepProgress, stageAlignedBarPct } from "@/lib/analyzerStages";
 import { forecastDisplayState } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
@@ -758,6 +758,15 @@ export default function AnalyzerPage() {
   const pipelineActive = Boolean(activeJobId) || analysisCompleted;
   const shownProgress = pipelineActive ? displayPct : progressPct;
   const shownProgressPct = Math.max(0, Math.floor(shownProgress));
+  // The bar fills only the active stage's slice of the rail; the % label above
+  // it keeps showing the job's overall progress.
+  const stageBarPct = stageAlignedBarPct({
+    stageIndex,
+    workerPct: displayPct,
+    uploadPct: progressPct,
+    completed: analysisCompleted,
+    uploading: !pipelineActive,
+  });
 
   return (
     <div>
@@ -926,6 +935,7 @@ export default function AnalyzerPage() {
         stageIndex={stageIndex}
         shownProgress={shownProgress}
         shownProgressPct={shownProgressPct}
+        stageBarPct={stageBarPct}
         analysisCompleted={analysisCompleted}
         stopLabel="Stop Analysis"
         onSetIsDragging={setIsDragging}

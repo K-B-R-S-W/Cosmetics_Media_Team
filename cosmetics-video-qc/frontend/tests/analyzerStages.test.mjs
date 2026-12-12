@@ -122,3 +122,30 @@ test("the circle states are done, active, or pending", () => {
   assert.equal(stageCircleState(4, options), "pending");
   assert.equal(stageCircleState(3, { currentIndex: 3, analyzing: false }), "idle");
 });
+
+import { stageAlignedBarPct } from "../src/lib/analyzerStages.js";
+
+test("stageAlignedBarPct keeps the bar inside the active stage's slice", () => {
+  // 8 slices of 12.5. Upload bytes at 84% stay in slice 1 (<12.5), never 84% of the bar.
+  const upload = stageAlignedBarPct({ stageIndex: 0, uploadPct: 84, uploading: true });
+  assert.ok(upload > 0 && upload < 12.5);
+  // Transcription (stage 2) at worker 44% fills only slice 3 (25-37.5).
+  const trans = stageAlignedBarPct({ stageIndex: 2, workerPct: 44 });
+  assert.ok(trans >= 25 && trans < 37.5, String(trans));
+  // Never reaches the next slice boundary until the stage changes.
+  for (let stage = 0; stage < 8; stage += 1) {
+    const full = stageAlignedBarPct({ stageIndex: stage, workerPct: 100, uploadPct: 100 });
+    assert.ok(full < ((stage + 1) / 8) * 100, `stage ${stage} reached the next slice`);
+  }
+});
+
+test("stageAlignedBarPct is monotonic across stages and 100 only when completed", () => {
+  let previous = -1;
+  for (const [stageIndex, workerPct] of [[1, 0], [1, 14], [2, 30], [2, 44], [3, 45], [3, 65], [4, 70], [5, 85], [6, 90], [7, 95]]) {
+    const value = stageAlignedBarPct({ stageIndex, workerPct });
+    assert.ok(value >= previous, `went backwards at stage ${stageIndex}/${workerPct}`);
+    previous = value;
+  }
+  assert.ok(previous < 100);
+  assert.equal(stageAlignedBarPct({ stageIndex: 7, workerPct: 100, completed: true }), 100);
+});
