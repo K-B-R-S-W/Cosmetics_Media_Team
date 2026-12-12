@@ -1,0 +1,8 @@
+# Voice vs music separation (preprocessor/voice_music.py). WORKER IMAGE ONLY.
+#
+# Kept out of requirements.txt / requirements.lock on purpose: deploy.sh installs the lock on
+# another host, and this adds roughly 1 GB (CPU torch) that host never uses. Dockerfile.worker
+# installs this file with the CPU-only PyTorch index so the CUDA build is never pulled.
+# The feature stays off until AUDIO_VOICE_MUSIC_SEPARATION=on is set on the worker.
+torch==2.10.0+cpu
+demucs==4.1.0

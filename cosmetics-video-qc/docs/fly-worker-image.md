@@ -35,13 +35,14 @@ The process is `python -m worker.runner` started from `backend/`
 | Model / sensor | Loaded at process start? | Where it comes from |
 | --- | --- | --- |
 | YAMNet (music detection) | **No.** Lazy on the first music-detection call in `backend/music/detector.py` (`_load_yamnet`). | `tensorflow_hub` `hub.load("https://tfhub.dev/google/yamnet/1")`. The image runs the same load at build time with `TFHUB_CACHE_DIR=/opt/tfhub_modules`, so the runtime reads the baked cache and makes no model download. |
+| demucs `htdemucs` (voice vs music separation) | **No.** Lazy, and only when `AUDIO_VOICE_MUSIC_SEPARATION=on` (default `off`). `backend/preprocessor/voice_music.py`. | `adefossez/HTDemucs` from the Hugging Face Hub (about 170 MB), baked into the image under `HF_HOME=/opt/hf_cache` at build; `HF_HUB_OFFLINE=1` afterwards, so a running worker never downloads it. CPU-only `torch==2.10.0+cpu` and `demucs==4.1.0` come from `backend/requirements-voice.txt` (not from the lock, which `deploy.sh` also installs elsewhere). About 12 s of CPU per 27 s clip on 4 threads (measured on a dev machine, not on Fly); videos over `AUDIO_VOICE_MUSIC_MAX_SEC` (180) are skipped. When it is off or unavailable the report says "not measured". |
 | OCR / on-screen text | No local model. | Gemini API (`preprocessor/ocr_facts.py`), image stills sent per frame. |
 | Speech transcription | No local model. | Gemini API (`preprocessor/transcribe.py`); audio is sent inline or through the Files API. |
 | Scene detection | No local model. | OpenCV / PySceneDetect. |
 | Embeddings | No local model. | Gemini embedding API. |
 | Song recognition | Optional external API. | ACRCloud / RapidAPI when configured; otherwise the existing fallback behaviour. |
 
-No other local weights are downloaded by this worker.
+No other local weights are downloaded by this worker. (The demucs weights above are downloaded once, at image build.)
 
 ### Does the missing `tensorflow_hub` locally force the image to install it?
 
@@ -136,7 +137,9 @@ ADYNTEL_MAX_CREDITS_PER_CHECK
 
 DAILY_BUDGET_USD
 CLASSIFIER_CONFIDENCE_THRESHOLD
-AUDIO_VOICE_MUSIC_MIN_DIFF_DB
+AUDIO_VOICE_MUSIC_SEPARATION
+AUDIO_VOICE_MUSIC_MAX_SEC
+AUDIO_VOICE_MUSIC_THREADS
 QC_AI_FINDINGS
 SCENE_THRESHOLD
 RULES_JSON_PATH
