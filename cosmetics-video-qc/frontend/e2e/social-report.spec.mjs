@@ -9,7 +9,6 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { installApiMocks, watchErrors, assertNoErrors } from "./support/mockApi.mjs";
 import { shot } from "./support/shots.mjs";
@@ -23,12 +22,8 @@ const OUT_DIR = path.resolve("test-results", "social-report-pdf");
 const PDF_FILE = path.join(OUT_DIR, "social-report.pdf");
 const PYTHON = process.env.PYTHON || "python";
 
-// A real HTTP server for the PDF, like the presigned storage URL in production: a download
-// started from a new tab is not interceptable by page.route, so it must be a real URL.
-let pdfServer = null;
-let pdfUrl = "";
 let pdfBuilt = false;
-test.beforeAll(async () => {
+test.beforeAll(() => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   try {
     execFileSync(PYTHON, ["scripts/social_report_fixture.py", "build", PDF_FILE, "--commentary"], { cwd: BACKEND, stdio: "pipe" });
@@ -36,20 +31,6 @@ test.beforeAll(async () => {
   } catch {
     pdfBuilt = false;
   }
-  if (!pdfBuilt) return;
-  pdfServer = http.createServer((request, response) => {
-    response.writeHead(200, {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="social-report-${lastFullMonth()}.pdf"`,
-      "Access-Control-Allow-Origin": "*",
-    });
-    response.end(fs.readFileSync(PDF_FILE));
-  });
-  await new Promise((resolve) => pdfServer.listen(0, "127.0.0.1", resolve));
-  pdfUrl = `http://127.0.0.1:${pdfServer.address().port}/social-report.pdf`;
-});
-test.afterAll(async () => {
-  if (pdfServer) await new Promise((resolve) => pdfServer.close(resolve));
 });
 
 const dashboard = {
@@ -104,9 +85,15 @@ async function mockReportsApi(page, opts = {}) {
     state.step = 0;
     return route.fulfill(json({ report: view(row) }));
   });
-  await page.route(/\/api\/competitors\/kpi\/reports\/[^/]+\/pdf$/, (route) => route.fulfill(json({
-    pdfAvailable: true, url: pdfUrl, downloadName: `social-report-${state.rows[0]?.month || "x"}.pdf`,
-  })));
+  await page.route(/\/api\/competitors\/kpi\/reports\/[^/]+\/file$/, (route) => {
+    if (opts.fileFails) return route.fulfill(json({ error: "This PDF has expired and is no longer stored. Generate the report again." }, 409));
+    return route.fulfill({
+      status: 200,
+      contentType: "application/pdf",
+      headers: { "Content-Disposition": "attachment; filename=\"social-report.pdf\"" },
+      body: fs.readFileSync(PDF_FILE),
+    });
+  });
   return state;
 }
 
@@ -210,6 +197,18 @@ test.describe("Report dialog", () => {
     await expect(page.getByTestId("social-report-generate")).toHaveText(/Generate again/);
     await shot(page, "social-report", "dialog-failed");
     await assertNoErrors(errors, "the failed state");
+  });
+
+  test("a download that fails says why instead of doing nothing", async ({ page }) => {
+    await mockDashboard(page);
+    await mockReportsApi(page, {
+      fileFails: true,
+      rows: [{ id: "00000000-0000-4000-8000-0000000000cc", month: lastFullMonth(), status: "completed", createdAt: new Date().toISOString() }],
+    });
+    await page.goto("/");
+    await page.getByTestId("social-report-open").click();
+    await page.getByTestId("social-report-download").click();
+    await expect(page.getByTestId("social-report-action-error")).toContainText("no longer stored");
   });
 
   test("a worker that cannot start is explained, not hidden", async ({ page }) => {
