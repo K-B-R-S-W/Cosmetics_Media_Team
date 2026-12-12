@@ -43,7 +43,8 @@ def test_every_listed_check_has_the_documented_defaults():
         "hard_clipping": ("must_fix", {"min_events": 5, "plateau_min_samples": 3,
                                        "sample_abs": 0.999, "plateau_span": 0.002}),
         "silence": ("recommended", {"min_seconds": 2.0, "noise_db": -35}),
-        "black_frames": ("must_fix", {"min_seconds": 1.0, "detect_seconds": 0.5, "pic_th": 0.98}),
+        "black_frames": ("must_fix", {"min_seconds": 1.0, "detect_seconds": 0.5, "pic_th": 0.98,
+                                       "content_luma_max": 64}),
         "freeze_frames": ("recommended", {"min_seconds": 4.0, "noise_db": -60}),
         "aspect_ratio": ("must_fix", {"expected_aspect_ratios": ["9:16"], "tolerance": 0.02}),
         "resolution": ("recommended", {"min_width": 720}),
@@ -265,3 +266,61 @@ def test_check_config_raises_for_an_unknown_id():
         return
     raise AssertionError("an unknown check id must raise CheckUnavailable")
 
+
+
+# --------------------------------------------------------------------------- #
+# black frames: a dark end card with a logo is not black
+# --------------------------------------------------------------------------- #
+def _ymax_stderr(values, step=0.2):
+    lines = []
+    for index, value in enumerate(values):
+        lines.append(f"[Parsed_metadata_4 @ 0x1] frame:{index}    pts:{index}       pts_time:{index * step:g}")
+        lines.append(f"[Parsed_metadata_4 @ 0x1] lavfi.signalstats.YMAX={value}")
+    return "\n".join(lines)
+
+
+def test_ymax_samples_are_parsed():
+    samples = qc_checks.parse_ymax_samples(_ymax_stderr([190, 41]))
+    assert samples == [(0.0, 190.0), (0.2, 41.0)]
+
+
+def test_logo_card_is_not_black_but_a_real_black_tail_is():
+    logo = qc_checks.parse_ymax_samples(_ymax_stderr([190] * 12 + [41]))
+    runs = qc_checks.truly_black_runs(logo, 29.28, 31.99, 64.0)
+    assert sum(b - a for a, b in runs) < 1.0  # only the faded last frame
+
+    black = qc_checks.parse_ymax_samples(_ymax_stderr([3] * 8))
+    assert qc_checks.truly_black_runs(black, 10.0, 11.6, 64.0) == [(10.0, 11.6)]
+
+
+def _black_context(monkeypatch, ymax_values):
+    def fake_filter(video_path, filter_args):
+        if any("blackdetect" in arg for arg in filter_args):
+            return "[blackdetect @ 0x1] black_start:29.279 black_end:31.99 black_duration:2.711"
+        return _ymax_stderr(ymax_values)
+
+    monkeypatch.setattr(qc_checks, "_filter_stderr", fake_filter)
+    config = load_thresholds()
+    return qc_checks._Context("clip.mp4", {}, config)
+
+
+def test_black_check_ignores_a_logo_end_card(monkeypatch):
+    context = _black_context(monkeypatch, [190] * 13 + [41])
+    assert qc_checks.check_black_frames(context) == []
+
+
+def test_black_check_still_flags_real_black(monkeypatch):
+    context = _black_context(monkeypatch, [2] * 14)
+    issues = qc_checks.check_black_frames(context)
+    assert len(issues) == 1
+
+
+def test_black_check_falls_back_to_blackdetect_when_the_probe_fails(monkeypatch):
+    def fake_filter(video_path, filter_args):
+        if any("blackdetect" in arg for arg in filter_args):
+            return "[blackdetect @ 0x1] black_start:5 black_end:7 black_duration:2"
+        raise CheckUnavailable("probe failed")
+
+    monkeypatch.setattr(qc_checks, "_filter_stderr", fake_filter)
+    context = qc_checks._Context("clip.mp4", {}, load_thresholds())
+    assert len(qc_checks.check_black_frames(context)) == 1

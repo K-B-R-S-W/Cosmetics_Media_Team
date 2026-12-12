@@ -1027,3 +1027,72 @@ def test_the_suggestions_present_parity_case_keeps_the_pdf_verdict():
 
 
 
+
+
+# --------------------------------------------------------------------------- #
+# measured-facts verification gate
+# --------------------------------------------------------------------------- #
+def _sugg(agent, title, evidence, start, end):
+    return {
+        "agent": agent, "title": title, "evidence": evidence,
+        "timestamp_start_sec": start, "timestamp_end_sec": end,
+    }
+
+
+def test_overexposure_claim_is_dropped_when_the_video_never_gets_that_bright():
+    from agents.ai_suggestions import verify_suggestions_against_measurements as verify
+
+    items = [_sugg("visual", "Reduce exposure on the white box", "The box is overexposed", 9.3, 14.0)]
+    dropped = {}
+    assert verify(items, dropped, brightness_probe=lambda s, e: 226.0) == []
+    assert dropped["visual"]["contradicted_by_measurement"] == 1
+    assert verify(items, {}, brightness_probe=lambda s, e: 255.0) == items
+    assert verify(items, {}, brightness_probe=lambda s, e: None) == items  # cannot measure: keep
+
+
+def test_pause_claim_needs_a_measured_silence_in_the_range():
+    from agents.ai_suggestions import verify_suggestions_against_measurements as verify
+
+    items = [_sugg("audio", "Tighten the pauses between announcements", "Dead air of 5 seconds", 4.4, 22.0)]
+    assert verify(items, {}, silence_probe=lambda: []) == []
+    assert verify(items, {}, silence_probe=lambda: [(10.0, 12.0)]) == items
+    assert verify(items, {}, silence_probe=lambda: [(30.0, 32.0)]) == []
+    assert verify(items, {}, silence_probe=lambda: None) == items
+
+
+def test_other_topics_are_never_touched_by_the_gate():
+    from agents.ai_suggestions import verify_suggestions_against_measurements as verify
+
+    items = [_sugg("visual", "Move the ingredient text above the face", "Text overlaps the face", 3.0, 5.0)]
+    assert verify(items, {}, brightness_probe=lambda s, e: 10.0, silence_probe=lambda: []) == items
+
+
+def test_same_exposure_topic_from_two_reviewers_merges():
+    from agents.ai_suggestions import dedupe_ai_suggestions
+
+    visual = _sugg("visual", "Reduce exposure or highlights on the white product box",
+                   "From 9.3s to 14.0s the box is overexposed", 9.3, 14.0)
+    brand = _sugg("brand", "Adjust the exposure on the Medicube packaging",
+                  "Between 0:10 and 0:14 the box is overexposed", 10.0, 14.0)
+    merged = dedupe_ai_suggestions([visual, brand])
+    assert len(merged) == 1
+    assert merged[0]["agent"] == "visual"
+    assert merged[0]["also_flagged_by"] == ["brand"]
+
+
+def test_ocr_prompt_version_falls_back_to_the_sensor_hash():
+    from worker.orchestrator import _StageAudit
+
+    audit = _StageAudit()
+    audit.start("ocr")
+    audit.finish("ocr", 12.0, True)
+    audit.prompt_versions["ocr"] = "a1b2c3d4"
+    row = audit.to_dict([], "2026-12-12T08:00:00+00:00", "2026-12-12T08:01:00+00:00")["stages"]["ocr"]
+    assert row["prompt_version"] == "a1b2c3d4"
+
+    # A prompt text that did reach the sink wins over the fallback.
+    audit.note_prompt("real prompt")
+    audit.current = "ocr"
+    audit.prompts["ocr"] = ["real prompt"]
+    row = audit.to_dict([], "x", "y")["stages"]["ocr"]
+    assert row["prompt_version"] != "a1b2c3d4"

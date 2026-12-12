@@ -237,3 +237,35 @@ def test_a_video_that_cannot_be_read_returns_seven_unmeasured_metrics(tmp_path):
         assert row["detail"] == "not measured"
     assert isinstance(result["seconds"], float)
     assert result["resolution"] == {"width": None, "height": None, "fps": None}
+
+
+# --------------------------------------------------------------------------- #
+# camera shake rating (cuts from eval/shake_calibration.py)
+# --------------------------------------------------------------------------- #
+def test_shake_rating_cuts_sit_between_the_calibration_measurements():
+    from preprocessor.video_quality import shake_rating
+
+    # Real clips measured 0.00-0.24 %; known wobble measured 0.33 / 0.48 / 0.92 / 1.87 %.
+    assert shake_rating(0.0) == "Excellent"
+    assert shake_rating(0.24) == "Excellent"
+    assert shake_rating(0.33) == "Good"
+    assert shake_rating(0.48) == "Good"
+    assert shake_rating(0.92) == "Fair"
+    assert shake_rating(1.87) == "Poor"
+    # boundaries belong to the worse band
+    assert shake_rating(0.30) == "Good"
+    assert shake_rating(0.60) == "Fair"
+    assert shake_rating(1.20) == "Poor"
+
+
+def test_a_steady_clip_is_rated_and_a_jittering_clip_rates_worse(short_clip):
+    order = ["Excellent", "Good", "Fair", "Poor"]
+    steady = _derive(short_clip, "steady_rated.mp4", filters="crop=w=1000:h=1000:x=40:y=460")
+    jitter = _derive(
+        short_clip, "jitter_rated.mp4",
+        filters="crop=w=1000:h=1000:x=40+30*sin(2*PI*t*5):y=460+30*sin(2*PI*t*3)",
+    )
+    steady_row = _metric(measure_quality(steady), "camera_shake")
+    jitter_row = _metric(measure_quality(jitter), "camera_shake")
+    assert steady_row["rating"] in order and jitter_row["rating"] in order
+    assert order.index(jitter_row["rating"]) >= order.index(steady_row["rating"])

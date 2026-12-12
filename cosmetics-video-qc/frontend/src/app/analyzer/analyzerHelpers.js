@@ -384,3 +384,26 @@ export function groupEarlierVideos(earlierVideos = []) {
     };
   });
 }
+
+// Run details: the stored UTC ISO time as a short Sri Lanka local time.
+export function formatRunTime(raw) {
+  if (!raw || typeof raw !== "string") return "unknown";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "unknown";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Colombo",
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).formatToParts(parsed);
+  const get = (type) => parts.find((part) => part.type === type)?.value || "";
+  return `${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")}:${get("second")} (Sri Lanka)`;
+}
+
+export function formatRunElapsed(startRaw, endRaw) {
+  const start = new Date(startRaw || "").getTime();
+  const end = new Date(endRaw || "").getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  const total = Math.round((end - start) / 1000);
+  const minutes = Math.floor(total / 60);
+  return minutes > 0 ? `${minutes}m ${String(total % 60).padStart(2, "0")}s` : `${total}s`;
+}

@@ -298,5 +298,5 @@ test("Optional checks hint names all four platforms and page markup has Stage 5 
   assert.match(pageSrc, /data-testid="timeline-chevron"/);
   assert.match(pageSrc, /Show \$\{reportData\.videoEvents/);
   assert.match(pageSrc, /data-testid="run-details-card"/);
-  assert.match(pageSrc, /noPrompt \? "-" : `prompt \$\{row\.promptVersion\}`/);
+  assert.match(pageSrc, /noPrompt \? "-" : row\.promptVersion === "unknown" \? "prompt not recorded" : `prompt \$\{row\.promptVersion\}`/);
 });

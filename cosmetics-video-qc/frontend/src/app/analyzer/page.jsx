@@ -16,7 +16,7 @@ import { renderNarrativeMarkdown } from "@/lib/forecastNarrative";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
 import { handleUnauthorized } from "@/lib/sessionFetch";
 import { AI_SUGGESTION_LABEL, verdictDisplayForReport, degradedStageCount, unavailableCheckNames, unavailableCheckReasons, intelligenceWarningMessages, presenterWarningMessages, classificationIncomplete, verdictTone } from "@/lib/reportMapping";
-import { ANALYZER_PLATFORMS, ANALYZER_STAGES, REPORT_CARD_GAP, defaultForecastPlatform, normalizeReportPredictions, startedByLabel } from "./analyzerHelpers";
+import { ANALYZER_PLATFORMS, ANALYZER_STAGES, REPORT_CARD_GAP, defaultForecastPlatform, normalizeReportPredictions, startedByLabel, formatRunTime, formatRunElapsed } from "./analyzerHelpers";
 import AiFindersCard from "./components/AiFindersCard";
 import ActiveJobsBanner from "./components/ActiveJobsBanner";
 import AnalyzerDialogs from "./components/AnalyzerDialogs";
@@ -1128,8 +1128,11 @@ export default function AnalyzerPage() {
                   </summary>
                   <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--text-muted)" }}>
                     <div>
-                      started {reportData.runAudit.startedAt || "unknown"}
-                      {" · "}finished {reportData.runAudit.finishedAt || "unknown"}
+                      started {formatRunTime(reportData.runAudit.startedAt)}
+                      {" · "}finished {formatRunTime(reportData.runAudit.finishedAt)}
+                      {formatRunElapsed(reportData.runAudit.startedAt, reportData.runAudit.finishedAt) && (
+                        <>{" · "}took {formatRunElapsed(reportData.runAudit.startedAt, reportData.runAudit.finishedAt)}</>
+                      )}
                       {" · "}git {reportData.runAudit.git || "unavailable"}
                     </div>
                     <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -1155,7 +1158,7 @@ export default function AnalyzerPage() {
                             )}
                           </span>
                           <span data-testid={`run-detail-prompt-${row.stage}`}>
-                            {noPrompt ? "-" : `prompt ${row.promptVersion}`}
+                            {noPrompt ? "-" : row.promptVersion === "unknown" ? "prompt not recorded" : `prompt ${row.promptVersion}`}
                           </span>
                           <span>{row.seconds !== null ? `${row.seconds.toFixed(1)}s` : "unknown"}</span>
                           {/* Step 5: a skipped stage reads "skipped", not "ok". */}

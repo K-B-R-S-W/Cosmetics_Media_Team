@@ -30,6 +30,8 @@ test("formatFindingTimestamp never falls back to 00:00 - 00:03", () => {
   assert.equal(formatFindingTimestamp(undefined, undefined), null);
   assert.equal(formatFindingTimestamp(2.8, 4.2), "00:02 - 00:04");
   assert.equal(formatFindingTimestamp(5.0, 5.0), "00:05");
+  // The end rounds to the nearest second: a 29.28-31.99 s range must read 00:29 - 00:32.
+  assert.equal(formatFindingTimestamp(29.28, 31.99), "00:29 - 00:32");
 });
 
 test("mapAudioLoudness returns lufs_integrated or null, never -14.2 or voice_rms", () => {
@@ -282,4 +284,30 @@ test("the report API preserves insufficient_data and the old fallback tier", () 
   assert.match(source, /competitorMatchTier: prediction\.competitor_match_tier/);
   assert.match(source, /minSample: Number\(prediction\.min_sample/);
   assert.match(source, /confidence:\s*\n\s*predictionInsufficient\s*\n\s*\? null/);
+});
+
+
+test("mapRunAudit puts the stages in pipeline order", () => {
+  const audit = {
+    stages: {
+      reporting: { status: "ok" },
+      ocr: { status: "ok" },
+      preprocessing: { status: "ok" },
+      brand_review: { status: "ok" },
+      something_new: { status: "ok" },
+      qc_judge: { status: "ok" },
+    },
+  };
+  const order = mapRunAudit(audit).stages.map((row) => row.stage);
+  assert.deepEqual(order, ["preprocessing", "ocr", "brand_review", "qc_judge", "reporting", "something_new"]);
+});
+
+import { formatRunTime, formatRunElapsed } from "../src/app/analyzer/analyzerHelpers.js";
+
+test("run details time is Sri Lanka local and shows the elapsed time", () => {
+  assert.equal(formatRunTime("2026-12-12T08:42:53.332062+00:00"), "12 Dec 2026, 14:12:53 (Sri Lanka)");
+  assert.equal(formatRunTime(null), "unknown");
+  assert.equal(formatRunTime("not a date"), "unknown");
+  assert.equal(formatRunElapsed("2026-12-12T08:42:53.332062+00:00", "2026-12-12T08:46:21.712997+00:00"), "3m 28s");
+  assert.equal(formatRunElapsed(null, null), null);
 });

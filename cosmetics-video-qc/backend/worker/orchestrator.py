@@ -21,6 +21,7 @@ from agents.ai_suggestions import (
     ai_finders_max_cost_usd,
     build_ai_suggestions_with_drops,
     dedupe_ai_suggestions,
+    verify_suggestions_against_measurements,
 )
 from agents.audio import review_audio
 from agents.base import (
@@ -70,6 +71,8 @@ from agents.base import GEMINI_ENDPOINT, resolve_model
 from preprocessor.ocr_facts import OcrFactsTask
 from preprocessor.opencv_motion import analyze_camera_and_focus_opencv
 from preprocessor.qc_checks import (
+    measure_peak_brightness,
+    measure_silences,
     optional_check_snapshot,
     resolve_job_config,
     run_qc_checks,
@@ -316,6 +319,9 @@ class _StageAudit:
         self.endpoints: dict[str, str] = {}
         self.skipped: dict[str, str] = {}
         self.prompts: dict[str, list[str]] = {}
+        # A stage that already knows its own prompt hash (the OCR sensor stores it in its
+        # result) but whose prompt text never reached the sink.
+        self.prompt_versions: dict[str, str] = {}
         self.seconds: dict[str, float] = {}
         self.success: dict[str, bool] = {}
         self.degraded: set[str] = set()
@@ -449,7 +455,10 @@ class _StageAudit:
                 "endpoint": self.endpoints.get(stage),
                 # One prompt: the hash of that prompt. Several prompts in one
                 # stage: the hash of the prompt texts in the order they were sent.
-                "prompt_version": prompt_version("".join(prompts)) if prompts else None,
+                "prompt_version": (
+                    prompt_version("".join(prompts)) if prompts
+                    else self.prompt_versions.get(stage)
+                ),
                 "seconds": round(self.seconds.get(stage, 0.0), 3),
                 "status": status,
                 **({"skip_reason": skip_reason} if skip_reason else {}),
@@ -784,6 +793,9 @@ class _OcrStageTask(OcrFactsTask):
             resolve_model("ocr"), provider="gemini", endpoint=GEMINI_ENDPOINT, stage="ocr",
         )
         super()._run()
+        version = (self.result or {}).get("prompt_version") if isinstance(self.result, dict) else None
+        if version:
+            self._audit.prompt_versions["ocr"] = str(version)
 
 
 class _PresenterStageTask:
@@ -968,7 +980,9 @@ class AnalysisOrchestrator:
                 audit.finish(stage, time.perf_counter() - started, success)
                 audit.current = previous
 
-    def _finalize_ai_suggestions(self, artifacts: dict[str, Any]) -> None:
+    def _finalize_ai_suggestions(
+        self, artifacts: dict[str, Any], video_path: str | None = None,
+    ) -> None:
         bucket = artifacts.get("ai_suggestions")
         if not isinstance(bucket, dict):
             return
@@ -981,6 +995,13 @@ class AnalysisOrchestrator:
         # Same defect from several reviewers: keep the first in visual, brand,
         # audio order and record the merge away for the audit. This runs after
         # the per-reviewer cap and before the report is stored.
+        if video_path and Path(video_path).exists():
+            # An AI claim the video's own measurements rule out is not shown.
+            items = verify_suggestions_against_measurements(
+                items, dropped,
+                brightness_probe=lambda start, end: measure_peak_brightness(video_path, start, end or start + 1.0),
+                silence_probe=lambda: measure_silences(video_path),
+            )
         bucket["items"] = dedupe_ai_suggestions(items, dropped)
         if not reasons:
             status, note = "ok", None
@@ -1701,7 +1722,7 @@ class AnalysisOrchestrator:
                 "ai_finder": True,
             })
 
-        self._finalize_ai_suggestions(artifacts)
+        self._finalize_ai_suggestions(artifacts, ctx.video_path)
         return {
             # Step 5: a degraded event pass is not "ok". Without the whole-video
             # upload the timeline only carries OpenCV intervals, so the section must
@@ -1947,7 +1968,7 @@ class AnalysisOrchestrator:
             "checks": dict((artifacts.get("issues") or {}).get("checks") or {}),
         })
         self._attach_evidence_frames(ctx, qc_report["items"], artifacts)
-        self._finalize_ai_suggestions(artifacts)
+        self._finalize_ai_suggestions(artifacts, ctx.video_path)
         return qc_report
 
     def _attach_evidence_frames(
@@ -2620,7 +2641,7 @@ class AnalysisOrchestrator:
         return predictions["tiktok"]
 
     def _run_final_report(self, ctx: JobContext, artifacts: dict[str, Any]) -> dict[str, Any]:
-        self._finalize_ai_suggestions(artifacts)
+        self._finalize_ai_suggestions(artifacts, ctx.video_path)
         qc = artifacts.get("findings", {})
         pred = artifacts.get("prediction")
         verdict = qc.get("verdict", "READY")

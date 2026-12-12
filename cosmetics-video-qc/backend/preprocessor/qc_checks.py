@@ -877,6 +877,109 @@ def check_stream_length_mismatch(context: _Context) -> list[QCIssue]:
 # --------------------------------------------------------------------------- #
 # 3-6. video: black, freeze, aspect, resolution
 # --------------------------------------------------------------------------- #
+_PTS_TIME = re.compile(r"pts_time:\s*(-?[0-9.]+)")
+_YMAX = re.compile(r"lavfi\.signalstats\.YMAX=\s*([0-9.]+)")
+BLACK_PROBE_FPS = 5.0
+# ASSUMPTION: a frame whose brightest pixel is at or below 64/255 (25 %) carries no
+# visible content. The owner's logo end card sits at 183-190 and its fade-out frame at 41.
+DEFAULT_BLACK_CONTENT_LUMA_MAX = 64.0
+
+
+def parse_ymax_samples(stderr: str) -> list[tuple[float, float]]:
+    """``signalstats`` + ``metadata`` stderr -> [(pts_time, brightest pixel)]."""
+    samples: list[tuple[float, float]] = []
+    time_now: float | None = None
+    for line in (stderr or "").splitlines():
+        found_time = _PTS_TIME.search(line)
+        if found_time:
+            time_now = float(found_time.group(1))
+            continue
+        found_max = _YMAX.search(line)
+        if found_max and time_now is not None:
+            samples.append((time_now, float(found_max.group(1))))
+            time_now = None
+    return samples
+
+
+def truly_black_runs(
+    samples: list[tuple[float, float]],
+    start: float,
+    end: float,
+    luma_max: float,
+    step: float = 1.0 / BLACK_PROBE_FPS,
+) -> list[tuple[float, float]]:
+    """Runs inside [start, end] where every sampled frame is dark (brightest pixel <= luma_max).
+
+    ``blackdetect`` counts a frame black when >98 % of its pixels are dark, so a dark card
+    with a small bright logo is reported as black. This keeps only the frames with no content.
+    Runs touching the first or last sample extend to the segment edge.
+    """
+    runs: list[tuple[float, float]] = []
+    run_start: float | None = None
+    last_time = start
+    for index, (offset, brightest) in enumerate(samples):
+        moment = start + offset
+        if brightest <= luma_max:
+            if run_start is None:
+                run_start = start if index == 0 else moment
+        elif run_start is not None:
+            runs.append((run_start, moment))
+            run_start = None
+        last_time = moment
+    if run_start is not None:
+        runs.append((run_start, end if last_time + step >= end - 1e-6 else last_time + step))
+    return [(a, min(b, end)) for a, b in runs if b > a]
+
+
+def _black_content_runs(
+    video_path: str | Path, start: float, end: float, luma_max: float,
+) -> list[tuple[float, float]] | None:
+    """Black runs of one blackdetect candidate with content frames removed; None if the probe fails."""
+    try:
+        stderr = _filter_stderr(video_path, [
+            "-vf",
+            f"trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,fps={BLACK_PROBE_FPS:g},"
+            "signalstats,metadata=mode=print:key=lavfi.signalstats.YMAX",
+            "-an",
+        ])
+    except CheckUnavailable:
+        return None
+    samples = parse_ymax_samples(stderr)
+    if not samples:
+        return None
+    return truly_black_runs(samples, start, end, luma_max)
+
+
+def measure_peak_brightness(video_path: str | Path, start: float, end: float) -> float | None:
+    """Brightest pixel (0-255) seen in [start, end] at ~5 fps, or None if it cannot be measured."""
+    if end is None or end <= start:
+        end = start + 1.0
+    try:
+        stderr = _filter_stderr(video_path, [
+            "-vf",
+            f"trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,fps={BLACK_PROBE_FPS:g},"
+            "signalstats,metadata=mode=print:key=lavfi.signalstats.YMAX",
+            "-an",
+        ])
+    except CheckUnavailable:
+        return None
+    samples = parse_ymax_samples(stderr)
+    return max((value for _, value in samples), default=None)
+
+
+def measure_silences(
+    video_path: str | Path, noise_db: float = -35.0, min_seconds: float = 1.0,
+) -> list[tuple[float, float]] | None:
+    """Silent stretches of at least ``min_seconds``; None if the audio cannot be measured."""
+    try:
+        stderr = _filter_stderr(video_path, [
+            "-af", f"silencedetect=noise={noise_db:g}dB:d={min_seconds:g}", "-vn",
+        ])
+    except CheckUnavailable:
+        return None
+    return parse_silences(stderr)
+
+
 def check_black_frames(context: _Context) -> list[QCIssue]:
     """Black of 1.0 s or more is a defect; shorter fades are ignored by blackdetect."""
     entry = context.entry("black_frames")
@@ -887,10 +990,19 @@ def check_black_frames(context: _Context) -> list[QCIssue]:
     stderr = _filter_stderr(context.video_path, [
         "-vf", f"blackdetect=d={detect_seconds:g}:pic_th={pic_th:g}", "-an",
     ])
+    luma_max = _number(values, "content_luma_max", DEFAULT_BLACK_CONTENT_LUMA_MAX)
     issues: list[QCIssue] = []
+    candidates: list[tuple[float, float, float]] = []
     for start, end, length in parse_blacks(stderr):
         if length < min_seconds:
             continue
+        # A dark title or end card with a logo passes blackdetect but is not black.
+        runs = _black_content_runs(context.video_path, start, end, luma_max)
+        if runs is None:
+            candidates.append((start, end, length))
+        else:
+            candidates.extend((a, b, b - a) for a, b in runs if b - a >= min_seconds)
+    for start, end, length in candidates:
         issues.append(_candidate(
             "black_frames", entry,
             f"Black frames run from {start:.1f} s to {end:.1f} s ({length:.1f} s), "
