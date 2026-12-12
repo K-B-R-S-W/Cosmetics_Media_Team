@@ -25,12 +25,16 @@ STATUS_POLL_SECONDS = 3
 
 # How many of a competitor's newest ads one check keeps, per competitor, chosen at
 # click time (P4.1 A2 follow-up). 2 is the default because it is enough to see change
-# and cheap to run; 30 is the hard cap (the Meta actor is asked for max(10, N) items).
+# and cheap to run; 30 is the hard cap (the Meta actor is asked for max(30, N) items).
 DEFAULT_ADS_PER_COMPETITOR = 2
 MIN_ADS_PER_COMPETITOR = 1
 MAX_ADS_PER_COMPETITOR = 30
-# The Meta actor cannot sort by recency, so it is always asked for at least this many.
-ITEMS_REQUESTED_PER_PLATFORM = 10
+# The Meta actor cannot sort by recency (only impressions/relevancy), so it is always
+# asked for at least this many and the newest are picked by start date. 10 was too few:
+# a brand with more than 10 active ads could miss its newest ones. Mirrored in
+# frontend/src/lib/adsPerCompetitor.js (ITEMS_REQUESTED_PER_PLATFORM); a parity test
+# (frontend/tests/adsPerCompetitor.test.mjs) keeps the two equal.
+ITEMS_REQUESTED_PER_PLATFORM = 30
 
 # Profile capture (followers/subscribers) spends an actor run per platform row. A check
 # run is capped so one large brand list cannot spend without bound. The estimate is the

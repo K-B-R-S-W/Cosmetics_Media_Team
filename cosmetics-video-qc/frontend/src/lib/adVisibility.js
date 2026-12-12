@@ -26,7 +26,7 @@ export function groupKey(row = {}) {
 
 /**
  * @param {Array} rows       `competitor_ads` rows (only `id`, `platform`, `source`,
- *                           `competitor_name` are read)
+ *                           `competitor_name`, `last_returned_capture_id` are read)
  * @param {Array} snapshots  `competitor_ad_snapshots` rows (`ad_id`, `capture_id`,
  *                           `captured_at`, `ads_per_competitor`)
  * @returns {{ visible: Array, visibleIds: Set<string>, excluded: Array,
@@ -55,7 +55,11 @@ export function latestCaptureBySource(rows = [], snapshots = []) {
   }
 
   const visible = [];
+  // Stored ads that the newest capture of their source did not return (or, for rows
+  // captured before `last_returned_capture_id` existed, did not snapshot). They are not
+  // hidden: the page lists them in Historical with the reason in `historicalReason`.
   const excluded = [];
+  const historicalReason = new Map(); // ad id -> "not_returned" | "older_scan"
   const visibleIds = new Set();
   const captureByAd = new Map();
   const latestByGroup = new Map();
@@ -70,15 +74,22 @@ export function latestCaptureBySource(rows = [], snapshots = []) {
     }
     latestByGroup.set(group, entry);
     const captures = capturesByAd.get(String(row.id)) || new Set();
-    if (captures.has(entry.captureId)) {
+    const returnedBy = row.last_returned_capture_id ? String(row.last_returned_capture_id) : null;
+    if (captures.has(entry.captureId) || returnedBy === String(entry.captureId)) {
+      // In the newest capture's snapshot set, or returned by it (still running even when
+      // it was outside the newest N and so has no snapshot).
       visible.push(row);
       visibleIds.add(String(row.id));
       captureByAd.set(String(row.id), entry);
     } else {
       excluded.push(row);
+      // A row with a returned marker that is not the newest capture was left out of the
+      // newest actor response: the actor no longer lists it. Older rows carry no marker,
+      // so all that is known is that they belong to an earlier scan.
+      historicalReason.set(String(row.id), returnedBy ? "not_returned" : "older_scan");
     }
   }
-  return { visible, visibleIds, excluded, captureByAd, latestByGroup };
+  return { visible, visibleIds, excluded, historicalReason, captureByAd, latestByGroup };
 }
 
 /**
