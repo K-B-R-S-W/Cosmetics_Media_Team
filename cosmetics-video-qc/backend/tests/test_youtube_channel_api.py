@@ -57,7 +57,7 @@ def test_no_key_or_http_error_or_empty_returns_none_for_fallback():
     assert yt.fetch_channel_stats_api("@x", key="", session=_Session(_ok({}))) is None
     assert yt.fetch_channel_stats_api("@x", key="k", session=_Session(_Resp(403))) is None
     assert yt.fetch_channel_stats_api("@x", key="k", session=_Session(_Resp(200, {"items": []}))) is None
-    assert yt.fetch_channel_stats_api("https://youtube.com/c/Custom", key="k", session=_Session(_ok({}))) is None
+    assert yt.fetch_channel_stats_api("https://youtube.com/a/b/c", key="k", session=_Session(_ok({}))) is None
 
 
 def test_check_key_statuses_never_echo_the_key():
@@ -91,3 +91,9 @@ def test_actor_fetch_falls_back_to_apify_when_api_returns_none(monkeypatch):
         lambda *a, **k: [{"numberOfSubscribers": 7, "channelTotalVideos": 2}],
     )
     assert ac.fetch_youtube_channel_stats("@x")["followers_count"] == 7
+
+
+def test_custom_url_without_at_sign_resolves_as_a_handle():
+    session = _Session(_ok({"subscriberCount": "9", "videoCount": "1"}))
+    yt.fetch_channel_stats_api("https://www.youtube.com/CosmeticsBeautyMantra", key="k", session=session)
+    assert session.calls[0]["params"]["forHandle"] == "@CosmeticsBeautyMantra"
