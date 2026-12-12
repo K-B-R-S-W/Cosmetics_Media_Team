@@ -50,9 +50,9 @@ test.describe("P15 leaderboard", () => {
     await expect(listbox).toBeVisible();
     const options = page.getByTestId("rank-option");
     await expect(options.first()).toContainText("Audience (followers + subscribers)");
-    // The option shows its label and a short hint in one row.
+    // Each option is a compact one-line label with no description text.
     await expect(options.nth(1)).toContainText("Median views");
-    await expect(options.nth(1)).toContainText("Typical post, ignores viral outliers");
+    await expect(options.nth(1)).not.toContainText("Typical post");
 
     // The option text is readable against its own background (the original white-on-white bug).
     const colors = await options.first().evaluate((node) => {
@@ -185,7 +185,7 @@ test.describe("P15 leaderboard", () => {
     const comments = cells.filter({ hasText: "Avg comments" });
     await expect(comments).toContainText("--");
     await expect(comments).toContainText("Avg comments");
-    const tooltip = await comments.locator("p").nth(1).getAttribute("title");
+    const tooltip = await comments.locator("[title]").first().getAttribute("title");
     expect(tooltip).toBe("Not reported by the platform or not captured yet");
     await expect(stats).not.toContainText("Avg comments 0");
 

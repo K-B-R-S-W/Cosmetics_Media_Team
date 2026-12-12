@@ -291,23 +291,33 @@ export function statsSnapshot(summary = {}) {
  * `snapshots` must already be the rows for one competitor, in any order.
  */
 export function followerLookup(snapshots = []) {
-  const byPlatform = new Map();
+  // One account can have several tracked profile rows on the same platform (a wrong or old
+  // handle next to the real one). Latest and previous must come from ONE series, otherwise
+  // two different accounts' counts get subtracted from each other (272 vs 130.6K -> -130K).
+  const seriesByKey = new Map();
   for (const row of snapshots) {
     const platform = String(row.platform || "").toLowerCase();
     if (!PLATFORMS.includes(platform)) continue;
     const time = new Date(row.captured_at).getTime();
     if (Number.isNaN(time)) continue;
-    const list = byPlatform.get(platform) || [];
-    list.push({ time, followers: knownCount(row.followers) });
-    byPlatform.set(platform, list);
+    const key = `${platform}::${row.competitor_id ?? ""}`;
+    const series = seriesByKey.get(key) || { platform, active: row.competitor_active !== false, rows: [] };
+    series.rows.push({ time, followers: knownCount(row.followers) });
+    seriesByKey.set(key, series);
   }
   const out = new Map();
-  for (const [platform, rows] of byPlatform) {
-    const ordered = rows.sort((a, b) => b.time - a.time);
-    const latest = ordered.find((row) => row.followers !== null) || null;
-    const previous = ordered.filter((row) => row.followers !== null)[1] || null;
-    out.set(platform, { latest: latest?.followers ?? null, previous: previous?.followers ?? null });
+  for (const { platform, active, rows } of seriesByKey.values()) {
+    const known = rows.sort((a, b) => b.time - a.time).filter((row) => row.followers !== null);
+    const candidate = { latest: known[0]?.followers ?? null, previous: known[1]?.followers ?? null, active };
+    // Several series on one platform: a profile we still track beats a switched-off one;
+    // between equals the larger audience is the real account.
+    const current = out.get(platform);
+    const better = !current
+      || (candidate.active && !current.active)
+      || (candidate.active === current.active && (candidate.latest ?? -1) > (current.latest ?? -1));
+    if (better) out.set(platform, candidate);
   }
+  for (const [platform, value] of out) out.set(platform, { latest: value.latest, previous: value.previous });
   return out;
 }
 
@@ -322,18 +332,20 @@ export function followerLookup(snapshots = []) {
 export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now() } = {}) {
   const ownByName = new Map();
   const idToName = new Map();
+  const activeById = new Map();
   const snapshotsByCompetitor = new Map();
   for (const row of competitors || []) {
     const name = String(row.name || "").trim();
     if (!name) continue;
     idToName.set(String(row.id), name);
+    activeById.set(String(row.id), row.is_active !== false);
     if (row.is_own) ownByName.set(name.toLowerCase(), true);
   }
   for (const row of snapshots || []) {
     const name = idToName.get(String(row.competitor_id)) || String(row.competitor_name || "").trim();
     if (!name) continue;
     const list = snapshotsByCompetitor.get(name) || [];
-    list.push(row);
+    list.push({ ...row, competitor_active: activeById.get(String(row.competitor_id)) ?? true });
     snapshotsByCompetitor.set(name, list);
   }
 
@@ -565,12 +577,29 @@ export function rowsForPlatform(rows = [], platform = "all") {
   return scoped;
 }
 
+/** Post-based metrics that follow the "Stats" window. Followers, growth and reels do not. */
+export const WINDOWED_METRICS = ["medianViews", "avgViews", "avgLikes", "avgComments", "avgShares", "engagementPerView", "engagementPerFollower", "postsPerWeek"];
+
+/**
+ * The row with its post-based numbers swapped for the pre-computed last-30-days ones, so the
+ * list order, the row value and the "Show all" columns follow the "Stats" switch exactly like
+ * the expanded panel does. "all" returns the row untouched.
+ */
+export function rowForStatsWindow(row, statsWindow = "all") {
+  if (statsWindow !== "30d" || !row?.stats30d) return row;
+  const merged = { ...row };
+  for (const key of WINDOWED_METRICS) {
+    if (key in row.stats30d) merged[key] = row.stats30d[key];
+  }
+  return merged;
+}
+
 /**
  * Order ready rows by one metric and assign ranks. The SAME function serves the server
  * build and the "Rank by" selector, so the two can never disagree.
  */
-export function rankRows(rows = [], metric = "followers", platform = "all") {
-  const filtered = rowsForPlatform(rows, platform);
+export function rankRows(rows = [], metric = "followers", platform = "all", statsWindow = "all") {
+  const filtered = rowsForPlatform(rows, platform).map((row) => rowForStatsWindow(row, statsWindow));
   const withValue = filtered.map((row) => ({ row, value: metricValueFor(row, metric) }));
   const known = withValue
     .filter((entry) => entry.value !== null)

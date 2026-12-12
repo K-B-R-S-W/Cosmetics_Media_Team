@@ -12,7 +12,7 @@ import {
   buildLeaderboardColumns,
   formatCompact,
   formatRate,
-  leaderboardMetricHint,
+  leaderboardColumnLabel,
   leaderboardMetricLabel,
   leaderboardTableMinWidth,
   leaderboardVisibleRows,
@@ -38,7 +38,7 @@ const PLATFORM_ABBR = { instagram: "IG", tiktok: "TT", facebook: "FB", youtube: 
 
 const STATS_WINDOWS = [
   { key: "30d", label: "Last 30 days" },
-  { key: "all", label: "All tracked posts" },
+  { key: "all", label: "All scraped posts" },
 ];
 
 const UNKNOWN_TITLE = "Not reported by the platform or not captured yet";
@@ -78,14 +78,14 @@ function columnText(row, column, metric) {
 function StatCell({ label, value, format = formatCompact }) {
   const unknown = value === null || value === undefined;
   return (
-    <div data-testid="stat-cell" style={{ minWidth: 0 }}>
-      <p style={{ fontSize: "11px", color: "var(--text-muted)" }}>{label}</p>
-      <p
+    <div data-testid="stat-cell" style={{ minWidth: 0, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px" }}>
+      <span style={{ fontSize: "11px", color: "var(--text-muted)", minWidth: 0 }}>{label}</span>
+      <span
         title={unknown ? UNKNOWN_TITLE : undefined}
-        style={{ fontSize: "16px", fontWeight: "700", color: unknown ? "var(--text-muted)" : "#fff", marginTop: "3px", whiteSpace: "nowrap" }}
+        style={{ fontSize: "13px", fontWeight: "700", color: unknown ? "var(--text-muted)" : "#fff", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
       >
         {unknown ? "--" : format(value)}
-      </p>
+      </span>
     </div>
   );
 }
@@ -153,9 +153,9 @@ function RowPlatformLine({ row }) {
 
 function StatBlock({ title, testid, children }) {
   return (
-    <section data-testid={testid} style={{ minWidth: 0, borderTop: "1px solid var(--border-subtle)", paddingTop: "10px" }}>
-      <p style={{ fontSize: "11px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-secondary)", marginBottom: "8px" }}>{title}</p>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: "12px" }}>{children}</div>
+    <section data-testid={testid} style={{ minWidth: 0, padding: "10px 12px", borderRadius: "8px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)" }}>
+      <p style={{ fontSize: "10px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-secondary)", marginBottom: "8px" }}>{title}</p>
+      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>{children}</div>
     </section>
   );
 }
@@ -174,7 +174,8 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
   const sample = Number.isFinite(Number(stats.n)) ? Number(stats.n) : null;
   const lowSample = typeof stats.lowSample === "boolean" ? stats.lowSample : sample !== null && sample < 5;
   const reels = stats.topReels || view.topReels || [];
-  const audienceLabel = leaderboardMetricLabel("followers", view.platform || "all");
+  const audienceLabel = leaderboardColumnLabel("followers", view.platform || "all");
+  const windowText = statsWindow === "30d" ? "Last 30 days" : "All scraped posts";
   const growthLabel = leaderboardMetricLabel("followerGrowth", view.platform || "all");
   const engagementFollowerLabel = view.platform === "youtube" ? "Engagement / subscriber" : "Engagement / follower";
 
@@ -184,30 +185,39 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
       data-low-sample={lowSample ? "true" : "false"}
       style={{ padding: "10px 12px 12px" }}
     >
-      {tabs.length > 1 && (
-        <div style={{ display: "flex", gap: "4px", marginBottom: "8px", flexWrap: "wrap" }} role="tablist" aria-label="Platform breakdown">
-          {tabs.map((entry) => (
-            <button
-              key={entry.platform}
-              type="button"
-              role="tab"
-              aria-selected={tab === entry.platform}
-              data-testid={`leaderboard-platform-tab-${entry.platform}`}
-              onClick={() => setTab(entry.platform)}
-              style={{
-                fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "6px", cursor: "pointer",
-                background: tab === entry.platform ? "rgba(168,85,247,0.2)" : "transparent",
-                border: `1px solid ${tab === entry.platform ? "rgba(168,85,247,0.5)" : "var(--border-subtle)"}`,
-                color: tab === entry.platform ? "#e9d5ff" : "var(--text-muted)",
-              }}
-            >
-              {entry.platformLabel || PLATFORM_LABELS[entry.platform]}
-            </button>
-          ))}
-        </div>
-      )}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
+        {tabs.length > 1 ? (
+          <div style={{ display: "inline-flex", gap: "2px", padding: "2px", borderRadius: "8px", background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)", flexWrap: "wrap" }} role="tablist" aria-label="Platform breakdown">
+            {tabs.map((entry) => (
+              <button
+                key={entry.platform}
+                type="button"
+                role="tab"
+                aria-selected={tab === entry.platform}
+                data-testid={`leaderboard-platform-tab-${entry.platform}`}
+                onClick={() => setTab(entry.platform)}
+                style={{
+                  fontSize: "10px", fontWeight: "700", padding: "3px 9px", borderRadius: "6px", cursor: "pointer", border: "none",
+                  background: tab === entry.platform ? "rgba(168,85,247,0.28)" : "transparent",
+                  color: tab === entry.platform ? "#e9d5ff" : "var(--text-muted)",
+                }}
+              >
+                {entry.platformLabel || PLATFORM_LABELS[entry.platform]}
+              </button>
+            ))}
+          </div>
+        ) : <span />}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "10px", color: "var(--text-muted)" }}>
+          <span data-testid="leaderboard-detail-window">{windowText}</span>
+          {lowSample && (
+            <span data-testid="leaderboard-low-sample" style={{ fontSize: "10px", fontWeight: "700", color: "#fbbf24", padding: "1px 7px", borderRadius: "999px", border: "1px solid rgba(251,191,36,0.4)" }}>
+              Low sample · {sample === null ? "unknown" : sample} post{sample === 1 ? "" : "s"}
+            </span>
+          )}
+        </span>
+      </div>
 
-      <div data-testid="leaderboard-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: "14px" }}>
+      <div data-testid="leaderboard-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "10px" }}>
         <StatBlock title="Reach" testid="leaderboard-block-reach">
           <StatCell label="Median views" value={stats.medianViews} />
           <StatCell label="Avg views" value={stats.avgViews} />
@@ -223,21 +233,17 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
         </StatBlock>
         <StatBlock title="Activity" testid="leaderboard-block-activity">
           <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
-          <StatCell label="Reels (total)" value={view.reelsTotal} />
-          <StatCell label="n posts" value={sample} format={(value) => String(value)} />
-          {lowSample && (
-            <span data-testid="leaderboard-low-sample" style={{ alignSelf: "center", fontSize: "11px", fontWeight: "700", color: "#fbbf24", padding: "3px 8px", borderRadius: "999px", border: "1px solid rgba(251,191,36,0.4)" }}>
-              Low sample · {sample === null ? "unknown" : sample} post{sample === 1 ? "" : "s"}
-            </span>
-          )}
+          <StatCell label="Reels, last 30 days" value={view.reels} />
+          <StatCell label="Reels, all scraped" value={view.reelsTotal} />
+          <StatCell label="Posts counted" value={sample} format={(value) => String(value)} />
         </StatBlock>
       </div>
 
-
       {siblings.length > 1 && (
-        <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginTop: "10px" }} data-testid="leaderboard-platform-chips">
+        <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", marginTop: "10px" }} data-testid="leaderboard-platform-chips">
+          <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>Reels in 30 days:</span>
           {siblings.map((entry) => (
-            <span key={entry.platform} style={{ fontSize: "9px", fontWeight: "700", padding: "2px 7px", borderRadius: "999px", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}>
+            <span key={entry.platform} style={{ fontSize: "10px", fontWeight: "700", padding: "2px 7px", borderRadius: "999px", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}>
               {PLATFORM_LABELS[entry.platform] || entry.platformLabel} {entry.reels}
             </span>
           ))}
@@ -484,7 +490,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const rows = leaderboard?.rows || [];
   const [metric, setMetric] = useState(leaderboard?.metric || "followers");
   const [platform, setPlatform] = useState("all");
-  const [statsWindow, setStatsWindow] = useState("all");
+  const [statsWindow, setStatsWindow] = useState("30d");
   const [expanded, setExpanded] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const showAllRef = useRef(null);
@@ -492,7 +498,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   // The API sends one row per account (platform "all") plus the per-platform rows it
   // aggregated; ranking is shared with the card's own filter, so both always agree.
   const platformRows = useMemo(() => (rows || []).flatMap((row) => row.platforms || []), [rows]);
-  const ordered = useMemo(() => rankRows(rows, metric, platform), [rows, metric, platform]);
+  const ordered = useMemo(() => rankRows(rows, metric, platform, statsWindow), [rows, metric, platform, statsWindow]);
   const { visible, hasMore } = leaderboardVisibleRows(ordered);
   // Every chip stays available so a platform with no data is a visible, testable empty
   // state instead of a chip that silently disappears.
@@ -500,7 +506,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
   const metricLabel = leaderboardMetricLabel(metric, platform);
   const notice = leaderboard?.metricNotice || null;
-  const windowLabel = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
+  const windowLabel = statsWindow === "30d" ? "last 30 days" : "all scraped posts";
 
   const closeModal = () => {
     setModalOpen(false);
@@ -532,7 +538,6 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
           options={LEADERBOARD_METRICS.map((entry) => ({
             value: entry.key,
             label: leaderboardMetricLabel(entry.key, platform),
-            hint: leaderboardMetricHint(entry.key, platform, statsWindow),
           }))}
           onChange={setMetric}
         />

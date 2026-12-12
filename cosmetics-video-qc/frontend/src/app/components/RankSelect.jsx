@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 /**
  * P15 — an accessible dropdown that replaces the native <select>.
@@ -24,7 +24,7 @@ export default function RankSelect({
   const [active, setActive] = useState(0);
   // P16: the listbox is ~380px wide on desktop, but it must never run past the viewport
   // (at 390px the hints would be clipped instead of wrapping).
-  const [listWidth, setListWidth] = useState(380);
+  const [listWidth, setListWidth] = useState(260);
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
   const listId = useId();
@@ -59,8 +59,8 @@ export default function RankSelect({
     const index = options.findIndex((option) => option.value === value);
     setActive(index >= 0 ? index : 0);
     const left = rootRef.current?.getBoundingClientRect().left ?? 0;
-    const available = typeof window === "undefined" ? 380 : Math.min(380, window.innerWidth - left - 12);
-    setListWidth(Math.max(220, available));
+    const available = typeof window === "undefined" ? 260 : Math.min(260, window.innerWidth - left - 12);
+    setListWidth(Math.max(200, available));
     setOpen(true);
   };
 
@@ -148,8 +148,8 @@ export default function RankSelect({
                 display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px",
               }}
             >
-              <span style={{ fontWeight: option.value === value ? 800 : 600, whiteSpace: "nowrap", flexShrink: 0 }}>{option.label}</span>
-              {option.hint && <span style={{ color: "var(--text-muted)", fontSize: "10px", textAlign: "right", minWidth: 0, whiteSpace: "normal" }}>{option.hint}</span>}
+              <span style={{ fontWeight: option.value === value ? 800 : 600, whiteSpace: "nowrap" }}>{option.label}</span>
+              {option.value === value && <Check size={12} aria-hidden="true" style={{ color: "#e9d5ff", flexShrink: 0 }} />}
             </li>
           ))}
         </ul>

@@ -157,10 +157,10 @@ test.describe("P16 leaderboard", () => {
       expect(metrics.height).toBeLessThan(metrics.fontSize * 1.8);
     }
 
-    // The listbox itself is the wider target (about 380px, never wider than the viewport).
+    // Compact list without descriptions: 200-260px, never wider than the viewport.
     const listbox = await page.getByTestId("leaderboard-metric-listbox").boundingBox();
-    expect(listbox.width).toBeGreaterThanOrEqual(360);
-    expect(listbox.width).toBeLessThanOrEqual(390);
+    expect(listbox.width).toBeGreaterThanOrEqual(200);
+    expect(listbox.width).toBeLessThanOrEqual(260);
   });
 
   test("screenshots at 1366, 1918 and 390", async ({ page }) => {
