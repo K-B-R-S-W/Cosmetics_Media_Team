@@ -71,6 +71,8 @@ export default function AnalyzerPage() {
   const [showAiFindersConfirm, setShowAiFindersConfirm] = useState(false);
   // RUN 8: every signed-in member sees the same queued/running jobs.
   const [activeJobs, setActiveJobs] = useState([]);
+  // The shared list could not be read: keep the last good list and say so.
+  const [activeJobsError, setActiveJobsError] = useState(false);
   const [stopTarget, setStopTarget] = useState(null);
   const [stoppingJobId, setStoppingJobId] = useState(null);
   // RUN 8: a duplicate warning names the running job before a second paid run.
@@ -294,7 +296,11 @@ export default function AnalyzerPage() {
       // RUN 11 / F-06: stop polling once the session is gone.
       if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return [];
       const payload = await res.json();
-      if (!res.ok || payload.error) return [];
+      if (!res.ok || payload.error) {
+        setActiveJobsError(true);
+        return [];
+      }
+      setActiveJobsError(false);
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
       const nextIds = new Set(jobs.map((job) => job.jobId));
       let removed = false;
@@ -309,6 +315,7 @@ export default function AnalyzerPage() {
       if (removed && reloadHistoryOnRemoval) loadHistory();
       return jobs;
     } catch {
+      setActiveJobsError(true);
       return [];
     }
   };
@@ -866,6 +873,16 @@ export default function AnalyzerPage() {
         onConfirmEnable={() => saveAiFinders("on")}
       />
 
+      {activeJobsError && (
+        <p
+          role="status"
+          data-testid="active-jobs-error"
+          style={{ fontSize: "12px", color: "#fcd34d", margin: "0 0 12px" }}
+        >
+          Live job list unavailable. Retrying automatically.
+        </p>
+      )}
+
       {/* RUN 8: shared live view — anyone can watch or stop any running job. */}
       <ActiveJobsBanner
         bannerJobs={bannerJobs}
@@ -1141,8 +1158,8 @@ export default function AnalyzerPage() {
                         return (
                         <div key={row.stage} style={{
                           display: "grid",
-                          gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 0.8fr)",
-                          columnGap: "10px", padding: "3px 0", minWidth: 0, overflowWrap: "anywhere",
+                          gridTemplateColumns: "minmax(8.5em, 1.1fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 0.8fr)",
+                          columnGap: "10px", padding: "3px 0", minWidth: 0, overflowWrap: "break-word",
                           fontFamily: "var(--font-mono)"
                         }}>
                           <span style={{ color: "#fff" }}>{row.stage}</span>

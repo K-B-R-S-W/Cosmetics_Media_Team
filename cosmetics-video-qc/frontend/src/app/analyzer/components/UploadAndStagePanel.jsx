@@ -162,6 +162,11 @@ export default function UploadAndStagePanel({
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
               <span style={{ fontSize: "12px", color: "var(--text-secondary)", fontWeight: "600" }}>
                 Active Analysis in Progress: {stages[stageIndex] || "Processing"}
+                {stageIndex >= 0 && (
+                  <span data-testid="analysis-step-count" style={{ color: "var(--text-muted)", fontWeight: "500" }}>
+                    {" "}(step {stageIndex + 1} of {stages.length})
+                  </span>
+                )}
               </span>
               <span data-testid="analysis-progress-pct" style={{ fontSize: "12px", color: "var(--accent-pink)", fontWeight: "700" }}>
                 {shownProgressPct}%
