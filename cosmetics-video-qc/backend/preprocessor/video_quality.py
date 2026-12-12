@@ -401,6 +401,18 @@ def _translation(previous: np.ndarray, current: np.ndarray) -> tuple[float, floa
 # --------------------------------------------------------------------------- #
 # one sequential decode pass over the video
 # --------------------------------------------------------------------------- #
+NEAR_WHITE_MIN = 245
+# Reported next to the rating, never part of it: on 9 real clips the share of near-white
+# pixels cannot separate a white product from an overexposed one (median 0.0-4.3 %, worst
+# second 1.9-100 %), so it informs the reader instead of moving the rating.
+NEAR_WHITE_NOTE_MIN_PCT = 5.0
+
+
+def _near_white_percentage(gray: np.ndarray) -> float:
+    total = float(gray.size) or 1.0
+    return float(np.count_nonzero(gray >= NEAR_WHITE_MIN)) * 100.0 / total
+
+
 @dataclass
 class _WindowSamples:
     """What one 1-second window contributes (numbers only, no frames kept)."""
@@ -411,6 +423,7 @@ class _WindowSamples:
     noise: list[float] = field(default_factory=list)
     blown: list[float] = field(default_factory=list)
     crushed: list[float] = field(default_factory=list)
+    near_white: list[float] = field(default_factory=list)
     pair_diffs: list[float] = field(default_factory=list)
     shake_dx: list[float] = field(default_factory=list)
     shake_dy: list[float] = field(default_factory=list)
@@ -432,6 +445,7 @@ def _measure_window_frame(window: _WindowSamples, gray: np.ndarray) -> None:
     blown, crushed = _clip_percentages(gray)
     window.blown.append(blown)
     window.crushed.append(crushed)
+    window.near_white.append(_near_white_percentage(gray))
 
     height, width = gray.shape[:2]
     small = cv2.resize(
@@ -710,6 +724,18 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
         f" (median window)"
     )
+    brightest = max(
+        ((_median(window.near_white), window) for window in scan.windows if window.near_white),
+        key=lambda pair: pair[0] if pair[0] is not None else -1.0,
+        default=None,
+    )
+    if brightest and brightest[0] is not None and brightest[0] >= NEAR_WHITE_NOTE_MIN_PCT:
+        moment = int(brightest[1].start)
+        detail += (
+            f"; brightest second near {moment // 60:02d}:{moment % 60:02d} has"
+            f" {brightest[0]:.0f}% of pixels near white (>= {NEAR_WHITE_MIN}), which can be"
+            f" a white product or overexposure"
+        )
     window_worst = [
         round(max(float(b), float(c)), 3)
         for b, c in zip(blown_per_window, crushed_per_window)

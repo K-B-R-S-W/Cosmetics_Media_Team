@@ -887,6 +887,29 @@ class AnalysisOrchestrator:
 
         return record
 
+    def _measured_facts_text(self, ctx: JobContext, artifacts: dict[str, Any]) -> str:
+        """Tool-measured facts handed to the AI finders so they do not argue with the data."""
+        lines: list[str] = []
+        try:
+            silences = measure_silences(ctx.video_path)
+        except Exception:  # noqa: BLE001 - a facts probe must never fail the job
+            silences = None
+        if silences is not None:
+            if silences:
+                spans = ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in silences[:8])
+                lines.append(f"- Silences of 1 second or longer: {spans}.")
+            else:
+                lines.append("- Silences of 1 second or longer: none found.")
+        quality = artifacts.get("quality") if isinstance(artifacts.get("quality"), dict) else {}
+        for metric in quality.get("metrics") or []:
+            if isinstance(metric, dict) and metric.get("id") == "exposure" and metric.get("detail"):
+                lines.append(f"- Exposure: {metric['detail']}.")
+        audio = artifacts.get("audio") if isinstance(artifacts.get("audio"), dict) else {}
+        lufs = audio.get("lufs_integrated")
+        if isinstance(lufs, (int, float)):
+            lines.append(f"- Integrated loudness: {lufs:.1f} LUFS.")
+        return "\n".join(lines)
+
     def _ai_suggestions_bucket(self, artifacts: dict[str, Any]) -> dict[str, Any]:
         """The report's AI-suggestion section. Never part of the measured issues."""
         bucket = artifacts.get("ai_suggestions")
@@ -1686,6 +1709,7 @@ class AnalysisOrchestrator:
                             content_type=content_type,
                             video=video,
                             known_events=video_events,
+                            measured_facts=self._measured_facts_text(ctx, artifacts),
                         ),
                     )
                     self._record_ai_suggestions(artifacts, "visual", res.get("findings", []))
@@ -1840,7 +1864,10 @@ class AnalysisOrchestrator:
                     audio_res = self._run_ai_finder(
                         audit,
                         "audio_review",
-                        lambda: review_audio(transcript_dict, loudness_dict, content_type=content_type),
+                        lambda: review_audio(
+                            transcript_dict, loudness_dict, content_type=content_type,
+                            measured_facts=self._measured_facts_text(ctx, artifacts),
+                        ),
                     )
                     _record_agent_warnings(
                         artifacts, "audio", "qc_judge", audio_res.get("warnings"),
@@ -1903,7 +1930,10 @@ class AnalysisOrchestrator:
                     brand_res = self._run_ai_finder(
                         audit,
                         "brand_review",
-                        lambda: review_brand(keyframes, transcript_text, rules, video=video),
+                        lambda: review_brand(
+                            keyframes, transcript_text, rules, video=video,
+                            measured_facts=self._measured_facts_text(ctx, artifacts),
+                        ),
                     )
                     _record_agent_warnings(
                         artifacts, "brand", "qc_judge", brand_res.get("warnings"),

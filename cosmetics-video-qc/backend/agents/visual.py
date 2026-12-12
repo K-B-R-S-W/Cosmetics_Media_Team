@@ -80,7 +80,8 @@ def _normalise_findings(raw_findings: list) -> list:
     return out
 
 
-def review_visual(keyframes: list[dict], content_type: str, video=None, known_events: list | None = None) -> dict:
+def review_visual(keyframes: list[dict], content_type: str, video=None, known_events: list | None = None,
+                  measured_facts: str = "") -> dict:
     """
     keyframes:    [{"timestamp_sec": float, "path": str}, ...] (evidence/thumbnails)
     content_type: from the classifier
@@ -93,6 +94,7 @@ def review_visual(keyframes: list[dict], content_type: str, video=None, known_ev
     prompt = _PROMPT_TEMPLATE.format(
         content_type=content_type,
         known_events=_format_known_events(known_events),
+        measured_facts=measured_facts or "(none measured)",
     )
 
     if video is not None:
