@@ -43,14 +43,16 @@ def test_audio_review_keeps_running_when_segment_times_are_null():
     assert "[1.0s – 2.5s] there" in prompt
 
 
-def test_audio_review_keeps_the_loudness_finding_with_null_segment_times():
+def test_audio_review_derives_no_voice_drowned_finding_from_the_old_estimate():
     transcript = {"text": "hello", "segments": [{"start": None, "end": None, "text": "hello"}]}
 
     with patch("agents.audio.call_gemini", return_value={"findings": []}):
         result = review_audio(transcript, _loudness_warning())
 
+    # The HPSS estimate could not tell clear from buried voices, so nothing is derived from it.
     titles = [finding["title"] for finding in result["findings"]]
-    assert "Voice drowned by music" in titles
+    assert "Voice drowned by music" not in titles
+    assert result["findings"] == []
 
 
 # --------------------------------------------------------------------------- #

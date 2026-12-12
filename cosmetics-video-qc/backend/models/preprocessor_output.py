@@ -17,9 +17,11 @@ class TranscriptSegment(BaseModel):
 
 
 class AudioLoudness(BaseModel):
-    voice_rms_dbfs: float
-    music_rms_dbfs: float
-    voice_music_ratio_ok: bool
+    # The HPSS voice/music estimate was retired (see preprocessor/voice_music.py); the fields stay
+    # optional so older stored reports still validate.
+    voice_rms_dbfs: float | None = None
+    music_rms_dbfs: float | None = None
+    voice_music_ratio_ok: bool | None = None
 
 
 class Scene(BaseModel):

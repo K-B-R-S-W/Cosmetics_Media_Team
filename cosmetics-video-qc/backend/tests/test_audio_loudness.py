@@ -106,7 +106,7 @@ def test_missing_file_is_not_measured(tmp_path: Path):
     assert measured["lufs_reason"] == "file_not_found"
 
 
-def test_analyze_loudness_keeps_estimates_and_adds_lufs(tmp_path: Path):
+def test_analyze_loudness_returns_lufs_and_no_voice_music_estimate(tmp_path: Path):
     wav = tmp_path / "pink_noise.wav"
     proc = _run_ffmpeg(["-f", "lavfi", "-i", "anoisesrc=d=5:c=pink:r=22050:a=0.1", str(wav)])
     assert proc.returncode == 0, proc.stderr
@@ -116,7 +116,7 @@ def test_analyze_loudness_keeps_estimates_and_adds_lufs(tmp_path: Path):
     assert isinstance(result["lufs_integrated"], float)
     assert isinstance(result["lra"], float)
     assert isinstance(result["true_peak_dbtp"], float)
-    # The voice-vs-music ratio stays an estimate, clearly separate from LUFS.
-    assert isinstance(result["voice_rms_dbfs"], float)
-    assert isinstance(result["music_rms_dbfs"], float)
-    assert isinstance(result["voice_music_ratio_ok"], bool)
+    # The HPSS voice-vs-music estimate was retired (it could not match the owner's labels);
+    # voice vs music now comes from preprocessor.voice_music.
+    for retired in ("voice_rms_dbfs", "music_rms_dbfs", "voice_music_ratio_ok"):
+        assert retired not in result

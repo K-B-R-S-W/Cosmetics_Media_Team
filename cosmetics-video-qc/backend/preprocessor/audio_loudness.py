@@ -2,80 +2,27 @@
 preprocessor/audio_loudness.py
 
 Measures loudness in a video's audio track. Everything here is deterministic
-(ffmpeg/librosa), never a Gemini guess (spec Section 4, design/02 Audio Agent
-contract).
+(ffmpeg), never a Gemini guess (spec Section 4, design/02 Audio Agent contract).
 
-Strategy:
-  1. EBU R128 integrated loudness, loudness range and true peak via ffmpeg's
-     `loudnorm=print_format=json` filter (`measure_loudness`). These are the
-     numbers the report shows; when the measurement fails the fields stay
-     None and `lufs_reason` explains why ("not measured", never invented).
-  2. Extract audio to a temp WAV using ffmpeg.
-  3. Load with librosa to measure voice vs music RMS in dBFS.
-  4. Use librosa's harmonic/percussive separation (HPSS) as a coarse
-     voice-vs-music proxy: harmonic ≈ tonal music, percussive ≈ drums/beats,
-     residual ≈ voice/speech. This is a good-enough heuristic for short
-     cosmetics reels (which typically have a single voice over background music).
-  5. Return {voice_rms_dbfs, music_rms_dbfs, voice_music_ratio_ok} (estimates)
-     plus {lufs_integrated, lra, true_peak_dbtp, lufs_measured, lufs_reason}.
+EBU R128 integrated loudness, loudness range and true peak come from ffmpeg's
+`loudnorm=print_format=json` filter (`measure_loudness`). These are the numbers the
+report shows; when the measurement fails the fields stay None and `lufs_reason`
+explains why ("not measured", never invented).
 
-The ratio_ok flag is True when voice_rms_dbfs - music_rms_dbfs >= threshold
-(default -6 dB, configurable via AUDIO_VOICE_MUSIC_MIN_DIFF_DB env var).
+The voice-vs-music estimate that used to live here (librosa HPSS) was removed: on 25
+owner-labelled clips it could not tell a clear voice from a buried one and it reported a
+voice level on clips with no voice. Voice vs music is now measured from separated audio in
+`preprocessor/voice_music.py`.
 """
 
 import json
 import math
 import os
 import subprocess
-import tempfile
 
-import numpy as np
-
-from agents.rules_compat import VOICE_MUSIC_ENV, load_compat_rules, voice_music_min_diff_db
 from worker.subprocess_flags import no_window_creationflags
 
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "ffmpeg")
-
-
-def _threshold_db() -> float:
-    """The voice-over-music margin, env first then the stored rules (W1).
-
-    ``AUDIO_VOICE_MUSIC_MIN_DIFF_DB`` keeps winning when set, so a deployment can
-    override without a config change. Otherwise the stored rules are read through
-    the one compatibility parser, which accepts both "-6" and "+6.0 dB".
-    """
-    raw = (os.getenv(VOICE_MUSIC_ENV) or "").strip()
-    if raw:
-        return float(raw)
-    return voice_music_min_diff_db(load_compat_rules())
-
-
-VOICE_MUSIC_THRESHOLD_DB = _threshold_db()
-
-
-def _rms_dbfs(samples: np.ndarray) -> float:
-    """Convert a numpy float array of audio samples to dBFS RMS."""
-    rms = float(np.sqrt(np.mean(samples ** 2)))
-    if rms < 1e-10:
-        return -96.0  # silence floor
-    return 20 * math.log10(rms)
-
-
-def _extract_wav(video_path: str, wav_path: str):
-    """Extract mono 22050 Hz WAV from video using ffmpeg."""
-    subprocess.run(
-        [
-            FFMPEG_BIN, "-y",
-            "-i", video_path,
-            "-ac", "1",          # mono
-            "-ar", "22050",      # 22 kHz — matches librosa default sr
-            "-vn",               # no video
-            wav_path,
-        ],
-        capture_output=True,
-        check=True,
-        creationflags=no_window_creationflags(),
-    )
 
 
 def _parse_loudnorm_json(stderr: str) -> dict | None:
@@ -173,55 +120,9 @@ def measure_loudness(video_or_wav: str) -> dict:
 
 
 def analyze_loudness(video_path: str) -> dict:
+    """EBU R128 loudness for the report (see `measure_loudness` for the keys).
+
+    Kept as the single entry point the worker calls. It no longer returns any voice/music
+    estimate; that comes from `preprocessor.voice_music.measure_voice_music`.
     """
-    Returns:
-    {
-        "voice_rms_dbfs":      float,          # estimate (HPSS residual)
-        "music_rms_dbfs":      float,          # estimate (HPSS harmonic)
-        "voice_music_ratio_ok": bool,
-        "lufs_integrated":     float | None,   # EBU R128, None when not measured
-        "lra":                 float | None,
-        "true_peak_dbtp":      float | None,
-        "lufs_measured":       bool,
-        "lufs_reason":         str | None
-    }
-    """
-    lufs = measure_loudness(video_path)
-
-    try:
-        import librosa
-    except ImportError:
-        raise ImportError("librosa is required: pip install librosa")
-
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        wav_path = tmp.name
-
-    try:
-        _extract_wav(video_path, wav_path)
-
-        # Load audio — librosa returns float32 samples in [-1, 1]
-        y, sr = librosa.load(wav_path, sr=22050, mono=True)
-
-        # HPSS: harmonic = tonal (music), percussive = beats
-        # Voice/speech ends up spread across both but dominates the residual.
-        # For a coarse voice-vs-music split this is acceptable for short reels.
-        y_harmonic, y_percussive = librosa.effects.hpss(y)
-        y_music = y_harmonic     # tonal / melodic = music proxy
-        y_voice = y - y_music    # residual = voice + percussion proxy
-
-        voice_rms = _rms_dbfs(y_voice)
-        music_rms = _rms_dbfs(y_music)
-
-        ratio_ok = (voice_rms - music_rms) >= VOICE_MUSIC_THRESHOLD_DB
-
-        return {
-            "voice_rms_dbfs":      round(voice_rms, 2),
-            "music_rms_dbfs":      round(music_rms, 2),
-            "voice_music_ratio_ok": ratio_ok,
-            **lufs,
-        }
-
-    finally:
-        if os.path.exists(wav_path):
-            os.unlink(wav_path)
-
+    return measure_loudness(video_path)
