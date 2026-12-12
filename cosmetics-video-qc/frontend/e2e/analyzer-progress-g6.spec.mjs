@@ -77,6 +77,13 @@ test("G6 progress rail checks Upload, spins the current stage, and creeps forwar
     const first = await readPercent();
     await page.waitForTimeout(700);
     const second = await readPercent();
+    // The bar fills only the active stage's slice of the rail (8 equal slices).
+    const stageNo = ["Upload", "Preprocessing", "Transcription", "Vision Analysis", "QC Judging", "Competitive Context", "Prediction", "Final Report"].indexOf(step.label);
+    const barPct = await page.getByTestId("analysis-progress-bar").evaluate((el) => {
+      return (el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width) * 100;
+    });
+    expect(barPct, `bar for ${step.label}`).toBeGreaterThanOrEqual((stageNo / 8) * 100 - 0.5);
+    expect(barPct, `bar for ${step.label}`).toBeLessThan(((stageNo + 1) / 8) * 100);
     seen.push(first, second);
     expect(second).toBeGreaterThanOrEqual(first);
     expect(second).toBeLessThan(stepIndex === 0 ? 15 : SEQUENCE[stepIndex + 1]?.progressPct ?? 100);

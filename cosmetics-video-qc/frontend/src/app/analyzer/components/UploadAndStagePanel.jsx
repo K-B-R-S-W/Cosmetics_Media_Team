@@ -15,6 +15,7 @@ export default function UploadAndStagePanel({
   stageIndex,
   shownProgress,
   shownProgressPct,
+  stageBarPct,
   analysisCompleted,
   stopLabel,
   onSetIsDragging,
@@ -170,7 +171,7 @@ export default function UploadAndStagePanel({
               <div
                 data-testid="analysis-progress-bar"
                 style={{
-                  width: `${Math.max(shownProgress, 5)}%`,
+                  width: `${Math.max(stageBarPct ?? shownProgress, 2)}%`,
                   height: "100%",
                   background: "linear-gradient(90deg, #f43f5e, #10b981)",
                   transition: "width 0.4s ease",
