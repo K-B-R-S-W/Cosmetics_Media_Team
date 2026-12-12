@@ -6,6 +6,7 @@ import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { enqueueDueRuns } from "@/lib/competitorCron";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { runYoutubeSubscriberSnapshots } from "@/lib/youtubeSubscribers";
+import { enqueueMonthlyReport } from "@/lib/socialReportCron";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -28,6 +29,11 @@ export async function GET(request) {
     // Daily YouTube subscriber reading through the YouTube Data API. Runs every day,
     // independent of the weekly schedule, never wakes Fly and never throws.
     const youtubeSubscribers = await runYoutubeSubscriberSnapshots({ supabase });
+    // On the 1st only: queue last month's Social Report. Never throws, never blocks the scan.
+    const socialReport = await enqueueMonthlyReport({
+      supabase,
+      wake: ({ reportId }) => wakeWorkerSafely({ source: "social-report-monthly", runId: reportId }),
+    });
     const loaded = await readCompetitorSchedule(supabase);
     if (loaded.error) {
       return internalError(new Error(loaded.error), { route: "cron/competitor-scan" });
@@ -48,6 +54,7 @@ export async function GET(request) {
       return NextResponse.json({
         success: true,
         youtubeSubscribers,
+        socialReport,
         enqueued: 0,
         reason: result.reason,
         skipped: result.skipped,
@@ -60,6 +67,7 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       youtubeSubscribers,
+      socialReport,
       enqueued: result.enqueued,
       runs: result.runs,
       runId: first.runId,
