@@ -28,6 +28,14 @@ class _Query:
         self.filters.append((col, val))
         return self
 
+    def in_(self, col, vals):
+        self.filters.append((col, tuple(vals)))
+        return self
+
+    def delete(self):
+        self.op = "delete"
+        return self
+
     def order(self, *_a, **_k):
         return self
 
@@ -35,10 +43,15 @@ class _Query:
         return self
 
     def execute(self):
-        rows = [r for r in self.db.rows[self.table] if all(r.get(c) == v for c, v in self.filters)]
+        def match(r, c, v):
+            return r.get(c) in v if isinstance(v, tuple) else r.get(c) == v
+
+        rows = [r for r in self.db.rows[self.table] if all(match(r, c, v) for c, v in self.filters)]
         if self.op == "update":
             for r in rows:
                 r.update(self.payload)
+        if self.op == "delete":
+            self.db.rows[self.table] = [r for r in self.db.rows[self.table] if r not in rows]
         return _Result([dict(r) for r in rows])
 
 
@@ -109,3 +122,60 @@ def test_interrupted_running_reports_are_failed_on_start():
 def test_a_bad_month_on_the_row_fails_cleanly():
     db = FakeDb([_row(month="2026-99")])
     assert job.run_report(db, "r1", narrate=lambda d: {}, render=_ok_render) == "failed"
+
+
+def _full(rid, month, status, key=None):
+    return {"id": rid, "month": month, "status": status, "pdf_key": key,
+            "created_at": datetime.now(timezone.utc).isoformat()}
+
+
+def test_a_new_report_replaces_the_older_one_of_the_same_month_only(monkeypatch):
+    db = FakeDb([
+        _full("old", "2026-11", "completed", "social-reports/old.pdf"),
+        _full("old-fail", "2026-11", "failed"),
+        _full("other", "2026-10", "completed", "social-reports/other.pdf"),
+        _full("r1", "2026-11", "queued"),
+    ])
+    monkeypatch.setattr(job, "build_report_data_from_db", lambda _db, m: {"month": m})
+    deleted = []
+    status = job.run_report(db, "r1", narrate=lambda d: {"status": "ok"}, render=_ok_render,
+                            delete_pdf=deleted.append)
+    ids = {r["id"] for r in db.rows["social_reports"]}
+    assert status == "completed"
+    assert ids == {"r1", "other"}
+    assert deleted == ["social-reports/old.pdf"]
+
+
+def test_a_failed_rebuild_keeps_the_previous_report(monkeypatch):
+    db = FakeDb([_full("old", "2026-11", "completed", "social-reports/old.pdf"), _full("r1", "2026-11", "queued")])
+
+    def boom(_db, _m):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(job, "build_report_data_from_db", boom)
+    deleted = []
+    assert job.run_report(db, "r1", narrate=lambda d: {}, render=_ok_render, delete_pdf=deleted.append) == "failed"
+    assert deleted == []
+    assert "old" in {r["id"] for r in db.rows["social_reports"]}
+
+
+def test_a_file_that_cannot_be_removed_keeps_its_row():
+    db = FakeDb([_full("old", "2026-11", "completed", "social-reports/old.pdf"), _full("r1", "2026-11", "completed", "social-reports/r1.pdf")])
+
+    def cannot(_key):
+        raise RuntimeError("storage down")
+
+    assert job.replace_older_reports(db, "r1", "2026-11", delete_pdf=cannot) == 0
+    assert {r["id"] for r in db.rows["social_reports"]} == {"old", "r1"}
+
+
+def test_stored_pdf_deletion_is_limited_to_the_report_folder(monkeypatch):
+    from storage import s3
+
+    calls = []
+    monkeypatch.setattr(s3, "is_configured", lambda: True)
+    monkeypatch.setattr(s3, "delete", calls.append)
+    job._delete_stored_pdf("videos/someone-elses.mp4")
+    job._delete_stored_pdf("social-reports/../reports/x.pdf")
+    job._delete_stored_pdf("social-reports/ok.pdf")
+    assert calls == ["social-reports/ok.pdf"]
