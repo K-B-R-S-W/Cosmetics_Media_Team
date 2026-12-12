@@ -11,6 +11,7 @@ import {
   lastFullMonth,
   reportMonthLabel,
   reportMonthOptions,
+  socialReportDownloadName,
 } from "@/lib/socialReports";
 
 /**
@@ -94,21 +95,24 @@ export function SocialReportDialog({ onClose }) {
     setDownloadingId(row.id);
     setActionError(null);
     try {
-      const res = await fetch(`${ENDPOINT}/${row.id}/pdf`, { cache: "no-store" });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.url) throw new Error(body.error || "Could not prepare the PDF");
+      // Fetch the file from our own API first, so a failure shows a message instead of nothing,
+      // then save it from memory. The storage link is another domain and is served inline.
+      const res = await fetch(`${ENDPOINT}/${row.id}/file`, { cache: "no-store" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Could not download the PDF");
+      }
+      const blob = await res.blob();
+      const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = body.url;
-      // Same tab, no new window: the signed URL answers with Content-Disposition: attachment, so
-      // the page stays put. A new tab pushed this one to the background, which made Chrome warn
-      // about a preloaded stylesheet "not used within a few seconds".
-      link.rel = "noopener noreferrer";
-      if (body.downloadName) link.download = body.downloadName;
+      link.href = href;
+      link.download = socialReportDownloadName(row.month);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 10_000);
     } catch (error) {
-      setActionError(error.message || "Could not prepare the PDF");
+      setActionError(error.message || "Could not download the PDF");
     } finally {
       setDownloadingId(null);
     }

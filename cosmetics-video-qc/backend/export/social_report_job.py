@@ -103,12 +103,49 @@ def mark_interrupted(db, report_id: str | None) -> None:
         logger.warning("Could not mark social report %s interrupted", report_id)
 
 
+def _delete_stored_pdf(key: str) -> None:
+    from storage import s3
+
+    if key and key.startswith("social-reports/") and ".." not in key and s3.is_configured():
+        s3.delete(key)
+
+
+def replace_older_reports(db, report_id: str, month: str, *, delete_pdf: Callable[[str], None] | None = None) -> int:
+    """After a NEW report for ``month`` completed, remove the older reports of that same month
+    (completed or failed) with their stored PDFs, so each month has exactly one report.
+
+    Never touches another month, never touches a queued/running row, and runs only after the
+    replacement succeeded, so a failed rebuild leaves the previous report in place. Best effort:
+    a cleanup problem is logged and never fails the new report."""
+    remover = delete_pdf or _delete_stored_pdf
+    removed = 0
+    try:
+        old = (
+            db.table(TABLE).select("id,pdf_key,status").eq("month", month)
+            .in_("status", ["completed", "failed"]).execute().data or []
+        )
+        for row in old:
+            if row["id"] == report_id:
+                continue
+            try:
+                if row.get("pdf_key"):
+                    remover(row["pdf_key"])
+                db.table(TABLE).delete().eq("id", row["id"]).execute()
+                removed += 1
+            except Exception:  # noqa: BLE001 - keep the row if its file could not be removed
+                logger.warning("Could not replace old social report %s", row.get("id"), exc_info=True)
+    except Exception:  # noqa: BLE001
+        logger.warning("Could not look up older social reports for %s", month, exc_info=True)
+    return removed
+
+
 def run_report(
     db,
     report_id: str,
     *,
     narrate: Callable[[dict], dict] | None = None,
     render: Callable[[str, dict, dict], str | None] | None = None,
+    delete_pdf: Callable[[str], None] | None = None,
 ) -> str:
     """Build one report. Returns the final status. Never raises."""
     if not claim(db, report_id):
@@ -136,6 +173,9 @@ def run_report(
             "error_message": None,
         }).eq("id", report_id).execute()
         logger.info("Social report %s completed (%s, narrative=%s)", report_id, month, narrative.get("status"))
+        replaced = replace_older_reports(db, report_id, month, delete_pdf=delete_pdf)
+        if replaced:
+            logger.info("Replaced %s older %s report(s)", replaced, month)
         return "completed"
     except Exception as exc:  # noqa: BLE001 - the row carries the failure
         logger.exception("Social report %s failed", report_id)

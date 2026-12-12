@@ -200,6 +200,19 @@ export async function objectExists(key) {
   }
 }
 
+/** The bytes of one stored object (small files only, e.g. a report PDF). Null when it is missing. */
+export async function readObjectBytes(key) {
+  try {
+    const res = await getS3Client().send(new GetObjectCommand({ Bucket: storageBucket(), Key: key }));
+    return Buffer.from(await res.Body.transformToByteArray());
+  } catch (error) {
+    const status = Number(error?.$metadata?.httpStatusCode) || 0;
+    const code = String(error?.name || error?.Code || "");
+    if (status === 404 || code === "NotFound" || code === "NoSuchKey") return null;
+    throw error;
+  }
+}
+
 /**
  * RUN 11 / F-24: the client PUT the file straight to storage, so the server has never
  * seen the bytes. Before queueing a paid job, confirm the object is really there and
