@@ -91,6 +91,21 @@ test("P-IMG cache and live are ordered, with the live copy marked as a rescue pa
   );
 });
 
+test("a video with a cached poster and a live thumbnail is ONE image, not a 1/2 gallery", () => {
+  const reel = {
+    mediaType: "reel",
+    previewCacheUrl: "https://storage/poster.jpg",
+    thumbnailUrl: "https://cdn/live.jpg",
+  };
+  assert.deepEqual(postImageCandidates(reel), [
+    { url: "https://storage/poster.jpg", source: "cache" },
+    { url: "https://cdn/live.jpg", source: "live", fallback: true },
+  ]);
+  assert.deepEqual(postImages(reel), ["https://storage/poster.jpg"]);
+  // No cache: the live thumbnail is the poster itself.
+  assert.deepEqual(postImages({ mediaType: "reel", thumbnailUrl: "https://cdn/live.jpg" }), ["https://cdn/live.jpg"]);
+});
+
 test("P7 stat tiles show known values, including a real zero", () => {
   const tiles = postStatTiles({
     views: 12000,
