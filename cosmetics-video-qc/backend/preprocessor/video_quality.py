@@ -10,7 +10,7 @@ metrics the Analyzer shows in its "Technical quality" card:
      "seconds": float}
 
 ``rating`` is "Excellent" | "Good" | "Fair" | "Poor", or null for a metric that
-is measured but not rated (camera shake has no calibrated cut yet). A metric
+is measured but not rated. A metric
 that cannot be measured returns ``value: null`` and the detail "not measured";
 the function never raises, so one broken metric cannot fail a job.
 
@@ -115,9 +115,17 @@ REPEAT_FAIR_MAX = 15.0
 
 # --------------------------------------------------------------------------- #
 # 7. camera shake: 90th percentile of the residual translation after removing
-# the smooth motion, as a percentage of the frame width. Measured only: no
-# calibrated cut yet, so the rating stays null.
+# the smooth motion, as a percentage of the frame width.
+#
+# Cuts from eval/shake_calibration.py: 7 real clips measured 0.00-0.24 % (incl. a
+# handheld camera-movement edit at 0.11 %); a steady clip with a KNOWN wobble measured
+# 0.33 % at 1 px, 0.48 % at 3 px, 0.92 % at 6 px and 1.87 % at 12 px (px at 540 wide).
+# The cuts sit between those steps. They are an ASSUMPTION where no real, labelled
+# shaky clip exists yet: 0.30 / 0.60 / 1.20 % are "slight / visible / strong" wobble.
 # --------------------------------------------------------------------------- #
+SHAKE_EXCELLENT_MAX = 0.30
+SHAKE_GOOD_MAX = 0.60
+SHAKE_FAIR_MAX = 1.20
 SHAKE_WIDTH = 480
 SHAKE_MIN_INLIER_RATIO = 0.5      # below this the pair is a cut, not a camera move
 SHAKE_SMOOTH_SEC = 0.5
@@ -776,19 +784,30 @@ def _window_shake(window: _WindowSamples, fps: float) -> float | None:
     return pixels / SHAKE_WIDTH * 100.0
 
 
+def shake_rating(percent: float) -> str:
+    """Excellent / Good / Fair / Poor for a residual-shake percentage of the frame width."""
+    if percent < SHAKE_EXCELLENT_MAX:
+        return "Excellent"
+    if percent < SHAKE_GOOD_MAX:
+        return "Good"
+    if percent < SHAKE_FAIR_MAX:
+        return "Fair"
+    return "Poor"
+
+
 def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     per_window = [_window_shake(window, scan.fps) for window in scan.windows]
     value = _median(per_window)
     if value is None:
         return _row("camera_shake", "Camera shake", "%")
-    # Measured only: no calibrated cut yet, so there is no rating badge.
     pixels = value * SHAKE_WIDTH / 100.0
+    rating = shake_rating(value)
     detail = (
         f"90th percentile residual is {pixels:.2f} px"
         f" at {SHAKE_WIDTH} px width (median over windows)"
     )
     return _row(
-        "camera_shake", "Camera shake", "%", round(value, 2), None, detail,
+        "camera_shake", "Camera shake", "%", round(value, 2), rating, detail,
         window_values=[round(float(v), 3) for v in per_window if v is not None],
     )
 

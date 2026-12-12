@@ -85,7 +85,8 @@
       "thresholds": {
         "min_seconds": 1.0,
         "detect_seconds": 0.5,
-        "pic_th": 0.98
+        "pic_th": 0.98,
+        "content_luma_max": 64
       }
     },
     "freeze_frames": {

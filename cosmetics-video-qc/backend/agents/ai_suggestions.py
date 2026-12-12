@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any
+from typing import Any, Callable
 
 AI_SUGGESTION_LABEL = "AI suggestion"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
@@ -213,9 +213,87 @@ def is_duplicate_suggestion(first: dict[str, Any], second: dict[str, Any]) -> bo
         _normalise_title(first.get("title")) == _normalise_title(second.get("title"))
     )
     similar_title = _title_jaccard(first.get("title"), second.get("title")) >= DUPLICATE_TITLE_JACCARD
-    if not (same_title or similar_title):
+    topic = suggestion_topic(first)
+    same_topic = topic is not None and topic == suggestion_topic(second)
+    if not (same_title or similar_title or same_topic):
         return False
     return _ranges_overlap(_title_range(first), _title_range(second))
+
+
+# --------------------------------------------------------------------------- #
+# Measured-facts verification: an AI claim a measurement rules out is dropped.
+# --------------------------------------------------------------------------- #
+# ASSUMPTION: an overexposure claim needs at least one pixel near white (>= 250/255)
+# somewhere in the claimed range. This is deliberately lenient: it only drops a claim
+# when nothing in the range comes close to white, so real near-clipping is never hidden.
+OVEREXPOSURE_MIN_PEAK = 250.0
+SILENCE_CLAIM_MIN_SECONDS = 1.0
+SILENCE_CLAIM_NOISE_DB = -35.0
+
+_EXPOSURE_CLAIM = re.compile(
+    r"\bover[-\s]?expos(?:ed|ure)\b|\bblown[-\s]?out\b|\bblown\b|\bwashed[-\s]?out\b"
+    r"|\bhighlights?\b|\bexposure\b|\btoo\s+bright\b|\bglare\b",
+    re.IGNORECASE,
+)
+_SILENCE_CLAIM = re.compile(
+    r"\bpauses?\b|\bsilen(?:ce|t)\b|\bdead[-\s]?air\b|\bgaps?\b|\bpacing\b",
+    re.IGNORECASE,
+)
+_LOCAL_REVIEWERS = ("visual", "brand")
+
+
+def suggestion_topic(item: dict[str, Any]) -> str | None:
+    """Coarse topic of a suggestion (``exposure`` / ``silence``) or None."""
+    text = " ".join(str(item.get(key) or "") for key in ("title", "evidence"))
+    agent = str(item.get("agent") or "")
+    if agent in _LOCAL_REVIEWERS and _EXPOSURE_CLAIM.search(text):
+        return "exposure"
+    if agent == "audio" and _SILENCE_CLAIM.search(text):
+        return "silence"
+    return None
+
+
+def verify_suggestions_against_measurements(
+    items: Any,
+    dropped: dict[str, dict[str, int]] | None = None,
+    *,
+    brightness_probe: Callable[[float, float | None], float | None] | None = None,
+    silence_probe: Callable[[], list[tuple[float, float]] | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Drop exposure and silence claims that the video's own measurements contradict.
+
+    The probes return None when they cannot measure (the claim is then kept, never
+    dropped on a failed probe). Each drop is counted as ``contradicted_by_measurement``.
+    """
+    source = items if isinstance(items, list) else []
+    silences: list[tuple[float, float]] | None = None
+    silences_loaded = False
+    kept: list[dict[str, Any]] = []
+    for item in source:
+        if not isinstance(item, dict):
+            continue
+        topic = suggestion_topic(item)
+        contradicted = False
+        start = _timestamp(item.get("timestamp_start_sec"))
+        end = _timestamp(item.get("timestamp_end_sec"))
+        if topic == "exposure" and brightness_probe is not None and start is not None:
+            peak = brightness_probe(start, end)
+            contradicted = peak is not None and peak < OVEREXPOSURE_MIN_PEAK
+        elif topic == "silence" and silence_probe is not None:
+            if not silences_loaded:
+                silences, silences_loaded = silence_probe(), True
+            if silences is not None:
+                window = (start, end)
+                contradicted = not any(
+                    _ranges_overlap(window, (s, e)) for s, e in silences
+                )
+        if contradicted:
+            if dropped is not None:
+                totals = dropped.setdefault(str(item.get("agent") or "ai"), {})
+                totals["contradicted_by_measurement"] = totals.get("contradicted_by_measurement", 0) + 1
+            continue
+        kept.append(item)
+    return kept
 
 
 def dedupe_ai_suggestions(
