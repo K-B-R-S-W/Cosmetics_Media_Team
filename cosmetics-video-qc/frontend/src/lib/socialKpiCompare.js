@@ -19,7 +19,6 @@ export const COMPARE_SORT_OPTIONS = [
   { key: "subscribers", label: "Subscribers" },
   { key: "change", label: "Change" },
   { key: "cadence", label: "Posts/week vs target" },
-  { key: "format", label: "Format mix" },
   { key: "engagement", label: "Engagement" },
 ];
 

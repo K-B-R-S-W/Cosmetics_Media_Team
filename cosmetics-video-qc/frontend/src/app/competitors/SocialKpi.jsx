@@ -157,7 +157,6 @@ function CompareView({
               {header("subscribers", "Subscribers")}
               {header("change", "Change")}
               {header("cadence", "Posts/week vs target")}
-              {header("format", "Format mix")}
               {header("engagement", "Engagement")}
             </tr>
           </thead>
@@ -211,7 +210,6 @@ function CompareView({
                     </>
                   )}
                 </td>
-                <td style={{ padding: "9px 10px" }}>{row.mixLabel}</td>
                 <td style={{ padding: "9px 10px" }}>{formatRate(row.engagement, 2)}</td>
               </tr>
               );
