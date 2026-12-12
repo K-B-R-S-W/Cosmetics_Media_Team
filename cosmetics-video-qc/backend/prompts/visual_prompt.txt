@@ -24,6 +24,9 @@ out between frames; real clipping by the frame edge is measured elsewhere.
 Give timestamps in SECONDS from the start of the video (for example 11.5).
 If you cannot tell when something happens, use null — never guess.
 
+Measured facts about this video (taken by tools, not opinions; never contradict them):
+{measured_facts}
+
 Accuracy rule: only report exposure or highlight problems when you can see
 bright areas that have lost their detail (clipped to white) in the frames at that
 timestamp. A bright but fully detailed product is not an exposure problem. Do not

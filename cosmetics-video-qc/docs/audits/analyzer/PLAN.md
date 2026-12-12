@@ -4,6 +4,14 @@
 - **Scope of Phase A:** Read-only audit and plan only. No application code, migrations, env vars, or deploys changed.
 - **Goal:** Redesign the Analyzer report page so any media-team member understands it at a glance in plain language, with statistically accurate wording, honest confidence/accuracy reporting, clear platform support, dark-theme continuity, full accessibility, and mobile support.
 
+
+> **Status update (2026-12-12).** Several findings below were written before later work and are
+> **already fixed in code**; do not re-report them without re-checking:
+> - Forecast "Confidence 85 % / 75 %" is no longer shown on the Analyzer report.
+> - The accuracy modal returns `mape: null` for 0 samples and shows "No linked posts yet" (`lib/calibrationSummary.js`, `lib/errorPct.js`; one shared `error_pct` rule, pinned by `shared/error_pct_cases.json`).
+> - Fixed on branch `fix/analyzer-bug-pass`: black-frame false positive on logo end cards, range-end timestamps, ordered/readable Run details, AI-suggestion measured-facts gate, camera-shake rating, stage-aligned progress bar.
+> - Still open by design: camera-shake cuts are assumptions (no labelled shaky clip); the exposure metric cannot tell a white product from overexposure (it reports the brightest second instead of rating it).
+
 ---
 
 ## 1. Read-Only Inventory of `analyzer/page.jsx` & Child Components

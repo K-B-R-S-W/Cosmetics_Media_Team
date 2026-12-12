@@ -91,7 +91,8 @@ def _is_spelling_false_positive(rules: dict | None, text: str) -> bool:
     return find_product_rules(rules, text) is not None
 
 
-def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None) -> dict:
+def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None,
+                 measured_facts: str = "") -> dict:
     """
     keyframes:  [{"timestamp_sec": float, "path": str}, ...]
     transcript: full transcript text string
@@ -114,6 +115,7 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None
     prompt = _PROMPT_TEMPLATE.format(
         rules_json_contents=json.dumps(rules_summary, ensure_ascii=False, indent=2),
         transcript=transcript or "(no transcript)",
+        measured_facts=measured_facts or "(none measured)",
     )
 
     images = _load_images(keyframes)

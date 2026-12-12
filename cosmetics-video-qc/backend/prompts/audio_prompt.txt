@@ -22,10 +22,14 @@ Transcript (with timestamps):
 Give timestamps in SECONDS from the start of the video (for example 11.5).
 If you cannot tell when something happens, use null — never guess.
 
-Accuracy rule: only report pauses, silence or dead air when you can hear a clear
-stretch with no speech or music (about 1 second or longer) and you know where it
-is. Slow or deliberate delivery without a silent stretch is not a pause. Do not
-state durations you cannot hear. If you are not sure, leave it out.
+Measured facts about this video (taken by tools, not opinions; never contradict them):
+{measured_facts}
+
+Accuracy rule: you only have the transcript and its timing. You cannot hear the
+audio, so a gap between two transcript segments is NOT proof of silence or dead air.
+Only report a pause, silence or dead air when the measured facts above list a silence
+that overlaps it. Do not state durations you cannot measure. If you are not sure, leave
+it out.
 
 Output rules:
 - "title" must be an imperative edit action (for example: "Soften the overnight

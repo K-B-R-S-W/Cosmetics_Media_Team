@@ -88,7 +88,8 @@ def _normalise_findings(raw_findings: list, agent_name: str = "audio") -> list:
     return out
 
 
-def review_audio(transcript: dict, loudness: dict, content_type: str = "product") -> dict:
+def review_audio(transcript: dict, loudness: dict, content_type: str = "product",
+                 measured_facts: str = "") -> dict:
     """
     transcript: {"text": str, "segments": [{"start", "end", "text"}, ...]}
     loudness:   {"voice_rms_dbfs": float, "music_rms_dbfs": float, "voice_music_ratio_ok": bool}
@@ -106,6 +107,7 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
     prompt = _PROMPT_TEMPLATE.format(
         content_type=content_type,
         transcript_segments=segments_text,
+        measured_facts=measured_facts or "(none measured)",
     )
 
     result = call_gemini(prompt, usage_stage="audio_review")

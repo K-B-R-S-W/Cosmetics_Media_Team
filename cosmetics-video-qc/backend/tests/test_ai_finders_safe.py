@@ -1096,3 +1096,31 @@ def test_ocr_prompt_version_falls_back_to_the_sensor_hash():
     audit.prompts["ocr"] = ["real prompt"]
     row = audit.to_dict([], "x", "y")["stages"]["ocr"]
     assert row["prompt_version"] != "a1b2c3d4"
+
+
+def test_finders_receive_the_measured_facts_in_their_prompt(monkeypatch):
+    from agents import audio, brand, visual
+
+    seen = {}
+
+    def fake(name):
+        def call(prompt, *args, **kwargs):
+            seen[name] = prompt
+            return {"findings": []}
+        return call
+
+    monkeypatch.setattr(visual, "call_gemini", fake("visual"))
+    monkeypatch.setattr(brand, "call_gemini", fake("brand"))
+    monkeypatch.setattr(audio, "call_gemini", fake("audio"))
+    facts = "- Silences of 1 second or longer: none found."
+
+    visual.review_visual([], content_type="product", video=object(), measured_facts=facts)
+    brand.review_brand([], "hello", {"products": []}, video=object(), measured_facts=facts)
+    audio.review_audio({"text": "hi", "segments": []}, {}, content_type="product", measured_facts=facts)
+
+    for name in ("visual", "brand", "audio"):
+        assert facts in seen[name], name
+    assert "cannot hear the" in seen["audio"]
+
+    visual.review_visual([], content_type="product", video=object())
+    assert "(none measured)" in seen["visual"]

@@ -269,3 +269,20 @@ def test_a_steady_clip_is_rated_and_a_jittering_clip_rates_worse(short_clip):
     jitter_row = _metric(measure_quality(jitter), "camera_shake")
     assert steady_row["rating"] in order and jitter_row["rating"] in order
     assert order.index(jitter_row["rating"]) >= order.index(steady_row["rating"])
+
+
+def test_exposure_detail_names_a_very_bright_second_without_changing_the_rating(tmp_path):
+    import subprocess
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "bright.mp4"
+    # 3 s mid-grey then 3 s of a near-white frame: ~100 % of pixels >= 245 but none at 255.
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x808080:size=480x480:rate=24:duration=3",
+        "-f", "lavfi", "-i", "color=c=0xF6F6F6:size=480x480:rate=24:duration=3",
+        "-filter_complex", "[0][1]concat=n=2:v=1:a=0", "-pix_fmt", "yuv420p", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent"
+    assert "near white" in row["detail"]
