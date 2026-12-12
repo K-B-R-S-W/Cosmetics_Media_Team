@@ -1705,6 +1705,15 @@ def fetch_youtube_channel_stats(account: str, run_meta: dict | None = None) -> d
     channel_url = _youtube_channel_url(account)
     if not channel_url:
         raise ValueError("YouTube channel link is empty")
+    # Free official API first (1 quota unit); the paid actor is only the fallback.
+    try:
+        from competitors.youtube_channel_api import fetch_channel_stats_api
+
+        api_stats = fetch_channel_stats_api(channel_url)
+    except Exception:
+        api_stats = None
+    if api_stats is not None:
+        return api_stats
     run_input = {
         "startUrls": [{"url": channel_url}],
         "maxResults": 1,
