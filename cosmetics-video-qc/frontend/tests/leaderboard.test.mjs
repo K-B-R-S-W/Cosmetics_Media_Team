@@ -578,3 +578,14 @@ test("followerLookup never subtracts one account's count from a duplicate tracke
   const bare = rows.slice(2).map(({ competitor_id, ...rest }) => rest);
   assert.deepEqual(followerLookup(bare).get("tiktok"), { latest: 130600, previous: 130100 });
 });
+
+test("followerLookup prefers a tracked (active) profile over a bigger switched-off one", () => {
+  const rows = [
+    { competitor_id: "old", competitor_active: false, platform: "instagram", captured_at: "2026-12-12T00:00:00Z", followers: 20256 },
+    { competitor_id: "new", competitor_active: true, platform: "instagram", captured_at: "2026-12-12T00:00:00Z", followers: 890 },
+    { competitor_id: "new", competitor_active: true, platform: "instagram", captured_at: "2026-12-07T00:00:00Z", followers: 880 },
+  ];
+  assert.deepEqual(followerLookup(rows).get("instagram"), { latest: 890, previous: 880 });
+  const allOff = rows.map((row) => ({ ...row, competitor_active: false }));
+  assert.equal(followerLookup(allOff).get("instagram").latest, 20256);
+});

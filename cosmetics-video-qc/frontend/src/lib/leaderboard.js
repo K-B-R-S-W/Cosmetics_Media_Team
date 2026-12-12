@@ -301,18 +301,23 @@ export function followerLookup(snapshots = []) {
     const time = new Date(row.captured_at).getTime();
     if (Number.isNaN(time)) continue;
     const key = `${platform}::${row.competitor_id ?? ""}`;
-    const series = seriesByKey.get(key) || { platform, rows: [] };
+    const series = seriesByKey.get(key) || { platform, active: row.competitor_active !== false, rows: [] };
     series.rows.push({ time, followers: knownCount(row.followers) });
     seriesByKey.set(key, series);
   }
   const out = new Map();
-  for (const { platform, rows } of seriesByKey.values()) {
+  for (const { platform, active, rows } of seriesByKey.values()) {
     const known = rows.sort((a, b) => b.time - a.time).filter((row) => row.followers !== null);
-    const candidate = { latest: known[0]?.followers ?? null, previous: known[1]?.followers ?? null };
-    // Several series on one platform: the real account is the one with the larger audience.
+    const candidate = { latest: known[0]?.followers ?? null, previous: known[1]?.followers ?? null, active };
+    // Several series on one platform: a profile we still track beats a switched-off one;
+    // between equals the larger audience is the real account.
     const current = out.get(platform);
-    if (!current || (candidate.latest ?? -1) > (current.latest ?? -1)) out.set(platform, candidate);
+    const better = !current
+      || (candidate.active && !current.active)
+      || (candidate.active === current.active && (candidate.latest ?? -1) > (current.latest ?? -1));
+    if (better) out.set(platform, candidate);
   }
+  for (const [platform, value] of out) out.set(platform, { latest: value.latest, previous: value.previous });
   return out;
 }
 
@@ -327,18 +332,20 @@ export function followerLookup(snapshots = []) {
 export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now() } = {}) {
   const ownByName = new Map();
   const idToName = new Map();
+  const activeById = new Map();
   const snapshotsByCompetitor = new Map();
   for (const row of competitors || []) {
     const name = String(row.name || "").trim();
     if (!name) continue;
     idToName.set(String(row.id), name);
+    activeById.set(String(row.id), row.is_active !== false);
     if (row.is_own) ownByName.set(name.toLowerCase(), true);
   }
   for (const row of snapshots || []) {
     const name = idToName.get(String(row.competitor_id)) || String(row.competitor_name || "").trim();
     if (!name) continue;
     const list = snapshotsByCompetitor.get(name) || [];
-    list.push(row);
+    list.push({ ...row, competitor_active: activeById.get(String(row.competitor_id)) ?? true });
     snapshotsByCompetitor.set(name, list);
   }
 

@@ -38,7 +38,7 @@ const PLATFORM_ABBR = { instagram: "IG", tiktok: "TT", facebook: "FB", youtube: 
 
 const STATS_WINDOWS = [
   { key: "30d", label: "Last 30 days" },
-  { key: "all", label: "All tracked posts" },
+  { key: "all", label: "All scraped posts" },
 ];
 
 const UNKNOWN_TITLE = "Not reported by the platform or not captured yet";
@@ -175,7 +175,7 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
   const lowSample = typeof stats.lowSample === "boolean" ? stats.lowSample : sample !== null && sample < 5;
   const reels = stats.topReels || view.topReels || [];
   const audienceLabel = leaderboardColumnLabel("followers", view.platform || "all");
-  const windowText = statsWindow === "30d" ? "Last 30 days" : "All tracked posts";
+  const windowText = statsWindow === "30d" ? "Last 30 days" : "All scraped posts";
   const growthLabel = leaderboardMetricLabel("followerGrowth", view.platform || "all");
   const engagementFollowerLabel = view.platform === "youtube" ? "Engagement / subscriber" : "Engagement / follower";
 
@@ -234,7 +234,7 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
         <StatBlock title="Activity" testid="leaderboard-block-activity">
           <StatCell label="Posts / week" value={stats.postsPerWeek} format={(value) => Number(value).toFixed(1)} />
           <StatCell label="Reels, last 30 days" value={view.reels} />
-          <StatCell label="Reels, all tracked" value={view.reelsTotal} />
+          <StatCell label="Reels, all scraped" value={view.reelsTotal} />
           <StatCell label="Posts counted" value={sample} format={(value) => String(value)} />
         </StatBlock>
       </div>
@@ -490,7 +490,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const rows = leaderboard?.rows || [];
   const [metric, setMetric] = useState(leaderboard?.metric || "followers");
   const [platform, setPlatform] = useState("all");
-  const [statsWindow, setStatsWindow] = useState("all");
+  const [statsWindow, setStatsWindow] = useState("30d");
   const [expanded, setExpanded] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const showAllRef = useRef(null);
@@ -506,7 +506,7 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
   const asOfText = asOf ? new Date(asOf).toLocaleString("en-GB", { timeZone: "Asia/Colombo" }) : null;
   const metricLabel = leaderboardMetricLabel(metric, platform);
   const notice = leaderboard?.metricNotice || null;
-  const windowLabel = statsWindow === "30d" ? "last 30 days" : "all tracked posts";
+  const windowLabel = statsWindow === "30d" ? "last 30 days" : "all scraped posts";
 
   const closeModal = () => {
     setModalOpen(false);

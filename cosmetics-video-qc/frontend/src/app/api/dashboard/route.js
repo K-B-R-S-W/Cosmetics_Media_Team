@@ -117,7 +117,7 @@ export async function GET() {
           .select("id,competitor_name,platform,post_url,caption,posted_at,post_date,views,likes,comments,shares,saves")
           .order("posted_at", { ascending: false })
           .order("id", { ascending: false })),
-        supabase.from("competitors").select("id,name,is_own"),
+        supabase.from("competitors").select("id,name,is_own,is_active"),
         pagedRows(() => supabase
           .from("competitor_profile_snapshots")
           .select("competitor_id,platform,captured_at,followers")
