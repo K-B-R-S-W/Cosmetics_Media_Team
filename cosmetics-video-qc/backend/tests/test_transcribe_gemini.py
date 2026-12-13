@@ -132,3 +132,16 @@ def test_small_audio_is_sent_inline(tmp_path, monkeypatch):
         tr.transcribe(str(audio))
 
     assert not client.files.upload.called
+
+
+def test_long_audio_upload_sends_an_open_file_not_a_path(tmp_path, monkeypatch):
+    audio = _wav(tmp_path, 2.0)
+    monkeypatch.setattr(tr, "INLINE_LIMIT_BYTES", 10)
+    client = _patched_client(json.dumps({"text": "hi", "segments": [], "language": "en"}))
+    client.files.upload.return_value = MagicMock(uri="https://files.example/abc", mime_type="audio/wav", name="files/abc")
+
+    with patch("preprocessor.transcribe.genai.Client", return_value=client):
+        tr.transcribe(str(audio))
+
+    sent = client.files.upload.call_args.kwargs["file"]
+    assert not isinstance(sent, (str, bytes)) and hasattr(sent, "read")
