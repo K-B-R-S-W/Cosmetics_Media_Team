@@ -150,3 +150,40 @@ test("report view fits 1440 / 820 / 390", async ({ page }) => {
   await checkWidths(page, "report");
   expect(problems.filter((line) => !/favicon|health|net::ERR/i.test(line)), problems.join("\n")).toEqual([]);
 });
+
+test("history table shows every column at 1440 and 820 (no scrolling VERDICT out of view) and is scrollable at 390", async ({ page }) => {
+  const problems = watch(page);
+  await openReport(page, false);
+  const table = page.getByTestId("history-table");
+  await expect(table).toBeVisible();
+  for (const width of [1440, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    const fit = await table.evaluate((el) => {
+      const box = el.parentElement;
+      const heads = [...el.querySelectorAll("th")].map((th) => {
+        const r = th.getBoundingClientRect();
+        const c = box.getBoundingClientRect();
+        return { text: th.textContent.trim(), inside: r.left >= c.left - 1 && r.right <= c.right + 1 };
+      });
+      const verdict = el.querySelector(".history-verdict");
+      const cell = verdict?.closest("td");
+      return {
+        scrolls: box.scrollWidth > box.clientWidth + 1,
+        heads,
+        badgeFits: verdict && cell ? verdict.getBoundingClientRect().width <= cell.getBoundingClientRect().width - 10 : null,
+      };
+    });
+    expect(fit.scrolls, `history table scrolls sideways at ${width}`).toBe(false);
+    expect(fit.heads.map((h) => h.text)).toEqual(["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"]);
+    expect(fit.heads.every((h) => h.inside), `a history header is outside the card at ${width}`).toBe(true);
+    expect(fit.badgeFits, `verdict badge wider than its cell at ${width}`).toBe(true);
+    await table.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/screens/analyzer-viewports/history-${width}.png`, animations: "disabled" });
+  }
+  // phone: sideways scrolling inside the table box is the design; the page itself must not overflow
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  expect(problems.filter((line) => !/favicon|health|net::ERR/i.test(line)), problems.join("\n")).toEqual([]);
+});

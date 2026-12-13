@@ -54,12 +54,12 @@ export default function ReportHistoryTable({
         >
           <table data-testid="history-table" className="history-table">
             <colgroup>
-              <col style={{ width: "140px" }} />
+              <col className="history-col-date" />
               <col />
-              <col style={{ width: "120px" }} />
-              <col style={{ width: "112px" }} />
-              <col style={{ width: "164px" }} />
-              <col style={{ width: "88px" }} />
+              <col className="history-col-by" />
+              <col className="history-col-status" />
+              <col className="history-col-verdict" />
+              <col className="history-col-mustfix" />
             </colgroup>
             <thead>
               <tr>
