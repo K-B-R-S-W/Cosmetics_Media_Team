@@ -15,6 +15,7 @@ import pytest
 from agents.ai_suggestions import (
     AI_SUGGESTION_LABEL,
     MAX_SUGGESTIONS_PER_REVIEWER,
+    MAX_SUGGESTIONS_PER_VIDEO,
     ai_finders_max_cost_usd,
     build_ai_suggestions,
     build_ai_suggestions_with_drops,
@@ -272,7 +273,7 @@ def test_ids_are_sequential_after_filtering_with_no_gaps():
     assert [row["id"] for row in suggestions] == ["ai-visual-1", "ai-visual-2", "ai-visual-3"]
 
 
-def test_the_five_suggestion_cap_applies_independently_per_reviewer():
+def test_the_five_candidate_cap_applies_independently_per_reviewer():
     orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
     artifacts = _artifacts("on")
     eight = [_valid_finding(index) for index in range(1, 9)]
@@ -470,9 +471,9 @@ def test_truncation_never_touches_counts_verdict_or_forecast_lock():
         off_report["verdict"], off_report["must_fix_count"], off_report["check_count"],
     )
     assert on_report["prediction_status"] == off_report["prediction_status"] == "UNLOCKED"
-    # The two reviewers returned the same five suggestions: the report shows one
+    # The two reviewers returned the same suggestions: the report shows one
     # copy of each, flagged by both, and the measured results are unchanged.
-    assert len(on_artifacts["ai_suggestions"]["items"]) == 5
+    assert len(on_artifacts["ai_suggestions"]["items"]) == MAX_SUGGESTIONS_PER_VIDEO == 3
     assert all(row["agent"] == "brand" for row in on_artifacts["ai_suggestions"]["items"])
     assert all(row["also_flagged_by"] == ["audio"] for row in on_artifacts["ai_suggestions"]["items"])
 
@@ -1146,3 +1147,104 @@ def test_measured_facts_state_the_voice_vs_music_gap_only_when_measured(monkeypa
     # Not measured: no voice/music claim at all, so the AI cannot be told a made-up number.
     unmeasured = facts({"measured": False, "reason": "disabled"})
     assert "Voice" not in unmeasured and "voice" not in unmeasured
+
+
+# --------------------------------------------------------------------------- #
+# Strict mode: a dummy model answer (no API call) through the real pipeline
+# --------------------------------------------------------------------------- #
+def _dummy_model_answer() -> tuple[list[dict], list[dict], list[dict]]:
+    """What three reviewers might plausibly return for a 30 s video, good and bad mixed."""
+    def item(title, start, end, evidence):
+        return {"title": title, "evidence": evidence,
+                "timestamp_start_sec": start, "timestamp_end_sec": end}
+
+    visual = [
+        item("Move the ingredient caption above the face", 3.0, 5.0,
+             "At 3 s the caption sits over the chin and is hard to read."),
+        item("Reduce the blown highlights on the forehead", 12.0, 14.0,
+             "At 12 s the forehead is clipped to white."),                   # contradicted by a probe
+        item("Trim the shaky pan", 8.0, 9.0, "The camera shake at 8 s is distracting."),  # camera move
+        item("Shorten the end card", 95.0, 96.0, "The end card lingers."),   # after the video ends
+        item("Enlarge the product label", 20.0, 22.0,
+             "At 20 s the label is small against the shelf behind it."),
+        item("Tighten the pause after the intro", 24.0, 25.0,
+             "At 24 s there is a long still frame before the next shot."),
+    ]
+    brand = [
+        item("Move the ingredient caption above the face", 3.0, 5.0,
+             "The caption covers the chin at 3 s."),                         # same as visual's first
+        item("Show the Rs. 1,990 price", 27.0, 28.0, "The price is missing."),  # price: never raised
+    ]
+    audio = [
+        item("Lower the music under the voice", 6.0, 10.0,
+             "From 6 s the music competes with the spoken words."),
+        item("Add a short pause", 10.0, 12.0, ""),                          # no evidence
+    ]
+    return visual, brand, audio
+
+
+def test_a_dummy_model_answer_ends_as_a_short_verified_list(tmp_path):
+    video = tmp_path / "dummy.mp4"
+    video.write_bytes(b"x")
+    orchestrator = AnalysisOrchestrator(cost_router=CostRouter(persist=False))
+    artifacts = _artifacts("on")
+    artifacts["preprocessor"]["duration_sec"] = 30.0
+    visual, brand, audio = _dummy_model_answer()
+
+    for agent, findings in (("visual", visual), ("brand", brand), ("audio", audio)):
+        orchestrator._record_ai_suggestions(artifacts, agent, findings)
+    with patch("worker.orchestrator.measure_peak_brightness",
+               side_effect=lambda path, start, end: 180.0 if start == 12.0 else 255.0), \
+         patch("worker.orchestrator.measure_silences", return_value=None):
+        orchestrator._finalize_ai_suggestions(artifacts, str(video))
+
+    bucket = artifacts["ai_suggestions"]
+    titles = [row["title"] for row in bucket["items"]]
+    # strict: at most 3, every one real, timed inside the video, with evidence
+    assert len(titles) == MAX_SUGGESTIONS_PER_VIDEO == 3
+    # the dropped claims did not take a good one's place: the visual list is cut AFTER checking
+    assert titles == [
+        "Move the ingredient caption above the face",
+        "Enlarge the product label",
+        "Tighten the pause after the intro",
+    ]
+    for row in bucket["items"]:
+        assert row["measured"] is False and row["evidence"] and row["timestamp_start_sec"] <= 30.0
+    forbidden_titles = {"Reduce the blown highlights on the forehead", "Trim the shaky pan",
+                        "Shorten the end card", "Show the Rs. 1,990 price", "Add a short pause"}
+    assert not forbidden_titles & set(titles)
+    # the audit says why each one left
+    dropped = bucket["dropped"]
+    assert dropped["visual"]["camera_move"] == 1
+    assert dropped["visual"]["outside_video"] == 1
+    assert dropped["visual"]["contradicted_by_measurement"] == 1
+    assert dropped["brand"]["price"] == 1
+    assert dropped["audio"]["no_evidence"] == 1
+
+
+def test_a_timestamp_past_the_end_of_the_video_is_dropped_and_counted():
+    from agents.ai_suggestions import verify_suggestions_against_measurements
+
+    dropped: dict = {}
+    kept = verify_suggestions_against_measurements(
+        [{"agent": "visual", "title": "Shorten the end card", "evidence": "x", "timestamp_start_sec": 40.0},
+         {"agent": "visual", "title": "Move the caption up", "evidence": "x", "timestamp_start_sec": 30.5}],
+        dropped, duration_sec=30.0,
+    )
+    assert [row["title"] for row in kept] == ["Move the caption up"]     # 30.5 s is within the 1 s tolerance
+    assert dropped == {"visual": {"outside_video": 1}}
+    # unknown duration: nothing is dropped
+    assert len(verify_suggestions_against_measurements(
+        [{"agent": "visual", "title": "Shorten it", "evidence": "x", "timestamp_start_sec": 400.0}],
+        None, duration_sec=None)) == 1
+
+
+def test_the_prompts_state_the_same_cap_as_the_code_and_allow_an_empty_answer():
+    from pathlib import Path
+
+    prompts = Path(__file__).resolve().parents[1] / "prompts"
+    for name in ("visual_prompt.txt", "brand_prompt.txt", "audio_prompt.txt"):
+        text = (prompts / name).read_text(encoding="utf-8")
+        assert f"at most {MAX_SUGGESTIONS_PER_VIDEO} items" in text, name
+        assert '"findings": []' in text, name
+        assert "Never contradict the measured facts" in text, name

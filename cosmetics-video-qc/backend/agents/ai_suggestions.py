@@ -14,8 +14,14 @@ from typing import Any, Callable
 
 AI_SUGGESTION_LABEL = "AI suggestion"
 AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
+# Strict by design: a short list the editor can trust beats a long one they learn to skip. Each
+# reviewer may offer up to 5 CANDIDATES; they are checked against the measurements and merged, and
+# only then is the list cut to 3 for the whole video, so a claim that gets dropped never takes the
+# place of a good one.
 MAX_SUGGESTIONS_PER_REVIEWER = 5
-MAX_SUGGESTIONS_PER_VIDEO = 5
+MAX_SUGGESTIONS_PER_VIDEO = 3
+# A timestamp this far past the end of the video cannot describe anything in it.
+OUTSIDE_VIDEO_TOLERANCE_SEC = 1.0
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
 DEFAULT_AI_FINDERS_MAX_COST_USD = 0.30
 # Two reviewers can describe the same defect in almost the same words. Titles
@@ -259,8 +265,10 @@ def verify_suggestions_against_measurements(
     *,
     brightness_probe: Callable[[float, float | None], float | None] | None = None,
     silence_probe: Callable[[], list[tuple[float, float]] | None] | None = None,
+    duration_sec: float | None = None,
 ) -> list[dict[str, Any]]:
-    """Drop exposure and silence claims that the video's own measurements contradict.
+    """Drop claims that the video's own measurements contradict: exposure and silence claims,
+    and any claim timed after the end of the video (``duration_sec`` known).
 
     The probes return None when they cannot measure (the claim is then kept, never
     dropped on a failed probe). Each drop is counted as ``contradicted_by_measurement``.
@@ -276,6 +284,14 @@ def verify_suggestions_against_measurements(
         contradicted = False
         start = _timestamp(item.get("timestamp_start_sec"))
         end = _timestamp(item.get("timestamp_end_sec"))
+        if (
+            duration_sec is not None and duration_sec > 0 and start is not None
+            and start > duration_sec + OUTSIDE_VIDEO_TOLERANCE_SEC
+        ):
+            if dropped is not None:
+                totals = dropped.setdefault(str(item.get("agent") or "ai"), {})
+                totals["outside_video"] = totals.get("outside_video", 0) + 1
+            continue
         if topic == "exposure" and brightness_probe is not None and start is not None:
             peak = brightness_probe(start, end)
             contradicted = peak is not None and peak < OVEREXPOSURE_MIN_PEAK

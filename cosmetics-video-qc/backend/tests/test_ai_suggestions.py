@@ -156,7 +156,7 @@ def test_finder_prompts_forbid_reporting_animated_text_as_truncated(prompt_name)
     assert "animate in and out" in text
 
 
-def test_cap_is_five_per_video_across_all_reviewers():
+def test_cap_is_three_per_video_across_all_reviewers():
     visual = [
         {
             "id": f"ai-visual-{i}",
@@ -199,9 +199,9 @@ def test_cap_is_five_per_video_across_all_reviewers():
     dropped: dict[str, dict[str, int]] = {}
     merged = dedupe_ai_suggestions(visual + brand + audio, dropped)
 
-    assert len(merged) == MAX_SUGGESTIONS_PER_VIDEO == 5
+    assert len(merged) == MAX_SUGGESTIONS_PER_VIDEO == 3
     total_over_limit = sum(counts.get("over_limit", 0) for counts in dropped.values())
-    assert total_over_limit == 4
+    assert total_over_limit == 6        # nine candidates, three kept
 
 
 @pytest.mark.parametrize("prompt_name", ["visual_prompt.txt", "brand_prompt.txt", "audio_prompt.txt"])

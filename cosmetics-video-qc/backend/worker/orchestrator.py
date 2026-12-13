@@ -111,6 +111,17 @@ def _ai_findings_enabled(artifacts: dict[str, Any]) -> bool:
     return str(artifacts.get("qc_ai_findings") or "").strip().lower() == "on"
 
 
+def _job_duration_sec(artifacts: dict[str, Any]) -> float | None:
+    """The probed video length, or None when it is not known (nothing is then dropped)."""
+    pre = artifacts.get("preprocessor")
+    value = pre.get("duration_sec") if isinstance(pre, dict) else None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
 @dataclass
 class JobContext:
     job_id: str
@@ -1035,6 +1046,7 @@ class AnalysisOrchestrator:
                 items, dropped,
                 brightness_probe=lambda start, end: measure_peak_brightness(video_path, start, end or start + 1.0),
                 silence_probe=lambda: measure_silences(video_path),
+                duration_sec=_job_duration_sec(artifacts),
             )
         bucket["items"] = dedupe_ai_suggestions(items, dropped)
         if not reasons:
