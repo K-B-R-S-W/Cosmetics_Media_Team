@@ -352,3 +352,38 @@ def test_bordered_edit_is_not_rated_poor_for_its_white_bands(tmp_path):
     row = _metric(measure_quality(clip), "exposure")
     assert row["rating"] == "Excellent"
     assert "white bands" in row["detail"]
+
+
+# --- pure black is reported, never rated --------------------------------------------------------
+
+def test_a_black_backdrop_is_reported_but_does_not_lower_the_exposure_rating(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "black_backdrop.mp4"
+    # Mid-grey footage with the lower 60 % pure black (a backdrop / shadowed floor).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x909090:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=0:y=192:w=480:h=288:color=black:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent", row["detail"]
+    assert "pure black" in row["detail"] and "not rated" in row["detail"]
+    assert "pure black 0.00%" not in row["detail"]     # the black share is measured and shown
+
+
+def test_blown_highlights_still_rate_poor(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "blown.mp4"
+    # A pure-white block across the MIDDLE third (not touching an edge, so it is not a band).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x909090:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=0:y=160:w=480:h=160:color=white:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Poor", row["detail"]
+    assert row["value"] > 25.0

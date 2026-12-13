@@ -97,8 +97,8 @@ NOISE_EXCELLENT_MAX = 1.0
 NOISE_GOOD_MAX = 3.0
 
 # --------------------------------------------------------------------------- #
-# 5. exposure: share of pixels pinned at 255 (blown) and 0 (crushed). The 1%/5%
-# cuts are an ASSUMPTION: a few blown specular highlights are normal in beauty
+# 5. exposure: rated on the share of pixels pinned at 255 (blown); pure black is reported only.
+# The 1%/5% cuts are an ASSUMPTION: a few blown specular highlights are normal in beauty
 # footage, a fifth of the frame at 255 is not.
 # --------------------------------------------------------------------------- #
 EXPOSURE_FAIR_PCT = 1.0
@@ -801,16 +801,19 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     crushed = _median(crushed_per_window)
     if blown is None or crushed is None:
         return _row("exposure", "Exposure", "%")
-    worst = max(blown, crushed)
-    if blown < EXPOSURE_FAIR_PCT and crushed < EXPOSURE_FAIR_PCT:
+    # Rated on blown highlights only. Pure black is reported but never rated: on the owner's clips
+    # it was a black backdrop (clips 1, 4) or the shadowed floor under desks in a well-lit room
+    # (clip 11, mean brightness 133/255), and a black object cannot be told from crushed shadow by
+    # counting pixels. Underexposure needs its own measure, validated on clips judged too dark.
+    if blown < EXPOSURE_FAIR_PCT:
         rating = "Excellent"
-    elif worst > EXPOSURE_POOR_PCT:
+    elif blown > EXPOSURE_POOR_PCT:
         rating = "Poor"
     else:
         rating = "Fair"
     detail = (
-        f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
-        f" (median window)"
+        f"blown {blown:.2f}% of pixels at 255 (median window); pure black {crushed:.2f}%"
+        f" of pixels (shadow, floor or backdrop; reported, not rated)"
     )
     if any(scan.bars):
         detail += (
@@ -829,14 +832,10 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
             f" {brightest[0]:.0f}% of pixels near white (>= {NEAR_WHITE_MIN}), which can be"
             f" a white product or overexposure"
         )
-    window_worst = [
-        round(max(float(b), float(c)), 3)
-        for b, c in zip(blown_per_window, crushed_per_window)
-        if b is not None and c is not None
-    ]
+    window_blown = [round(float(b), 3) for b in blown_per_window if b is not None]
     return _row(
-        "exposure", "Exposure", "%", round(worst, 2), rating, detail,
-        window_values=window_worst,
+        "exposure", "Exposure", "%", round(blown, 2), rating, detail,
+        window_values=window_blown,
     )
 
 
