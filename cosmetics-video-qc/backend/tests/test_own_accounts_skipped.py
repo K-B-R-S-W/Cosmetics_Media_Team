@@ -118,7 +118,6 @@ def test_run_all_jobs_calls_no_scraper_for_an_own_account_job():
     ]
     with patch.object(scraper_scheduler, "get_jobs", return_value=jobs), \
             patch.object(scraper_scheduler, "own_account_handles", return_value={"instagram": {"cosmetics.lk"}}), \
-            patch.object(scraper_scheduler, "run_checkpoint_evaluation"), \
             patch.object(scraper_scheduler, "run_scraper") as run_scraper_mock:
         scraper_scheduler.run_all_jobs()
 

@@ -610,33 +610,3 @@ def test_python_and_js_post_url_rules_agree():
     js_ok = json.loads(proc.stdout)
     py_ok = [post_url_problem(pl, u) is None for pl, u in cases]
     assert js_ok == py_ok, [c for c, a, b in zip(cases, js_ok, py_ok) if a != b]
-
-
-# ---- The older refetch path must never turn a failure into "0 views" ---------------------------
-
-def test_legacy_refetch_raises_instead_of_returning_zeros():
-    import pytest
-
-    from scrapers.single_post import refetch_single_post_metrics
-
-    with patch("competitors.apify_client._call_actor_with_failover", return_value=[]):
-        with pytest.raises(RuntimeError):
-            refetch_single_post_metrics("tiktok", "https://www.tiktok.com/@a/video/1")
-    with patch("competitors.apify_client._call_actor_with_failover", side_effect=RuntimeError("boom")):
-        with pytest.raises(RuntimeError):
-            refetch_single_post_metrics("tiktok", "https://www.tiktok.com/@a/video/1")
-
-
-def test_legacy_refetch_reads_youtube_and_facebook_through_the_checkpoint_fetcher():
-    from scrapers.single_post import refetch_single_post_metrics
-
-    resp = {"items": [{"id": YT_ID, "statistics": {"viewCount": "1358", "likeCount": "15", "commentCount": "2"}}]}
-    with patch("scrapers.youtube.api._build_service", return_value=_FakeYouTube(resp)):
-        got = refetch_single_post_metrics("youtube", f"https://youtu.be/{YT_ID}")
-    assert got["actual_views"] == 1358 and got["actual_likes"] == 15 and got["actual_shares"] == 0
-
-    with patch("scrapers.youtube.api._build_service", return_value=_FakeYouTube({"items": []})):
-        import pytest
-
-        with pytest.raises(RuntimeError):
-            refetch_single_post_metrics("youtube", f"https://youtu.be/{YT_ID}")

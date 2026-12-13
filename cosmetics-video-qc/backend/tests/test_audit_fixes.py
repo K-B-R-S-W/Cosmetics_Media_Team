@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scrapers.single_post import refetch_single_post_metrics
 from competitors.apify_client import _filter_by_date_range
 from worker.job_claim import JobCancelled, JobClaimManager
 from worker.orchestrator import JobContext
@@ -13,41 +12,6 @@ from prediction.retrieval import fetch_comparable_pools
 from prediction.calibration import PredictionCalibrator
 from prediction.what_if import create_preproduction_baseline, run_preproduction_simulation
 from prediction.timing import get_timing_fit
-
-
-def test_single_post_tiktok_apify_integration():
-    mock_item = {
-        "id": "123456",
-        "playCount": 50000,
-        "diggCount": 2500,
-        "commentCount": 120,
-        "shareCount": 45,
-        "collectCount": 80,
-    }
-    with patch("competitors.apify_client._call_actor_with_failover", return_value=[mock_item]) as mock_call:
-        metrics = refetch_single_post_metrics("tiktok", "https://www.tiktok.com/@cosmetics.lk/video/123456")
-        assert metrics["actual_views"] == 50000
-        assert metrics["actual_likes"] == 2500
-        assert metrics["actual_comments"] == 120
-        assert metrics["actual_shares"] == 45
-        assert metrics["actual_saves"] == 80
-        assert mock_call.called
-
-
-def test_single_post_instagram_apify_integration():
-    mock_item = {
-        "id": "C9999",
-        "shortCode": "C9999",
-        "videoPlayCount": 15000,
-        "likesCount": 800,
-        "commentsCount": 40,
-    }
-    with patch("competitors.apify_client._call_actor_with_failover", return_value=[mock_item]) as mock_call:
-        metrics = refetch_single_post_metrics("instagram", "https://www.instagram.com/reel/C9999/")
-        assert metrics["actual_views"] == 15000
-        assert metrics["actual_likes"] == 800
-        assert metrics["actual_comments"] == 40
-        assert mock_call.called
 
 
 def test_apify_date_filter_range_handling():

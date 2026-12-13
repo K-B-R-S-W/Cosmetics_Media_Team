@@ -46,16 +46,6 @@ def get_jobs() -> list[dict]:
     return DEFAULT_JOBS
 
 
-def run_checkpoint_evaluation():
-    try:
-        from prediction.feedback import evaluate_and_log_checkpoints
-        print("[Scheduler] Evaluating pending post-publish prediction checkpoints...")
-        logged = evaluate_and_log_checkpoints()
-        print(f"[Scheduler] Checkpoint evaluation complete: {len(logged)} checkpoint(s) logged.")
-    except Exception as e:
-        print(f"[Scheduler] Checkpoint evaluation error: {e}")
-
-
 def split_own_account_jobs(jobs: list[dict], own=None) -> tuple[list[dict], list[dict]]:
     """P4.4: own-account jobs are never run. Returns (runnable, skipped)."""
     own_handles = own_account_handles() if own is None else own
@@ -88,8 +78,6 @@ def run_all_jobs():
             n=job.get("n", 20),
         )
     print("[Scheduler] All scraper jobs done.")
-    run_checkpoint_evaluation()
-
 
 
 def main():
@@ -99,8 +87,7 @@ def main():
         raise ImportError("schedule is required: pip install schedule")
 
     schedule.every().day.at(f"{SCHEDULE_HOUR:02d}:00").do(run_all_jobs)
-    schedule.every().hour.do(run_checkpoint_evaluation)
-    print(f"[Scheduler] Scheduled scrapers daily at {SCHEDULE_HOUR:02d}:00 and checkpoints hourly. Waiting...")
+    print(f"[Scheduler] Scheduled scrapers daily at {SCHEDULE_HOUR:02d}:00. Waiting...")
 
     run_all_jobs()
 
