@@ -326,3 +326,36 @@ def test_diagnostic_breakdown_5_way():
     assert "by_platform" in breakdown
     assert len(breakdown["by_presenter_tier"]) == 2
 
+
+
+def test_a_failed_metrics_read_is_not_logged_as_zero_views():
+    mock_db = MagicMock()
+    mock_runs = MagicMock(data=[
+        {
+            "id": "run-fail",
+            "published_post_url": "https://www.facebook.com/reel/123456789/",
+            "post_linked_at": "2026-09-10T10:00:00+00:00",
+            "platform": "facebook",
+            "p25_views": 1000,
+            "p50_views": 2000,
+            "p75_views": 3000,
+        }
+    ])
+    inserted = []
+
+    def table_router(table_name):
+        tbl = MagicMock()
+        if table_name == "prediction_runs":
+            tbl.select.return_value.eq.return_value.eq.return_value.not_.is_.return_value.execute.return_value = mock_runs
+        elif table_name == "prediction_actuals":
+            tbl.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+            tbl.insert.side_effect = lambda row: inserted.append(row) or MagicMock()
+        return tbl
+
+    mock_db.table.side_effect = table_router
+    with patch("prediction.feedback.refetch_single_post_metrics", side_effect=RuntimeError("facebook metrics unavailable")):
+        with patch("prediction.calibration.PredictionCalibrator.recompute_all_calibrations") as recompute:
+            results = evaluate_and_log_checkpoints(db=mock_db)
+    assert results == []
+    assert inserted == []
+    recompute.assert_not_called()

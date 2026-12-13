@@ -159,7 +159,12 @@ def evaluate_and_log_checkpoints(db: Any = None) -> list[dict[str, Any]]:
             continue
 
         # Single fetch per run iteration
-        snapshot_metrics = refetch_single_post_metrics(platform=platform, post_url=post_url)
+        try:
+            snapshot_metrics = refetch_single_post_metrics(platform=platform, post_url=post_url)
+        except Exception as e:
+            # A failed read is NOT "0 views": log nothing and try again on the next pass.
+            logger.warning("Skipping run %s (%s): metrics unavailable: %s", run_id, platform, e)
+            continue
         p25 = int(run.get("p25_views") or 0)
         p75 = int(run.get("p75_views") or 0)
         # W6: the stored median is the canonical baseline; p25/p75 are the fallback.

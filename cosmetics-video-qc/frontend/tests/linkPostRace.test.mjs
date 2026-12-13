@@ -163,7 +163,7 @@ test("link-post rejects lookalike hosts, allows valid hosts per platform, and fa
     },
     {
       platform: "youtube",
-      accept: ["https://www.youtube.com/shorts/abc123", "https://youtu.be/abc123"],
+      accept: ["https://www.youtube.com/shorts/dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ"],
       reject: ["https://notyoutube.com/shorts/1", "https://youtube.com.evil.io/watch?v=1", "https://www.facebook.com/reel/1"],
     },
   ];
@@ -259,6 +259,22 @@ test("a platform we do not track cannot be linked and creates no checkpoint jobs
   assert.equal(response.status, 400);
   assert.equal(rpcCalls.length, 0);
 });
+
+for (const [platform, url] of [
+  ["facebook", "https://www.facebook.com/cosmetics.lk"],
+  ["youtube", "https://www.youtube.com/@cosmetics.lk"],
+  ["tiktok", "https://www.tiktok.com/@cosmetics.lk"],
+  ["instagram", "https://www.instagram.com/cosmetics.lk/"],
+]) {
+  test(`a ${platform} profile/page/channel link is refused and creates no checkpoint jobs`, async () => {
+    rowState = { published_post_url: null, is_link_locked: false, platform };
+    const response = await linkRequest({ predictionRunId: "run-1", publishedPostUrl: url });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.match(body.error, /one specific/);
+    assert.equal(rpcCalls.length, 0);
+  });
+}
 
 test("a null is_link_locked is treated as unlocked", async () => {
   rowState = { published_post_url: null, is_link_locked: null, platform: "instagram" };

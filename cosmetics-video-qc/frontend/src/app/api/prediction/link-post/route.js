@@ -6,6 +6,7 @@ import {
   buildCheckpointJobSpecs,
   canonicalCheckpointPlatform,
   isUrlHostMatchingPlatform,
+  postUrlProblem,
 } from "@/lib/checkpointPolicy";
 
 export const dynamic = "force-dynamic";
@@ -116,6 +117,11 @@ export async function POST(request) {
         },
         { status: 400 },
       );
+    }
+
+    const urlProblem = postUrlProblem(parsedUrl, expectedPlatform);
+    if (urlProblem) {
+      return NextResponse.json({ error: urlProblem }, { status: 400 });
     }
 
     if ((run.published_post_url && run.published_post_url.trim()) || run.is_link_locked) {

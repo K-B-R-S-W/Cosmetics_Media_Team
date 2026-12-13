@@ -34,6 +34,9 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
     """
     Fetches exact snapshot engagement and view metrics for a specific post URL.
     Returns normalized dict: {actual_views, actual_likes, actual_comments, actual_shares, actual_saves}
+
+    Raises RuntimeError when the metrics could not be read. It used to return all zeros on any
+    failure, which the legacy checkpoint logger then stored as a real "0 views" result.
     """
     from prediction.retrieval import normalize_platform
     norm_plat = normalize_platform(platform)
@@ -48,6 +51,15 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
         "actual_shares": 0,
         "actual_saves": 0,
     }
+    got_metrics = False
+
+    if norm_plat in ("facebook", "youtube"):
+        # One implementation for both: the checkpoint fetcher (Apify Facebook actor / YouTube API).
+        result = fetch_checkpoint_post_metrics(norm_plat, clean_url)
+        if not result.get("ok") or not isinstance(result.get("metrics"), dict):
+            raise RuntimeError(f"{norm_plat} metrics unavailable: {result.get('error_code') or 'unknown'}")
+        got = result["metrics"]
+        return {key: int(got.get(key) or 0) for key in metrics}
 
     try:
         if norm_plat == "tiktok":
@@ -71,6 +83,7 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
                 metrics["actual_comments"] = int(norm_item.get("comments") or 0)
                 metrics["actual_shares"] = int(norm_item.get("shares") or 0)
                 metrics["actual_saves"] = int(norm_item.get("saves") or 0)
+                got_metrics = True
 
         elif norm_plat == "instagram":
             apify_success = False
@@ -96,6 +109,7 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
                         metrics["actual_likes"] = likes
                         metrics["actual_comments"] = comments
                         apify_success = True
+                        got_metrics = True
             except Exception as apify_err:
                 logger.warning("Apify Instagram single post failed, will fall back to instaloader: %s", apify_err)
 
@@ -109,21 +123,14 @@ def refetch_single_post_metrics(platform: str, post_url: str) -> dict[str, int]:
                         metrics["actual_views"] = int(instaloader_item.get("views") or 0)
                         metrics["actual_likes"] = int(instaloader_item.get("likes") or 0)
                         metrics["actual_comments"] = int(instaloader_item.get("comments") or 0)
-
-        elif norm_plat == "youtube":
-            video_id = _extract_youtube_video_id(clean_url)
-            if video_id:
-                from scrapers.youtube.api import _build_service, _get_video_stats
-                service = _build_service()
-                stats_dict = _get_video_stats(service, [video_id])
-                v_stats = stats_dict.get(video_id, {})
-                metrics["actual_views"] = int(v_stats.get("viewCount") or 0)
-                metrics["actual_likes"] = int(v_stats.get("likeCount") or 0)
-                metrics["actual_comments"] = int(v_stats.get("commentCount") or 0)
+                        got_metrics = True
 
     except Exception as e:
-        logger.error("Failed to refetch single post metrics for %s on %s: %s", clean_url, platform, e)
+        logger.error("Failed to refetch single post metrics for %s on %s: %s", clean_url, platform, _sanitize_error_message(e))
+        raise RuntimeError(f"{norm_plat} metrics unavailable: {type(e).__name__}") from e
 
+    if not got_metrics:
+        raise RuntimeError(f"{norm_plat} metrics unavailable: no data returned")
     return metrics
 
 
@@ -152,6 +159,46 @@ def _host_matches_platform(url: str, platform: str) -> bool:
         return False
     allowed = _PLATFORM_ALLOWED_HOSTS.get(platform, ())
     return any(host == domain or host.endswith(f".{domain}") for domain in allowed)
+
+
+_TIKTOK_POST_PATH = re.compile(r"^/(?:@[^/]+/)?(?:video|photo)/\d+|^/t/[A-Za-z0-9]+|^/embed/v2/\d+")
+_INSTAGRAM_POST_PATH = re.compile(r"/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+")
+_FACEBOOK_POST_PATH = re.compile(r"/(?:reel|reels|videos?)/\d+|^/share/[rvp]/[A-Za-z0-9_-]+")
+
+
+def post_url_problem(platform: str, url: str) -> str | None:
+    """Why `url` is not a link to one post on `platform`, or None when it is.
+
+    The host check alone accepted channel, profile and home pages; those can never return a
+    post's views, so they must be refused at link time and again before any paid call.
+    Mirrored by frontend/src/lib/checkpointPolicy.js `postUrlProblem` (parity-tested).
+    """
+    parsed = urlparse(str(url or "").strip())
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    query = parse_qs(parsed.query)
+    ok = False
+    if platform == "tiktok":
+        if host in ("vm.tiktok.com", "vt.tiktok.com"):
+            ok = len(path.strip("/")) > 0
+        else:
+            ok = bool(_TIKTOK_POST_PATH.search(path))
+    elif platform == "instagram":
+        ok = bool(_INSTAGRAM_POST_PATH.search(path))
+    elif platform == "facebook":
+        if host == "fb.watch":
+            ok = len(path.strip("/")) > 0
+        elif path.rstrip("/") == "/watch":
+            ok = bool(re.fullmatch(r"\d+", (query.get("v") or [""])[0]))
+        else:
+            ok = bool(_FACEBOOK_POST_PATH.search(path))
+    elif platform == "youtube":
+        video_id = _extract_youtube_video_id(str(url or "").strip())
+        ok = bool(video_id and _YOUTUBE_VIDEO_ID.fullmatch(video_id))
+    if ok:
+        return None
+    names = {"tiktok": "TikTok video", "instagram": "Instagram post or reel", "facebook": "Facebook reel or video", "youtube": "YouTube video or Short"}
+    return f"Paste the link to one specific {names.get(platform, 'post')}, not a profile, page or channel."
 
 
 def _is_provider_error_item(item: object) -> bool:
@@ -294,6 +341,10 @@ def fetch_checkpoint_post_metrics(
             error_message=f"Invalid {canonical_platform} post URL",
             retryable=False,
         )
+
+    problem = post_url_problem(canonical_platform, clean_url)
+    if problem:
+        return _result(ok=False, error_code="invalid_url", error_message=problem, retryable=False)
 
     run_meta: dict = {}
 
@@ -492,10 +543,13 @@ def fetch_checkpoint_post_metrics(
         matched_row = None
         for row in rows:
             key = refresh_mapping.row_key("facebook", row)
-            if expected_key and key == expected_key:
-                matched_row = row
-                break
-            if str(row.get("inputUrl") or "") == clean_url:
+            if expected_key:
+                # The link names the post: only that post's row counts, never an echo.
+                if key == expected_key:
+                    matched_row = row
+                    break
+            elif str(row.get("inputUrl") or "") == clean_url:
+                # fb.watch / /share/ / watch?v= links carry no id we can compare.
                 matched_row = row
                 break
         if matched_row is None:
@@ -534,7 +588,8 @@ def fetch_checkpoint_post_metrics(
                 "actual_views": views,
                 "actual_likes": mapped.get("likes"),
                 "actual_comments": mapped.get("comments"),
-                "actual_shares": mapped.get("shares"),
+                # The actor marks shares "displayed" when it could not read them: unknown, not 0.
+                "actual_shares": mapped.get("shares") if (mapped.get("precision") or {}).get("shares") == "exact" else None,
                 "actual_saves": None,
             },
             retryable=False,

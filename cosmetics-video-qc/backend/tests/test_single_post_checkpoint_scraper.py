@@ -194,6 +194,20 @@ def test_facebook_reads_plays_not_the_smaller_views_counter():
     assert out["apify_run_id"] == "run-fb" and out["cost_usd"] == 0.004
 
 
+def test_facebook_url_echo_never_overrides_a_different_post_id():
+    # The link names reel 1387...; the echoed row is another post: refused, not recorded.
+    out = _run_facebook([_fb_row(contentId="999", inputUrl=FB_URL)])
+    assert out["ok"] is False and out["error_code"] == "post_mismatch" and out["metrics"] is None
+
+
+def test_facebook_shares_are_unknown_when_the_actor_only_displays_them():
+    shares_displayed = [{"metric": "shares", "status": "missing", "precision": "exact"}]
+    out = _run_facebook([_fb_row(shares=0, contentMetricStatus=shares_displayed)])
+    assert out["ok"] is True and out["metrics"]["actual_shares"] is None
+    exact = _run_facebook([_fb_row(shares=7, contentMetricStatus=[{"metric": "shares", "status": "present", "precision": "exact"}])])
+    assert exact["metrics"]["actual_shares"] == 7
+
+
 def test_facebook_other_post_in_the_dataset_is_a_mismatch_never_used():
     out = _run_facebook([_fb_row(contentId="999", inputUrl="https://www.facebook.com/reel/999/")])
     assert out["ok"] is False and out["error_code"] == "post_mismatch" and out["retryable"] is True
@@ -517,3 +531,112 @@ def test_instagram_never_calls_instaloader_on_apify_failure_or_missing_views():
     assert miss_res["error_code"] == "metric_unavailable"
     assert "ig_play_count" in (miss_res["error_message"] or "")
     mock_instaloader.assert_not_called()
+
+
+# ---- A link that is not one post is refused before any paid call -------------------------------
+
+NOT_POSTS = [
+    ("facebook", "https://www.facebook.com/cosmetics.lk"),
+    ("facebook", "https://www.facebook.com/"),
+    ("youtube", "https://www.youtube.com/@cosmetics.lk"),
+    ("youtube", "https://www.youtube.com/"),
+    ("tiktok", "https://www.tiktok.com/@cosmetics.lk"),
+    ("instagram", "https://www.instagram.com/cosmetics.lk/"),
+]
+POSTS = [
+    ("facebook", "https://www.facebook.com/reel/1387225273343842/"),
+    ("facebook", "https://www.facebook.com/cosmetics.lk/videos/1387225273343842"),
+    ("facebook", "https://www.facebook.com/watch/?v=1387225273343842"),
+    ("facebook", "https://fb.watch/abc123/"),
+    ("facebook", "https://www.facebook.com/share/r/1AbCdEf/"),
+    ("youtube", "https://www.youtube.com/shorts/dQw4w9WgXcQ"),
+    ("youtube", "https://youtu.be/dQw4w9WgXcQ"),
+    ("tiktok", "https://www.tiktok.com/@cosmetics.lk/video/7123456789"),
+    ("tiktok", "https://vm.tiktok.com/ZMabc123/"),
+    ("instagram", "https://www.instagram.com/reel/C9abc_12/"),
+    ("instagram", "https://www.instagram.com/cosmetics.lk/reel/C9abc_12/"),
+]
+
+
+def test_a_profile_page_or_channel_is_refused_without_any_paid_call():
+    from scrapers.single_post import post_url_problem
+
+    with patch("competitors.apify_client._call_actor_with_failover") as apify, patch("scrapers.youtube.api._build_service") as yt:
+        for platform, url in NOT_POSTS:
+            assert post_url_problem(platform, url), url
+            out = fetch_checkpoint_post_metrics(platform, url, now_fn=_fixed_clock)
+            assert out["ok"] is False and out["error_code"] == "invalid_url" and out["retryable"] is False, url
+        apify.assert_not_called()
+        yt.assert_not_called()
+
+
+def test_real_post_links_are_accepted_by_the_rule():
+    from scrapers.single_post import post_url_problem
+
+    for platform, url in POSTS:
+        assert post_url_problem(platform, url) is None, url
+
+
+def test_python_and_js_post_url_rules_agree():
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from scrapers.single_post import post_url_problem
+
+    cases = NOT_POSTS + POSTS + [
+        ("youtube", "https://www.youtube.com/watch?v=short"),
+        ("youtube", "https://www.youtube.com/live/dQw4w9WgXcQ"),
+        ("youtube", "https://www.youtube.com/embed/dQw4w9WgXcQ"),
+        ("facebook", "https://www.facebook.com/watch/"),
+        ("facebook", "https://www.facebook.com/watch/?v=abc"),
+        ("facebook", "https://fb.watch/"),
+        ("tiktok", "https://vm.tiktok.com/"),
+        ("tiktok", "https://www.tiktok.com/t/ZTabc123/"),
+        ("instagram", "https://www.instagram.com/p/C9abc/"),
+        ("instagram", "https://www.instagram.com/tv/C9abc/"),
+        ("instagram", "https://www.instagram.com/explore/"),
+    ]
+    script = (
+        "import {postUrlProblem as p} from './src/lib/checkpointPolicy.js';"
+        "const cases = JSON.parse(process.argv[1]);"
+        "console.log(JSON.stringify(cases.map(([pl,u]) => p(new URL(u), pl) === null)));"
+    )
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", script, json.dumps(cases)],
+        cwd=str(frontend), capture_output=True, text=True, check=True,
+    )
+    js_ok = json.loads(proc.stdout)
+    py_ok = [post_url_problem(pl, u) is None for pl, u in cases]
+    assert js_ok == py_ok, [c for c, a, b in zip(cases, js_ok, py_ok) if a != b]
+
+
+# ---- The older refetch path must never turn a failure into "0 views" ---------------------------
+
+def test_legacy_refetch_raises_instead_of_returning_zeros():
+    import pytest
+
+    from scrapers.single_post import refetch_single_post_metrics
+
+    with patch("competitors.apify_client._call_actor_with_failover", return_value=[]):
+        with pytest.raises(RuntimeError):
+            refetch_single_post_metrics("tiktok", "https://www.tiktok.com/@a/video/1")
+    with patch("competitors.apify_client._call_actor_with_failover", side_effect=RuntimeError("boom")):
+        with pytest.raises(RuntimeError):
+            refetch_single_post_metrics("tiktok", "https://www.tiktok.com/@a/video/1")
+
+
+def test_legacy_refetch_reads_youtube_and_facebook_through_the_checkpoint_fetcher():
+    from scrapers.single_post import refetch_single_post_metrics
+
+    resp = {"items": [{"id": YT_ID, "statistics": {"viewCount": "1358", "likeCount": "15", "commentCount": "2"}}]}
+    with patch("scrapers.youtube.api._build_service", return_value=_FakeYouTube(resp)):
+        got = refetch_single_post_metrics("youtube", f"https://youtu.be/{YT_ID}")
+    assert got["actual_views"] == 1358 and got["actual_likes"] == 15 and got["actual_shares"] == 0
+
+    with patch("scrapers.youtube.api._build_service", return_value=_FakeYouTube({"items": []})):
+        import pytest
+
+        with pytest.raises(RuntimeError):
+            refetch_single_post_metrics("youtube", f"https://youtu.be/{YT_ID}")
