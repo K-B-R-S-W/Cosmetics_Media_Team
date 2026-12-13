@@ -31,6 +31,17 @@ Only report a pause, silence or dead air when the measured facts above list a si
 that overlaps it. Do not state durations you cannot measure. If you are not sure, leave
 it out.
 
+Strict rules (a short, trustworthy list beats a long one):
+- Report at most 3 items, only real defects a typical viewer would notice or that
+  would cost views or trust. Leave out taste, style choices and "could be nicer".
+- Every item must name something you can actually see or hear at that timestamp,
+  in the evidence, in plain words. If you cannot point to it, leave it out.
+- Never report design elements as faults: intentional black or white backgrounds,
+  caption text, graphic bars or borders, intro or outro cards, glow looks.
+- Never contradict the measured facts above. If a fact says it is fine, it is fine.
+- If there is nothing certain to report, return {{"findings": []}}. An empty list is
+  a good answer.
+
 Output rules:
 - "title" must be an imperative edit action (for example: "Soften the overnight
   cure claim in the voice track" or "Lower background music during the intro").

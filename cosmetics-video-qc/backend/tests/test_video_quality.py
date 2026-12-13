@@ -352,3 +352,94 @@ def test_bordered_edit_is_not_rated_poor_for_its_white_bands(tmp_path):
     row = _metric(measure_quality(clip), "exposure")
     assert row["rating"] == "Excellent"
     assert "white bands" in row["detail"]
+
+
+# --- pure black is reported, never rated --------------------------------------------------------
+
+def test_a_black_backdrop_is_reported_but_does_not_lower_the_exposure_rating(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "black_backdrop.mp4"
+    # Mid-grey footage with the lower 60 % pure black (a backdrop / shadowed floor).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x909090:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=0:y=192:w=480:h=288:color=black:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent", row["detail"]
+    assert "pure black" in row["detail"] and "not rated" in row["detail"]
+    assert "pure black 0.00%" not in row["detail"]     # the black share is measured and shown
+
+
+def test_blown_highlights_still_rate_poor(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "blown.mp4"
+    # A pure-white block across the MIDDLE third (not touching an edge, so it is not a band).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x909090:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=0:y=160:w=480:h=160:color=white:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Poor", row["detail"]
+    assert row["value"] > 25.0
+
+
+# --- caption text is not blown exposure --------------------------------------------------------
+
+def test_thin_white_text_strokes_are_not_counted_as_blown_but_solid_areas_are():
+    import numpy as np
+    from preprocessor.video_quality import _solid_blown_percentage
+
+    frame = np.full((480, 480), 120, dtype=np.uint8)
+    for row in range(40, 200, 24):
+        frame[row:row + 3, 40:440] = 255              # 3 px strokes: caption lines
+    frame[:, 100:103] = 255                             # a thin vertical rule
+    assert _solid_blown_percentage(frame) == 0.0
+
+    frame[300:400, 100:200] = 255                       # a solid 100 x 100 highlight
+    assert _solid_blown_percentage(frame) == pytest.approx(100 * 100 / (480 * 480) * 100, rel=0.05)
+
+
+def test_a_clip_with_only_white_caption_text_rates_excellent(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "captioned.mp4"
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x707070:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=20:y=60:w=440:h=3:color=white:t=fill,drawbox=x=20:y=90:w=440:h=3:color=white:t=fill,"
+               "drawbox=x=20:y=120:w=440:h=3:color=white:t=fill,drawbox=x=20:y=150:w=440:h=3:color=white:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent", row["detail"]
+
+
+# --- a fast slide / animation is not hand shake ---------------------------------------------------
+
+def test_a_fast_slide_is_reported_but_not_rated_as_shake(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "slide.mp4"
+    # A textured scene gliding sideways 60 px per frame at 480 wide (12.5 % of the width per frame).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "testsrc2=size=1440x480:rate=24:duration=6",
+        "-vf", "crop=480:480:x='mod(n*60,960)':y=0",
+        "-pix_fmt", "yuv420p", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "camera_shake")
+    assert row["value"] is not None
+    assert row["rating"] is None, row["detail"]
+    assert "slide or animation" in row["detail"]
+
+
+def test_ordinary_hand_shake_is_still_rated(short_clip):
+    jitter = _derive(short_clip, "jitter2.mp4", filters="crop=iw-24:ih-24:x='12+6*sin(n*1.7)':y='12+6*cos(n*2.3)'")
+    row = _metric(measure_quality(jitter), "camera_shake")
+    assert row["rating"] in ("Excellent", "Good", "Fair", "Poor"), row["detail"]

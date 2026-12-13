@@ -96,6 +96,17 @@ test("G6 progress rail checks Upload, spins the current stage, and creeps forwar
         await page.setViewportSize(viewport);
         await page.getByTestId("analysis-progress-panel").scrollIntoViewIfNeeded();
         await page.waitForTimeout(120);
+        // All eight stage circles sit on ONE row at every width and inside the bar's width, so the
+        // single bar above them points at the right circle (two rows of four on a phone did not).
+        const rail = await page.evaluate(() => {
+          const circles = [...document.querySelectorAll('[data-testid^="stage-circle-"]')].map((el) => el.getBoundingClientRect());
+          const bar = document.querySelector('[data-testid="analysis-progress-bar"]').parentElement.getBoundingClientRect();
+          return { tops: circles.map((c) => Math.round(c.top)), left: circles[0].left, right: circles[7].right, barLeft: bar.left, barRight: bar.right };
+        });
+        // 2 px of slack: the active circle pulses (a scale animation shifts its top by a pixel)
+        expect(Math.max(...rail.tops) - Math.min(...rail.tops), `stage circles are on more than one row at ${viewport.width}`).toBeLessThanOrEqual(2);
+        expect(rail.left, `rail starts left of the bar at ${viewport.width}`).toBeGreaterThanOrEqual(rail.barLeft - 1);
+        expect(rail.right, `rail ends right of the bar at ${viewport.width}`).toBeLessThanOrEqual(rail.barRight + 1);
         await page.screenshot({
           path: `test-results/screens/g6/progress-${viewport.width}x${viewport.height}.png`,
           animations: "disabled",

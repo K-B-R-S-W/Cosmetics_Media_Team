@@ -214,7 +214,7 @@ export default function UploadAndStagePanel({
                     <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{idx + 1}</span>
                   )}
                 </div>
-                <span style={{ fontSize: "10px", fontWeight: "600", color: circleState === "done" || circleState === "active" ? "var(--text-primary)" : "var(--text-muted)" }}>
+                <span className="stage-rail-label" style={{ fontSize: "10px", fontWeight: "600", color: circleState === "done" || circleState === "active" ? "var(--text-primary)" : "var(--text-muted)" }}>
                   {stage}
                 </span>
               </div>

@@ -97,8 +97,8 @@ NOISE_EXCELLENT_MAX = 1.0
 NOISE_GOOD_MAX = 3.0
 
 # --------------------------------------------------------------------------- #
-# 5. exposure: share of pixels pinned at 255 (blown) and 0 (crushed). The 1%/5%
-# cuts are an ASSUMPTION: a few blown specular highlights are normal in beauty
+# 5. exposure: rated on the share of pixels pinned at 255 (blown); pure black is reported only.
+# The 1%/5% cuts are an ASSUMPTION: a few blown specular highlights are normal in beauty
 # footage, a fifth of the frame at 255 is not.
 # --------------------------------------------------------------------------- #
 EXPOSURE_FAIR_PCT = 1.0
@@ -128,6 +128,15 @@ SHAKE_GOOD_MAX = 0.60
 SHAKE_FAIR_MAX = 1.20
 SHAKE_WIDTH = 480
 SHAKE_MIN_INLIER_RATIO = 0.5      # below this the pair is a cut, not a camera move
+# A slide or animation (products gliding across a graphic) is a rigid whole-frame move that looks
+# like a camera pan to the tracker, and its easing reads as shake. What separates it is speed: a
+# hand-held camera does not move a tenth of the frame width between two consecutive frames. On the
+# 25 calibration clips the animated product slide (clip 9) has 5.6 % of its tracked frames above
+# 10 % of the width (up to 28 %); every other clip has at most 0.1 % (clip 6's whip pan). A clip at
+# or above SHAKE_SLIDE_MIN_PCT is reported with its value but NOT rated. Only one clip of this kind
+# exists in the calibration set, so the margin is wide but the positive side is thin.
+SHAKE_SLIDE_STEP_FRACTION = 0.10
+SHAKE_SLIDE_MIN_PCT = 2.0
 SHAKE_SMOOTH_SEC = 0.5
 SHAKE_PERCENTILE = 90.0
 
@@ -408,6 +417,24 @@ NEAR_WHITE_MIN = 245
 NEAR_WHITE_NOTE_MIN_PCT = 5.0
 
 
+# Caption text and thin graphics are pure white but are design, not exposure. A real blown
+# highlight (window, lamp, sky, skin) is a solid area; text is made of strokes. Strokes narrower
+# than this share of the frame width are not counted as blown. Measured on the 25 calibration
+# clips (10 frames each): clip 11's white caption fell 1.07 % -> 0.00 %, captions on clips 14, 15,
+# 16 fell to about 0, and solid blown areas stayed (clip 2's shelf lights 1.02 % -> 0.72 %).
+BLOWN_STROKE_FRACTION = 0.009
+
+
+def _solid_blown_percentage(gray: np.ndarray) -> float:
+    """% of pixels at 255 that belong to areas wider than a text stroke."""
+    mask = (gray == 255).astype(np.uint8)
+    if not mask.any():
+        return 0.0
+    size = max(3, int(round(gray.shape[1] * BLOWN_STROKE_FRACTION))) | 1
+    solid = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((size, size), np.uint8))
+    return float(np.count_nonzero(solid)) * 100.0 / (float(gray.size) or 1.0)
+
+
 def _near_white_percentage(gray: np.ndarray) -> float:
     total = float(gray.size) or 1.0
     return float(np.count_nonzero(gray >= NEAR_WHITE_MIN)) * 100.0 / total
@@ -510,6 +537,8 @@ class _WindowSamples:
     pair_diffs: list[float] = field(default_factory=list)
     shake_dx: list[float] = field(default_factory=list)
     shake_dy: list[float] = field(default_factory=list)
+    shake_pairs: int = 0
+    shake_fast_pairs: int = 0
     previous_small: np.ndarray | None = field(default=None, repr=False)
 
 
@@ -529,7 +558,8 @@ def _measure_window_frame(
     if noise is not None:
         window.noise.append(noise)
     footage = _without_bars(gray, bars) if any(bars) else gray
-    blown, crushed = _clip_percentages(footage)
+    _unfiltered_blown, crushed = _clip_percentages(footage)
+    blown = _solid_blown_percentage(footage)
     window.blown.append(blown)
     window.crushed.append(crushed)
     window.near_white.append(_near_white_percentage(footage))
@@ -550,6 +580,9 @@ def _measure_window_frame(
             if inlier_ratio >= SHAKE_MIN_INLIER_RATIO:
                 window.shake_dx.append(dx)
                 window.shake_dy.append(dy)
+                window.shake_pairs += 1
+                if max(abs(dx), abs(dy)) > SHAKE_SLIDE_STEP_FRACTION * SHAKE_WIDTH:
+                    window.shake_fast_pairs += 1
     window.previous_small = small
 
 
@@ -801,16 +834,20 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     crushed = _median(crushed_per_window)
     if blown is None or crushed is None:
         return _row("exposure", "Exposure", "%")
-    worst = max(blown, crushed)
-    if blown < EXPOSURE_FAIR_PCT and crushed < EXPOSURE_FAIR_PCT:
+    # Rated on blown highlights only. Pure black is reported but never rated: on the owner's clips
+    # it was a black backdrop (clips 1, 4) or the shadowed floor under desks in a well-lit room
+    # (clip 11, mean brightness 133/255), and a black object cannot be told from crushed shadow by
+    # counting pixels. Underexposure needs its own measure, validated on clips judged too dark.
+    if blown < EXPOSURE_FAIR_PCT:
         rating = "Excellent"
-    elif worst > EXPOSURE_POOR_PCT:
+    elif blown > EXPOSURE_POOR_PCT:
         rating = "Poor"
     else:
         rating = "Fair"
     detail = (
-        f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
-        f" (median window)"
+        f"blown {blown:.2f}% of pixels at 255 in solid areas, caption text not counted (median window);"
+        f" pure black {crushed:.2f}%"
+        f" of pixels (shadow, floor or backdrop; reported, not rated)"
     )
     if any(scan.bars):
         detail += (
@@ -829,14 +866,10 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
             f" {brightest[0]:.0f}% of pixels near white (>= {NEAR_WHITE_MIN}), which can be"
             f" a white product or overexposure"
         )
-    window_worst = [
-        round(max(float(b), float(c)), 3)
-        for b, c in zip(blown_per_window, crushed_per_window)
-        if b is not None and c is not None
-    ]
+    window_blown = [round(float(b), 3) for b in blown_per_window if b is not None]
     return _row(
-        "exposure", "Exposure", "%", round(worst, 2), rating, detail,
-        window_values=window_worst,
+        "exposure", "Exposure", "%", round(blown, 2), rating, detail,
+        window_values=window_blown,
     )
 
 
@@ -920,11 +953,21 @@ def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     if value is None:
         return _row("camera_shake", "Camera shake", "%")
     pixels = value * SHAKE_WIDTH / 100.0
-    rating = shake_rating(value)
+    rating: str | None = shake_rating(value)
     detail = (
         f"90th percentile residual is {pixels:.2f} px"
         f" at {SHAKE_WIDTH} px width (median over windows)"
     )
+    pairs = sum(window.shake_pairs for window in scan.windows)
+    fast = sum(window.shake_fast_pairs for window in scan.windows)
+    fast_pct = fast * 100.0 / pairs if pairs else 0.0
+    if fast_pct >= SHAKE_SLIDE_MIN_PCT:
+        rating = None
+        detail += (
+            f"; not rated: {fast_pct:.1f}% of frames move more than"
+            f" {SHAKE_SLIDE_STEP_FRACTION * 100:.0f}% of the width in one frame, which is a"
+            f" slide or animation, not hand shake"
+        )
     return _row(
         "camera_shake", "Camera shake", "%", round(value, 2), rating, detail,
         window_values=[round(float(v), 3) for v in per_window if v is not None],
