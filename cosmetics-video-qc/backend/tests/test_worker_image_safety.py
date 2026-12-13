@@ -107,7 +107,7 @@ def _pip_step() -> str:
     [step] = [
         line.removeprefix("RUN ")
         for line in joined.splitlines()
-        if line.startswith("RUN ") and "requirements.lock" in line
+        if line.startswith("RUN ") and "-r requirements.lock" in line
     ]
     return step
 
@@ -172,3 +172,46 @@ def test_docs_send_secrets_only_through_fly_secrets_set():
     assert re.search(r"never\s+put\s+secrets?\s+in\s+`?(?:backend/)?fly\.(?:worker\.)?toml", text, re.IGNORECASE)
     assert "fly deploy --remote-only" in text
     assert "fly machine update" in text and "--skip-start" in text
+
+
+# --------------------------------------------------------------------------- #
+# Voice vs music separation (torch + demucs): worker image only, CPU only, offline at runtime
+# --------------------------------------------------------------------------- #
+VOICE_REQUIREMENTS = DOCKERFILE.parent / "requirements-voice.txt"
+
+
+def _voice_lines() -> list[str]:
+    text = VOICE_REQUIREMENTS.read_text(encoding="utf-8")
+    return [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+def test_voice_requirements_are_pinned_and_cpu_only():
+    lines = _voice_lines()
+    assert any(re.fullmatch(r"torch==\d+\.\d+\.\d+\+cpu", ln) for ln in lines), lines
+    assert any(re.fullmatch(r"demucs==\d+\.\d+\.\d+", ln) for ln in lines), lines
+
+
+def test_torch_stays_out_of_the_shared_requirements_and_lock():
+    # deploy.sh installs the lock on another host; it must not pull ~1 GB of torch.
+    for name in ("requirements.txt", "requirements.lock"):
+        text = (DOCKERFILE.parent / name).read_text(encoding="utf-8").lower()
+        assert "torch" not in text and "demucs" not in text, name
+
+
+def test_dockerfile_installs_voice_requirements_from_the_cpu_index_under_the_lock():
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\\\n", " ")
+    [step] = [ln for ln in text.splitlines() if ln.startswith("RUN ") and "requirements-voice.txt" in ln]
+    assert "download.pytorch.org/whl/cpu" in step, "the CPU index must be explicit"
+    assert "-c requirements.lock" in step, "the lock must constrain the voice install"
+    assert "for attempt in 1 2 3" in step and "exit 1" in step
+    assert re.search(r"^COPY requirements-voice.txt", text, re.M)
+
+
+def test_dockerfile_bakes_the_demucs_weights_then_goes_offline_before_the_stamp():
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "HF_HOME=/opt/hf_cache" in text
+    bake = text.index('get_model("htdemucs")')
+    offline = text.index("ENV HF_HUB_OFFLINE=1")
+    stamp = text.index("ENV GIT_SHA")
+    assert bake < offline < stamp, "weights are baked, then the Hub is offline, all before the commit stamp"
+    assert text.index("requirements-voice.txt") < bake

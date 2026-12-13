@@ -1124,3 +1124,25 @@ def test_finders_receive_the_measured_facts_in_their_prompt(monkeypatch):
 
     visual.review_visual([], content_type="product", video=object())
     assert "(none measured)" in seen["visual"]
+
+
+def test_measured_facts_state_the_voice_vs_music_gap_only_when_measured(monkeypatch):
+    import worker.orchestrator as orchestrator_module
+
+    monkeypatch.setattr(orchestrator_module, "measure_silences", lambda _p: [])
+
+    class Ctx:
+        video_path = "x.mp4"
+
+    def facts(voice_music):
+        artifacts = {"audio": {"voice_music": voice_music}}
+        return orchestrator_module.AnalysisOrchestrator()._measured_facts_text(Ctx(), artifacts)
+
+    above = facts({"measured": True, "voice_present": True, "voice_minus_music_db": 4.8})
+    assert "the voice is 4.8 dB above the music" in above
+    below = facts({"measured": True, "voice_present": True, "voice_minus_music_db": -2.0})
+    assert "the voice is 2.0 dB below the music" in below
+    assert "Voice: none detected" in facts({"measured": True, "voice_present": False})
+    # Not measured: no voice/music claim at all, so the AI cannot be told a made-up number.
+    unmeasured = facts({"measured": False, "reason": "disabled"})
+    assert "Voice" not in unmeasured and "voice" not in unmeasured

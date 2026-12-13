@@ -58,6 +58,7 @@ from prediction.retrieval import fetch_comparable_pools, normalize_platform
 from prediction.scorer import PerformancePredictor, percentile
 from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
+from preprocessor.voice_music import measure_voice_music
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
 from preprocessor.issue_gate import (
     approved_issues,
@@ -908,6 +909,16 @@ class AnalysisOrchestrator:
         lufs = audio.get("lufs_integrated")
         if isinstance(lufs, (int, float)):
             lines.append(f"- Integrated loudness: {lufs:.1f} LUFS.")
+        voice_music = audio.get("voice_music") if isinstance(audio.get("voice_music"), dict) else {}
+        if voice_music.get("measured"):
+            if not voice_music.get("voice_present"):
+                lines.append("- Voice: none detected in the audio.")
+            elif isinstance(voice_music.get("voice_minus_music_db"), (int, float)):
+                gap = float(voice_music["voice_minus_music_db"])
+                lines.append(
+                    f"- Voice vs music (measured): the voice is {abs(gap):.1f} dB "
+                    f"{'above' if gap >= 0 else 'below'} the music."
+                )
         return "\n".join(lines)
 
     def _ai_suggestions_bucket(self, artifacts: dict[str, Any]) -> dict[str, Any]:
@@ -1539,6 +1550,20 @@ class AnalysisOrchestrator:
                 "this video, not silent.",
             )
 
+        voice_music_data: dict[str, Any] = {}
+        try:
+            voice_music_data = measure_voice_music(ctx.video_path)
+        except Exception as e:  # noqa: BLE001 - an optional measurement must never fail the job
+            logger.warning("Voice/music measurement failed: %s", e)
+            voice_music_data = {"measured": False, "reason": "error", "method": "demucs_htdemucs"}
+        if not voice_music_data.get("measured") and voice_music_data.get("reason") not in (None, "disabled"):
+            note(
+                "audio",
+                "voice_music_unavailable",
+                f"Voice vs music was not measured ({voice_music_data.get('reason')}); "
+                "the level of the voice against the music is unknown for this video.",
+            )
+
         return {
             "status": "ok",
             "music": _safe_asdict(music_res) if music_res else {},
@@ -1548,9 +1573,9 @@ class AnalysisOrchestrator:
             "transcript_language": transcript_data.get("language"),
             "warnings": transcript_data.get("warnings", []),
             "loudness": loudness_data,
-            "voice_rms_dbfs": loudness_data.get("voice_rms_dbfs"),
-            "music_rms_dbfs": loudness_data.get("music_rms_dbfs"),
-            "voice_music_ratio_ok": loudness_data.get("voice_music_ratio_ok", True),
+            # Voice vs music, measured from separated audio. {"measured": False, "reason": ...}
+            # when it is off, not installed or failed; the UI then shows nothing invented.
+            "voice_music": voice_music_data,
             # EBU R128 (preprocessor.audio_loudness.measure_loudness). None means
             # "not measured"; the UI must never show a made-up number.
             "lufs_integrated": loudness_data.get("lufs_integrated"),
@@ -1840,11 +1865,7 @@ class AnalysisOrchestrator:
             "text": audio_art.get("transcript", ""),
             "segments": audio_art.get("segments", [])
         }
-        loudness_dict = audio_art.get("loudness") or {
-            "voice_rms_dbfs": audio_art.get("voice_rms_dbfs", 0.0),
-            "music_rms_dbfs": audio_art.get("music_rms_dbfs", 0.0),
-            "voice_music_ratio_ok": audio_art.get("voice_music_ratio_ok", True)
-        }
+        loudness_dict = audio_art.get("loudness") or {}
         content_type = artifacts.get("classification", {}).get("content_type", "product")
         # P5 STEP 1: with QC_AI_FINDINGS=off (the default) the audio-review agent is
         # not called at all and produces nothing. Nothing else changes.

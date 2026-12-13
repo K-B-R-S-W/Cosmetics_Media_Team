@@ -30,7 +30,7 @@ class _Ctx:
         return None
 
 
-def _run(monkeypatch, *, extract=None, transcribe=None, loudness=None, tmp_path: Path):
+def _run(monkeypatch, *, extract=None, transcribe=None, loudness=None, voice_music=None, tmp_path: Path):
     """Drive the real stage with three injectable sub-steps."""
     import worker.orchestrator as orchestrator_module
     import preprocessor.transcribe as transcribe_module
@@ -45,7 +45,9 @@ def _run(monkeypatch, *, extract=None, transcribe=None, loudness=None, tmp_path:
 
     monkeypatch.setattr(orchestrator_module, "extract_full_audio", _extract)
     monkeypatch.setattr(orchestrator_module, "MusicOrchestrator", lambda: _NoMusic())
-    monkeypatch.setattr(orchestrator_module, "analyze_loudness", loudness or (lambda _p: {"voice_rms_dbfs": -18.0}))
+    monkeypatch.setattr(orchestrator_module, "analyze_loudness", loudness or (lambda _p: {"lufs_integrated": -18.0}))
+    if voice_music is not None:
+        monkeypatch.setattr(orchestrator_module, "measure_voice_music", voice_music)
 
     def _transcribe(_path):
         if transcribe:
@@ -137,3 +139,46 @@ def test_a_healthy_stage_adds_no_warning(monkeypatch, tmp_path):
     # `warnings` is only materialised when something is wrong.
     assert artifacts.get("warnings") in (None, [])
     assert result["transcript"] == "hello"
+
+
+# --------------------------------------------------------------------------- #
+# Voice vs music from separated audio: measured, optional, never invented
+# --------------------------------------------------------------------------- #
+def test_voice_music_off_by_default_is_recorded_without_a_warning(monkeypatch, tmp_path):
+    monkeypatch.delenv("AUDIO_VOICE_MUSIC_SEPARATION", raising=False)
+    result, artifacts = _run(monkeypatch, tmp_path=tmp_path)
+    assert result["voice_music"]["measured"] is False
+    assert result["voice_music"]["reason"] == "disabled"
+    assert "voice_music_unavailable" not in _types(artifacts)
+    # The retired HPSS estimate is gone from the artifact.
+    for retired in ("voice_rms_dbfs", "music_rms_dbfs", "voice_music_ratio_ok"):
+        assert retired not in result
+
+
+def test_voice_music_measured_values_reach_the_artifact(monkeypatch, tmp_path):
+    measured = {"measured": True, "reason": None, "voice_present": True, "voice_minus_music_db": 4.8}
+    result, artifacts = _run(monkeypatch, voice_music=lambda _p: measured, tmp_path=tmp_path)
+    assert result["voice_music"] == measured
+    assert "voice_music_unavailable" not in _types(artifacts)
+
+
+def test_voice_music_enabled_but_unavailable_leaves_a_non_degrading_warning(monkeypatch, tmp_path):
+    result, artifacts = _run(
+        monkeypatch,
+        voice_music=lambda _p: {"measured": False, "reason": "not_installed", "method": "demucs_htdemucs"},
+        tmp_path=tmp_path,
+    )
+    assert result["status"] == "ok"
+    row = next(r for r in artifacts["warnings"] if r["warning_type"] == "voice_music_unavailable")
+    assert "unknown" in row["message"].lower()
+    assert _is_degrading_warning(row) is False
+
+
+def test_a_crashing_voice_music_probe_never_fails_the_stage(monkeypatch, tmp_path):
+    def boom(_path):
+        raise RuntimeError("cuda exploded")
+
+    result, artifacts = _run(monkeypatch, voice_music=boom, tmp_path=tmp_path)
+    assert result["status"] == "ok"
+    assert result["voice_music"]["measured"] is False
+    assert "voice_music_unavailable" in _types(artifacts)
