@@ -408,6 +408,24 @@ NEAR_WHITE_MIN = 245
 NEAR_WHITE_NOTE_MIN_PCT = 5.0
 
 
+# Caption text and thin graphics are pure white but are design, not exposure. A real blown
+# highlight (window, lamp, sky, skin) is a solid area; text is made of strokes. Strokes narrower
+# than this share of the frame width are not counted as blown. Measured on the 25 calibration
+# clips (10 frames each): clip 11's white caption fell 1.07 % -> 0.00 %, captions on clips 14, 15,
+# 16 fell to about 0, and solid blown areas stayed (clip 2's shelf lights 1.02 % -> 0.72 %).
+BLOWN_STROKE_FRACTION = 0.009
+
+
+def _solid_blown_percentage(gray: np.ndarray) -> float:
+    """% of pixels at 255 that belong to areas wider than a text stroke."""
+    mask = (gray == 255).astype(np.uint8)
+    if not mask.any():
+        return 0.0
+    size = max(3, int(round(gray.shape[1] * BLOWN_STROKE_FRACTION))) | 1
+    solid = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((size, size), np.uint8))
+    return float(np.count_nonzero(solid)) * 100.0 / (float(gray.size) or 1.0)
+
+
 def _near_white_percentage(gray: np.ndarray) -> float:
     total = float(gray.size) or 1.0
     return float(np.count_nonzero(gray >= NEAR_WHITE_MIN)) * 100.0 / total
@@ -529,7 +547,8 @@ def _measure_window_frame(
     if noise is not None:
         window.noise.append(noise)
     footage = _without_bars(gray, bars) if any(bars) else gray
-    blown, crushed = _clip_percentages(footage)
+    _unfiltered_blown, crushed = _clip_percentages(footage)
+    blown = _solid_blown_percentage(footage)
     window.blown.append(blown)
     window.crushed.append(crushed)
     window.near_white.append(_near_white_percentage(footage))
@@ -812,7 +831,8 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     else:
         rating = "Fair"
     detail = (
-        f"blown {blown:.2f}% of pixels at 255 (median window); pure black {crushed:.2f}%"
+        f"blown {blown:.2f}% of pixels at 255 in solid areas, caption text not counted (median window);"
+        f" pure black {crushed:.2f}%"
         f" of pixels (shadow, floor or backdrop; reported, not rated)"
     )
     if any(scan.bars):

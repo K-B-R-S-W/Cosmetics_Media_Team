@@ -387,3 +387,34 @@ def test_blown_highlights_still_rate_poor(tmp_path):
     row = _metric(measure_quality(clip), "exposure")
     assert row["rating"] == "Poor", row["detail"]
     assert row["value"] > 25.0
+
+
+# --- caption text is not blown exposure --------------------------------------------------------
+
+def test_thin_white_text_strokes_are_not_counted_as_blown_but_solid_areas_are():
+    import numpy as np
+    from preprocessor.video_quality import _solid_blown_percentage
+
+    frame = np.full((480, 480), 120, dtype=np.uint8)
+    for row in range(40, 200, 24):
+        frame[row:row + 3, 40:440] = 255              # 3 px strokes: caption lines
+    frame[:, 100:103] = 255                             # a thin vertical rule
+    assert _solid_blown_percentage(frame) == 0.0
+
+    frame[300:400, 100:200] = 255                       # a solid 100 x 100 highlight
+    assert _solid_blown_percentage(frame) == pytest.approx(100 * 100 / (480 * 480) * 100, rel=0.05)
+
+
+def test_a_clip_with_only_white_caption_text_rates_excellent(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "captioned.mp4"
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x707070:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=20:y=60:w=440:h=3:color=white:t=fill,drawbox=x=20:y=90:w=440:h=3:color=white:t=fill,"
+               "drawbox=x=20:y=120:w=440:h=3:color=white:t=fill,drawbox=x=20:y=150:w=440:h=3:color=white:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent", row["detail"]
