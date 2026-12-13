@@ -286,3 +286,69 @@ def test_exposure_detail_names_a_very_bright_second_without_changing_the_rating(
     row = _metric(measure_quality(clip), "exposure")
     assert row["rating"] == "Excellent"
     assert "near white" in row["detail"]
+
+
+# --- white caption bands (stacked edits) are design, not exposure ------------------------------
+
+def _frames_with_bands(top: int, bottom: int, height: int = 100) -> list:
+    import numpy as np
+
+    frame = np.full((height, 40), 120, dtype=np.uint8)
+    frame[:top] = 255
+    if bottom:
+        frame[height - bottom:] = 255
+    return [frame.copy() for _ in range(12)]
+
+
+def test_white_bands_above_and_below_the_footage_are_found():
+    from preprocessor.video_quality import _bars_from_frames
+
+    top, bottom = _bars_from_frames(_frames_with_bands(28, 27))
+    assert top == pytest.approx(0.28, abs=0.02)
+    assert bottom == pytest.approx(0.27, abs=0.02)
+
+
+def test_caption_text_and_label_boxes_inside_a_band_do_not_end_it():
+    import numpy as np
+    from preprocessor.video_quality import _bars_from_frames
+
+    frames = _frames_with_bands(28, 27)
+    for frame in frames:
+        frame[12:15, 5:35] = 40          # a dark label box inside the top band (3 % of the height)
+    top, _bottom = _bars_from_frames(frames)
+    assert top == pytest.approx(0.28, abs=0.02)
+    assert np.all(frames[0][:12] == 255)
+
+
+def test_an_overexposed_frame_is_not_mistaken_for_bands():
+    import numpy as np
+    from preprocessor.video_quality import _bars_from_frames
+
+    blown = [np.full((100, 40), 255, dtype=np.uint8) for _ in range(12)]
+    assert _bars_from_frames(blown) == (0.0, 0.0)
+    mostly_blown = _frames_with_bands(60, 0)       # footage would be only 40 % but a band is 60 %
+    assert _bars_from_frames(mostly_blown) == (0.0, 0.0)
+
+
+def test_ordinary_footage_and_too_few_frames_find_no_bands():
+    from preprocessor.video_quality import _bars_from_frames
+
+    assert _bars_from_frames(_frames_with_bands(0, 0)) == (0.0, 0.0)
+    assert _bars_from_frames(_frames_with_bands(28, 27)[:3]) == (0.0, 0.0)
+
+
+def test_bordered_edit_is_not_rated_poor_for_its_white_bands(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "bordered.mp4"
+    # 480x480 grey footage with a 28 % pure-white band on top and 27 % at the bottom.
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=0x808080:size=480x480:rate=24:duration=6",
+        "-vf", "drawbox=x=0:y=0:w=480:h=134:color=white:t=fill,"
+               "drawbox=x=0:y=350:w=480:h=130:color=white:t=fill",
+        "-pix_fmt", "yuv420p", "-crf", "12", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "exposure")
+    assert row["rating"] == "Excellent"
+    assert "white bands" in row["detail"]
