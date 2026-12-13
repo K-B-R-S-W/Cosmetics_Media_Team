@@ -268,13 +268,16 @@ def upload_video(video_path: str) -> types.File:
 
     client = _gemini_client(GEMINI_KEY.get_key())
     try:
-        uploaded = client.files.upload(
-            file=str(path),
-            config=types.UploadFileConfig(
-                mime_type=_video_mime_type(path),
-                display_name=path.name,
-            ),
-        )
+        # Pass an open file, not the path: the SDK puts a path's file name into an HTTP header,
+        # which fails for names with an apostrophe or emoji (UnicodeEncodeError: 'ascii').
+        with path.open("rb") as handle:
+            uploaded = client.files.upload(
+                file=handle,
+                config=types.UploadFileConfig(
+                    mime_type=_video_mime_type(path),
+                    display_name=path.name,
+                ),
+            )
     except Exception as exc:
         raise GeminiVideoError(f"Files API upload failed: {type(exc).__name__}: {exc}") from exc
 

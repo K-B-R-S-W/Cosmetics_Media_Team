@@ -145,7 +145,9 @@ def _audio_part(client, audio_path: str) -> tuple[types.Part, str | None]:
     mime_type = "audio/wav" if path.suffix.lower() == ".wav" else "audio/mpeg"
     if path.stat().st_size <= INLINE_LIMIT_BYTES:
         return types.Part.from_bytes(data=path.read_bytes(), mime_type=mime_type), None
-    uploaded = client.files.upload(file=str(path))
+    # An open file, not the path: a non-ASCII file name (apostrophe, emoji) breaks the path upload.
+    with path.open("rb") as handle:
+        uploaded = client.files.upload(file=handle, config=types.UploadFileConfig(mime_type=mime_type))
     return types.Part.from_uri(file_uri=uploaded.uri, mime_type=uploaded.mime_type), uploaded.name
 
 

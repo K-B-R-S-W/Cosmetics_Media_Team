@@ -201,3 +201,20 @@ def test_process_job_deletes_the_uploaded_video_on_success():
 
     assert result["status"] == "completed"
     delete_mock.assert_called_once_with(ref)
+
+
+def test_upload_video_sends_an_open_file_so_apostrophes_and_emoji_in_the_name_work(tmp_path):
+    # The SDK puts a *path's* file name into an HTTP header, which broke names such as
+    # "POV- It's December ❄️😂Cold.mp4" (UnicodeEncodeError: 'ascii'). An open file is safe.
+    path = tmp_path / "92e93584_POV- It\u2019s December \u2744\ufe0f\U0001F602Cold.mp4"
+    path.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    with patch("agents.base.genai.Client") as client_cls, \
+         patch("agents.base.GEMINI_KEY", _pool()), \
+         patch("agents.base.time.sleep"):
+        client = client_cls.return_value
+        client.files.upload.return_value = _file("files/abc", types.FileState.ACTIVE)
+
+        upload_video(str(path))
+
+    sent = client.files.upload.call_args.kwargs["file"]
+    assert not isinstance(sent, (str, bytes)) and hasattr(sent, "read")
