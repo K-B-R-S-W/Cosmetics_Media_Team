@@ -128,6 +128,15 @@ SHAKE_GOOD_MAX = 0.60
 SHAKE_FAIR_MAX = 1.20
 SHAKE_WIDTH = 480
 SHAKE_MIN_INLIER_RATIO = 0.5      # below this the pair is a cut, not a camera move
+# A slide or animation (products gliding across a graphic) is a rigid whole-frame move that looks
+# like a camera pan to the tracker, and its easing reads as shake. What separates it is speed: a
+# hand-held camera does not move a tenth of the frame width between two consecutive frames. On the
+# 25 calibration clips the animated product slide (clip 9) has 5.6 % of its tracked frames above
+# 10 % of the width (up to 28 %); every other clip has at most 0.1 % (clip 6's whip pan). A clip at
+# or above SHAKE_SLIDE_MIN_PCT is reported with its value but NOT rated. Only one clip of this kind
+# exists in the calibration set, so the margin is wide but the positive side is thin.
+SHAKE_SLIDE_STEP_FRACTION = 0.10
+SHAKE_SLIDE_MIN_PCT = 2.0
 SHAKE_SMOOTH_SEC = 0.5
 SHAKE_PERCENTILE = 90.0
 
@@ -528,6 +537,8 @@ class _WindowSamples:
     pair_diffs: list[float] = field(default_factory=list)
     shake_dx: list[float] = field(default_factory=list)
     shake_dy: list[float] = field(default_factory=list)
+    shake_pairs: int = 0
+    shake_fast_pairs: int = 0
     previous_small: np.ndarray | None = field(default=None, repr=False)
 
 
@@ -569,6 +580,9 @@ def _measure_window_frame(
             if inlier_ratio >= SHAKE_MIN_INLIER_RATIO:
                 window.shake_dx.append(dx)
                 window.shake_dy.append(dy)
+                window.shake_pairs += 1
+                if max(abs(dx), abs(dy)) > SHAKE_SLIDE_STEP_FRACTION * SHAKE_WIDTH:
+                    window.shake_fast_pairs += 1
     window.previous_small = small
 
 
@@ -939,11 +953,21 @@ def _shake_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
     if value is None:
         return _row("camera_shake", "Camera shake", "%")
     pixels = value * SHAKE_WIDTH / 100.0
-    rating = shake_rating(value)
+    rating: str | None = shake_rating(value)
     detail = (
         f"90th percentile residual is {pixels:.2f} px"
         f" at {SHAKE_WIDTH} px width (median over windows)"
     )
+    pairs = sum(window.shake_pairs for window in scan.windows)
+    fast = sum(window.shake_fast_pairs for window in scan.windows)
+    fast_pct = fast * 100.0 / pairs if pairs else 0.0
+    if fast_pct >= SHAKE_SLIDE_MIN_PCT:
+        rating = None
+        detail += (
+            f"; not rated: {fast_pct:.1f}% of frames move more than"
+            f" {SHAKE_SLIDE_STEP_FRACTION * 100:.0f}% of the width in one frame, which is a"
+            f" slide or animation, not hand shake"
+        )
     return _row(
         "camera_shake", "Camera shake", "%", round(value, 2), rating, detail,
         window_values=[round(float(v), 3) for v in per_window if v is not None],

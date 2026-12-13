@@ -418,3 +418,28 @@ def test_a_clip_with_only_white_caption_text_rates_excellent(tmp_path):
     ], check=True, timeout=120)
     row = _metric(measure_quality(clip), "exposure")
     assert row["rating"] == "Excellent", row["detail"]
+
+
+# --- a fast slide / animation is not hand shake ---------------------------------------------------
+
+def test_a_fast_slide_is_reported_but_not_rated_as_shake(tmp_path):
+    from preprocessor.video_quality import FFMPEG_BIN
+
+    clip = tmp_path / "slide.mp4"
+    # A textured scene gliding sideways 60 px per frame at 480 wide (12.5 % of the width per frame).
+    subprocess.run([
+        FFMPEG_BIN, "-y", "-v", "error",
+        "-f", "lavfi", "-i", "testsrc2=size=1440x480:rate=24:duration=6",
+        "-vf", "crop=480:480:x='mod(n*60,960)':y=0",
+        "-pix_fmt", "yuv420p", str(clip),
+    ], check=True, timeout=120)
+    row = _metric(measure_quality(clip), "camera_shake")
+    assert row["value"] is not None
+    assert row["rating"] is None, row["detail"]
+    assert "slide or animation" in row["detail"]
+
+
+def test_ordinary_hand_shake_is_still_rated(short_clip):
+    jitter = _derive(short_clip, "jitter2.mp4", filters="crop=iw-24:ih-24:x='12+6*sin(n*1.7)':y='12+6*cos(n*2.3)'")
+    row = _metric(measure_quality(jitter), "camera_shake")
+    assert row["rating"] in ("Excellent", "Good", "Fair", "Poor"), row["detail"]
