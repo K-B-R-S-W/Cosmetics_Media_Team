@@ -28,6 +28,6 @@
   "max_attempts": 5,
   "retry_delays_seconds": [900, 3600, 10800, 21600],
   "catch_up_max_attempts": 1,
-  "supported_platforms": ["tiktok", "instagram"],
-  "unsupported_platforms": ["facebook", "youtube"]
+  "supported_platforms": ["tiktok", "instagram", "facebook", "youtube"],
+  "unsupported_platforms": []
 }

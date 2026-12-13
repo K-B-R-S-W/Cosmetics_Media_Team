@@ -445,14 +445,15 @@ def test_matrix_zero_views_stored_missing_views_not_stored_and_unsupported_platf
         cur.execute("SELECT COUNT(*) FROM public.prediction_actuals WHERE prediction_run_id = %s", (run_miss,))
         assert cur.fetchone()[0] == 0
 
-    # facebook / youtube unsupported
-    for plat, url in [
-        ("facebook", "https://www.facebook.com/reel/123456789/"),
-        ("youtube", "https://www.youtube.com/shorts/abc123def"),
+    # facebook / youtube are tracked now (pending); a platform we do not know stays unsupported
+    for plat, url, expected in [
+        ("facebook", "https://www.facebook.com/reel/123456789/", "pending"),
+        ("youtube", "https://www.youtube.com/shorts/abc123def", "pending"),
+        ("snapchat", "https://www.snapchat.com/spotlight/abc123def", "unsupported"),
     ]:
         run_u = _create_and_link_run(pg_conn, published_at=P, platform=plat, url=url)
         statuses = _job_statuses(pg_conn, run_u)
-        assert all(st == "unsupported" for st, _ in statuses.values())
+        assert all(st == expected for st, _ in statuses.values())
 
 
 def test_matrix_generation_isolation_and_direct_url_edit_blocked(pg_conn):

@@ -196,8 +196,9 @@ test("Stage 3C four forecasts, YouTube insufficient, multi-select linking, looka
   await expect(page.getByTestId("forecast-platform-row-instagram")).toContainText("2,200 - 6,100");
   await expect(page.getByTestId("forecast-platform-row-facebook")).toContainText("1,200 - 3,900");
   await expect(page.getByTestId("forecast-platform-row-youtube")).toContainText("900 - 2,800");
-  await expect(page.getByTestId("facebook-no-tracking-note")).toHaveText("No automatic tracking yet");
-  await expect(page.getByTestId("youtube-no-tracking-note")).toHaveText("No automatic tracking yet");
+  // All four platforms are tracked automatically now: no "No automatic tracking yet" badge.
+  await expect(page.getByTestId("facebook-no-tracking-note")).toHaveCount(0);
+  await expect(page.getByTestId("youtube-no-tracking-note")).toHaveCount(0);
 
   // Single multi-select linking panel: nothing selected by default
   const linkingPanel = page.getByTestId("video-post-linking-panel");
@@ -213,13 +214,13 @@ test("Stage 3C four forecasts, YouTube insufficient, multi-select linking, looka
     await expect(page.getByTestId(`link-platform-chip-${id}`)).toHaveAttribute("aria-pressed", "true");
   }
 
-  // Facebook & YouTube show "No automatic tracking yet" and NO checkpoints grid
+  // Facebook & YouTube are tracked like TikTok and Instagram: checkpoints grid, no "no tracking" text
   const fbPanel = page.getByTestId("post-linking-panel-facebook");
   const ytPanel = page.getByTestId("post-linking-panel-youtube");
-  await expect(fbPanel.getByTestId("checkpoints-grid")).toHaveCount(0);
-  await expect(ytPanel.getByTestId("checkpoints-grid")).toHaveCount(0);
-  await expect(fbPanel).toContainText("No automatic tracking yet");
-  await expect(ytPanel).toContainText("No automatic tracking yet");
+  await expect(fbPanel.getByTestId("checkpoints-grid")).toHaveCount(1);
+  await expect(ytPanel.getByTestId("checkpoints-grid")).toHaveCount(1);
+  await expect(fbPanel).not.toContainText("No automatic tracking yet");
+  await expect(ytPanel).not.toContainText("No automatic tracking yet");
 
   // Reject lookalike YouTube URL
   await ytPanel.locator('input[type="url"]').fill("https://notyoutube.com/shorts/1");
@@ -238,7 +239,8 @@ test("Stage 3C four forecasts, YouTube insufficient, multi-select linking, looka
   await fbPanel.locator('input[type="url"]').fill("https://www.facebook.com/reel/999/");
   await fbPanel.locator('input[type="datetime-local"]').fill("2026-12-08T10:00");
   await fbPanel.getByRole("button", { name: /link published post/i }).click();
-  await expect(fbPanel).toContainText("No automatic tracking yet");
+  await expect(fbPanel).toContainText("Video successfully linked");
+  await expect(fbPanel).not.toContainText("No automatic tracking yet");
 
   await expect(ttPanel.locator('input[type="url"]')).toHaveValue("");
   // Clicking linked Instagram chip cannot deselect it

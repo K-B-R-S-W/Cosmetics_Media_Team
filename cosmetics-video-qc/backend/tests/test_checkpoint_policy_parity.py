@@ -27,8 +27,8 @@ def test_checkpoint_policy_matches_specification():
     assert MAX_ATTEMPTS == 5
     assert RETRY_DELAYS_SECONDS == (900, 3600, 10800, 21600)
     assert CATCH_UP_MAX_ATTEMPTS == 1
-    assert SUPPORTED_PLATFORMS == frozenset({"tiktok", "instagram"})
-    assert UNSUPPORTED_PLATFORMS == frozenset({"facebook", "youtube"})
+    assert SUPPORTED_PLATFORMS == frozenset({"tiktok", "instagram", "facebook", "youtube"})
+    assert UNSUPPORTED_PLATFORMS == frozenset()
 
     assert canonical_checkpoint_platform("instagram_reels") == "instagram"
     assert canonical_checkpoint_platform("TT") == "tiktok"
@@ -39,8 +39,9 @@ def test_checkpoint_policy_matches_specification():
 
     assert is_supported_platform("tiktok") is True
     assert is_supported_platform("instagram_reels") is True
-    assert is_supported_platform("facebook") is False
-    assert is_supported_platform("youtube") is False
+    assert is_supported_platform("facebook") is True
+    assert is_supported_platform("youtube_shorts") is True
+    assert is_supported_platform("snapchat") is False
     assert is_supported_platform("unknown") is False
 
     assert retry_delay_seconds(1) == 900
@@ -85,7 +86,11 @@ def test_checkpoint_windows_exact_utc_boundaries():
     ]
 
     yt_specs = build_checkpoint_job_specs("2026-12-01T00:00:00Z", "youtube")
-    assert all(s["status"] == "unsupported" for s in yt_specs)
+    assert all(s["status"] == "pending" for s in yt_specs)
+    fb_specs = build_checkpoint_job_specs("2026-12-01T00:00:00Z", "facebook")
+    assert all(s["status"] == "pending" for s in fb_specs)
+    other = build_checkpoint_job_specs("2026-12-01T00:00:00Z", "snapchat")
+    assert all(s["status"] == "unsupported" for s in other)
 
 
 def test_python_and_js_checkpoint_policy_parity():

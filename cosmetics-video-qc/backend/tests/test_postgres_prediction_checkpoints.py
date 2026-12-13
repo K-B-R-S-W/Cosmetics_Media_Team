@@ -241,8 +241,8 @@ def test_state_table_observations_retries_catchup_and_null_secondary_counts():
             _reset_base_schema(cur)
             _apply_058_to_060(cur)
 
-            yt_run = _insert_run(cur, platform="youtube", is_test=True)
-            _link_run(cur, yt_run, "https://youtube.com/shorts/abc", "youtube")
+            yt_run = _insert_run(cur, platform="snapchat", is_test=True)
+            _link_run(cur, yt_run, "https://www.snapchat.com/spotlight/abc", "snapchat")
             cur.execute("SELECT DISTINCT status FROM public.prediction_checkpoint_jobs WHERE prediction_run_id = %s", (yt_run,))
             assert cur.fetchall() == [("unsupported",)]
 

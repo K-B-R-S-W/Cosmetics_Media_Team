@@ -236,16 +236,28 @@ test("an empty, whitespace-only or null stored URL is still linkable via RPC", a
   }
 });
 
-test("unsupported platform seeds unsupported checkpoint job specs", async () => {
-  rowState = { published_post_url: null, is_link_locked: false, platform: "youtube" };
+for (const [platform, url] of [
+  ["facebook", "https://www.facebook.com/reel/123456789/"],
+  ["youtube", "https://youtube.com/shorts/dQw4w9WgXcQ"],
+]) {
+  test(`${platform} seeds pending checkpoint job specs`, async () => {
+    rowState = { published_post_url: null, is_link_locked: false, platform };
+    const response = await linkRequest({ predictionRunId: "run-1", publishedPostUrl: url });
+    assert.equal(response.status, 200);
+    assert.equal(rpcCalls.length, 1);
+    assert.equal(rpcCalls[0].p_jobs.length, 4);
+    assert.ok(rpcCalls[0].p_jobs.every((j) => j.status === "pending"));
+  });
+}
+
+test("a platform we do not track cannot be linked and creates no checkpoint jobs", async () => {
+  rowState = { published_post_url: null, is_link_locked: false, platform: "snapchat" };
   const response = await linkRequest({
     predictionRunId: "run-1",
-    publishedPostUrl: "https://youtube.com/shorts/abc",
+    publishedPostUrl: "https://www.snapchat.com/spotlight/abc",
   });
-  assert.equal(response.status, 200);
-  assert.equal(rpcCalls.length, 1);
-  assert.equal(rpcCalls[0].p_jobs.length, 4);
-  assert.ok(rpcCalls[0].p_jobs.every((j) => j.status === "unsupported"));
+  assert.equal(response.status, 400);
+  assert.equal(rpcCalls.length, 0);
 });
 
 test("a null is_link_locked is treated as unlocked", async () => {

@@ -9,9 +9,8 @@ export const CATCH_UP_MAX_ATTEMPTS = Number(policy.catch_up_max_attempts);
 export const SUPPORTED_PLATFORMS = new Set(policy.supported_platforms);
 export const UNSUPPORTED_PLATFORMS = new Set(policy.unsupported_platforms);
 
-// PLATFORM_ALLOWED_HOSTS covers tiktok and instagram (same as
-// backend/scrapers/single_post.py _PLATFORM_ALLOWED_HOSTS) plus facebook and
-// youtube, which are linkable but checkpoint-unsupported.
+// PLATFORM_ALLOWED_HOSTS is the same list as backend/scrapers/single_post.py
+// _PLATFORM_ALLOWED_HOSTS (a parity test keeps them equal).
 export const PLATFORM_ALLOWED_HOSTS = {
   tiktok: ["tiktok.com"],
   instagram: ["instagram.com", "instagr.am"],

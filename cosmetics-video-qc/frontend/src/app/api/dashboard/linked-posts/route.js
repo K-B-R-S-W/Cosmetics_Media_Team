@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const CHECKPOINT_KEYS = ["24h", "72h", "7d", "30d"];
-const TRACKED_PLATFORMS = new Set(["tiktok", "instagram"]);
+const TRACKED_PLATFORMS = new Set(["tiktok", "instagram", "facebook", "youtube"]);
 
 export function classifyRangePosition(actualViews, p25, p75) {
   const actual = Number(actualViews);
