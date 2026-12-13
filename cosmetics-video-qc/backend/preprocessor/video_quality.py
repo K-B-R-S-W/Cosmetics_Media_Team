@@ -413,6 +413,89 @@ def _near_white_percentage(gray: np.ndarray) -> float:
     return float(np.count_nonzero(gray >= NEAR_WHITE_MIN)) * 100.0 / total
 
 
+# A white caption band above and/or below the footage (a stacked edit, a border) is design, not
+# exposure. Found on rows that are mostly near-white in the MEDIAN of several frames across the
+# clip, so text, logos and label boxes inside the band (which leave gaps) do not end it. Measured
+# on the 25 calibration clips: only the two bordered edits (clips 21, 23) have a band (0.27-0.28
+# of the height each side); every other clip finds none.
+BAR_SAMPLE_FRAMES = 12
+BAR_ROW_WHITE_SHARE = 0.4
+BAR_GAP_FRACTION = 0.03
+BAR_MIN_FRACTION = 0.03
+BAR_MAX_FRACTION = 0.45
+BAR_MIN_CONTENT_FRACTION = 0.30
+BAR_SAMPLE_WIDTH = 270
+
+
+def _bar_run(flags: np.ndarray) -> float:
+    """Fraction of the height covered from the first row, tolerating short gaps."""
+    height = len(flags)
+    allowed_gap = int(height * BAR_GAP_FRACTION)
+    end = 0
+    missed = 0
+    for index, flag in enumerate(flags):
+        if flag:
+            end = index + 1
+            missed = 0
+        else:
+            missed += 1
+            if missed > allowed_gap:
+                break
+    return end / height if height else 0.0
+
+
+def _bars_from_frames(frames: list[np.ndarray]) -> tuple[float, float]:
+    """(top, bottom) near-white band heights as fractions of the frame; (0, 0) if none."""
+    if len(frames) < 4:
+        return 0.0, 0.0
+    stack = np.stack(frames)
+    white_share = np.median((stack >= NEAR_WHITE_MIN).mean(axis=2), axis=0)
+    flags = white_share >= BAR_ROW_WHITE_SHARE
+    top = _bar_run(flags)
+    bottom = _bar_run(flags[::-1])
+    top = top if BAR_MIN_FRACTION <= top <= BAR_MAX_FRACTION else 0.0
+    bottom = bottom if BAR_MIN_FRACTION <= bottom <= BAR_MAX_FRACTION else 0.0
+    if 1.0 - top - bottom < BAR_MIN_CONTENT_FRACTION:
+        return 0.0, 0.0
+    return top, bottom
+
+
+def _detect_white_bars(video_path: str | Path) -> tuple[float, float]:
+    """Best effort: any failure means "no bars" and the whole frame is measured."""
+    capture = cv2.VideoCapture(str(video_path))
+    try:
+        if not capture.isOpened():
+            return 0.0, 0.0
+        total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if total < BAR_SAMPLE_FRAMES:
+            return 0.0, 0.0
+        frames: list[np.ndarray] = []
+        for position in np.linspace(0, total - 2, BAR_SAMPLE_FRAMES).astype(int):
+            capture.set(cv2.CAP_PROP_POS_FRAMES, int(position))
+            ok, frame = capture.read()
+            if not ok:
+                continue
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            height, width = gray.shape[:2]
+            frames.append(cv2.resize(
+                gray, (BAR_SAMPLE_WIDTH, max(1, int(round(height * BAR_SAMPLE_WIDTH / max(width, 1))))),
+                interpolation=cv2.INTER_AREA,
+            ))
+        return _bars_from_frames(frames)
+    except Exception as exc:  # noqa: BLE001 - exposure falls back to the whole frame
+        logger.warning("White-bar detection failed for %s (%s: %s)", video_path, type(exc).__name__, exc)
+        return 0.0, 0.0
+    finally:
+        capture.release()
+
+
+def _without_bars(gray: np.ndarray, bars: tuple[float, float]) -> np.ndarray:
+    height = gray.shape[0]
+    start = int(round(height * bars[0]))
+    stop = height - int(round(height * bars[1]))
+    return gray[start:stop] if stop - start > 0 else gray
+
+
 @dataclass
 class _WindowSamples:
     """What one 1-second window contributes (numbers only, no frames kept)."""
@@ -434,18 +517,22 @@ class _WindowSamples:
 class _Scan:
     windows: list[_WindowSamples] = field(default_factory=list)
     fps: float = 0.0
+    bars: tuple[float, float] = (0.0, 0.0)
 
 
-def _measure_window_frame(window: _WindowSamples, gray: np.ndarray) -> None:
+def _measure_window_frame(
+    window: _WindowSamples, gray: np.ndarray, bars: tuple[float, float] = (0.0, 0.0),
+) -> None:
     if window.block_ratio is None:
         window.block_ratio = _block_edge_ratio(gray)
     noise = _noise_level(gray)
     if noise is not None:
         window.noise.append(noise)
-    blown, crushed = _clip_percentages(gray)
+    footage = _without_bars(gray, bars) if any(bars) else gray
+    blown, crushed = _clip_percentages(footage)
     window.blown.append(blown)
     window.crushed.append(crushed)
-    window.near_white.append(_near_white_percentage(gray))
+    window.near_white.append(_near_white_percentage(footage))
 
     height, width = gray.shape[:2]
     small = cv2.resize(
@@ -475,6 +562,7 @@ def _scan_video(
     frame rate, camera shake). The sharpness pass is a separate ffmpeg pipe:
     its 2 fps pick is what the calibrated soft-run cuts were measured with."""
     scan = _Scan(windows=[_WindowSamples(start, end) for start, end in windows])
+    scan.bars = _detect_white_bars(video_path)
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         raise RuntimeError(f"OpenCV could not open the video: {video_path}")
@@ -501,7 +589,7 @@ def _scan_video(
             if not ok:
                 break
             frame_index += 1
-            _measure_window_frame(window, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
+            _measure_window_frame(window, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), scan.bars)
     finally:
         capture.release()
     return scan
@@ -724,6 +812,11 @@ def _exposure_metric(scan: _Scan, info: dict[str, Any]) -> dict[str, Any]:
         f"blown {blown:.2f}% of pixels at 255, crushed {crushed:.2f}% at 0"
         f" (median window)"
     )
+    if any(scan.bars):
+        detail += (
+            f"; white bands at the top ({scan.bars[0] * 100:.0f}%) and bottom"
+            f" ({scan.bars[1] * 100:.0f}%) of the frame are not counted"
+        )
     brightest = max(
         ((_median(window.near_white), window) for window in scan.windows if window.near_white),
         key=lambda pair: pair[0] if pair[0] is not None else -1.0,
