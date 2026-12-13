@@ -26,8 +26,8 @@ test("ANALYZER_PLATFORMS and FORECAST_PLATFORM_LIST cover TikTok, Instagram, Fac
     [
       ["tiktok", true],
       ["instagram", true],
-      ["facebook", false],
-      ["youtube", false],
+      ["facebook", true],
+      ["youtube", true],
     ],
   );
   assert.equal(canonicalAnalyzerPlatform("youtube_shorts"), "youtube");

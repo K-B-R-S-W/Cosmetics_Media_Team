@@ -92,4 +92,11 @@ def test_stub_scraper_deterministic_scenarios_and_sequences():
         is_test=True,
         now_fn=_fixed_clock,
     )
-    assert yt["ok"] is False and yt["error_code"] == "unsupported_platform"
+    assert yt["ok"] is True
+    other = stub_fetch_checkpoint_post_metrics(
+        "snapchat",
+        "https://www.snapchat.com/spotlight/abc",
+        is_test=True,
+        now_fn=_fixed_clock,
+    )
+    assert other["ok"] is False and other["error_code"] == "unsupported_platform"

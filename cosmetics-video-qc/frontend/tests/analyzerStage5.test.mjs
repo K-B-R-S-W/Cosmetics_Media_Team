@@ -109,7 +109,7 @@ test("buildLinkedPostRows excludes is_test and mismatched link_generation and cl
   assert.equal(rows[0].checkpoints["24h"].rangePosition, "within range");
   assert.equal(rows[0].checkpoints["72h"].rangePosition, "above");
   assert.equal(rows[0].checkpoints["7d"], null);
-  assert.equal(rows[1].autoTracked, false);
+  assert.equal(rows[1].autoTracked, true);
 });
 
 test("GrowthTracker renders both tabs, honest competitor span/stale labels, and opens solid dialog for linked post", async () => {

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger("scrapers.single_post")
 
@@ -16,10 +16,29 @@ def _extract_instagram_shortcode(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _extract_youtube_video_id(url: str) -> str | None:
+    parsed = urlparse(url)
+    if "youtu.be" in parsed.netloc:
+        return parsed.path.strip("/")
+    if "youtube.com" in parsed.netloc:
+        for marker in ("/shorts/", "/live/", "/embed/"):
+            if marker in parsed.path:
+                return parsed.path.split(marker)[-1].split("/")[0].split("?")[0]
+        qs = parse_qs(parsed.query)
+        if "v" in qs and qs["v"]:
+            return qs["v"][0]
+    return None
+
+
 _PLATFORM_ALLOWED_HOSTS: dict[str, tuple[str, ...]] = {
     "tiktok": ("tiktok.com",),
     "instagram": ("instagram.com", "instagr.am"),
+    # Mirrors frontend/src/lib/checkpointPolicy.js PLATFORM_ALLOWED_HOSTS (parity-tested).
+    "facebook": ("facebook.com", "fb.watch", "fb.com"),
+    "youtube": ("youtube.com", "youtu.be"),
 }
+
+_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
 def _extract_tiktok_video_id(url: str) -> str | None:
@@ -36,6 +55,46 @@ def _host_matches_platform(url: str, platform: str) -> bool:
         return False
     allowed = _PLATFORM_ALLOWED_HOSTS.get(platform, ())
     return any(host == domain or host.endswith(f".{domain}") for domain in allowed)
+
+
+_TIKTOK_POST_PATH = re.compile(r"^/(?:@[^/]+/)?(?:video|photo)/\d+|^/t/[A-Za-z0-9]+|^/embed/v2/\d+")
+_INSTAGRAM_POST_PATH = re.compile(r"/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+")
+_FACEBOOK_POST_PATH = re.compile(r"/(?:reel|reels|videos?)/\d+|^/share/[rvp]/[A-Za-z0-9_-]+")
+
+
+def post_url_problem(platform: str, url: str) -> str | None:
+    """Why `url` is not a link to one post on `platform`, or None when it is.
+
+    The host check alone accepted channel, profile and home pages; those can never return a
+    post's views, so they must be refused at link time and again before any paid call.
+    Mirrored by frontend/src/lib/checkpointPolicy.js `postUrlProblem` (parity-tested).
+    """
+    parsed = urlparse(str(url or "").strip())
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    query = parse_qs(parsed.query)
+    ok = False
+    if platform == "tiktok":
+        if host in ("vm.tiktok.com", "vt.tiktok.com"):
+            ok = len(path.strip("/")) > 0
+        else:
+            ok = bool(_TIKTOK_POST_PATH.search(path))
+    elif platform == "instagram":
+        ok = bool(_INSTAGRAM_POST_PATH.search(path))
+    elif platform == "facebook":
+        if host == "fb.watch":
+            ok = len(path.strip("/")) > 0
+        elif path.rstrip("/") == "/watch":
+            ok = bool(re.fullmatch(r"\d+", (query.get("v") or [""])[0]))
+        else:
+            ok = bool(_FACEBOOK_POST_PATH.search(path))
+    elif platform == "youtube":
+        video_id = _extract_youtube_video_id(str(url or "").strip())
+        ok = bool(video_id and _YOUTUBE_VIDEO_ID.fullmatch(video_id))
+    if ok:
+        return None
+    names = {"tiktok": "TikTok video", "instagram": "Instagram post or reel", "facebook": "Facebook reel or video", "youtube": "YouTube video or Short"}
+    return f"Paste the link to one specific {names.get(platform, 'post')}, not a profile, page or channel."
 
 
 def _is_provider_error_item(item: object) -> bool:
@@ -92,6 +151,9 @@ _SECRET_PATTERNS = (
     re.compile(r"apify_api_[A-Za-z0-9_-]+", re.IGNORECASE),
     re.compile(r"([?&](?:token|api_?key|access_token)=)[^&\s]+", re.IGNORECASE),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+", re.IGNORECASE),
+    # The Google API client puts the key in the request URL, and its errors echo that URL.
+    re.compile(r"([?&]key=)[^&\s>\"']+", re.IGNORECASE),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
 )
 
 
@@ -175,6 +237,10 @@ def fetch_checkpoint_post_metrics(
             error_message=f"Invalid {canonical_platform} post URL",
             retryable=False,
         )
+
+    problem = post_url_problem(canonical_platform, clean_url)
+    if problem:
+        return _result(ok=False, error_code="invalid_url", error_message=problem, retryable=False)
 
     run_meta: dict = {}
 
@@ -333,6 +399,162 @@ def fetch_checkpoint_post_metrics(
             retryable=True,
             run_meta=run_meta,
             observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
+        )
+
+    if canonical_platform == "facebook":
+        from competitors import refresh_actors, refresh_mapping
+        from competitors.apify_client import _call_actor_with_failover, refresh_actor_for
+
+        # The same actor, input and matching the watchlist refresh already uses for Facebook.
+        # A short link (fb.watch, /share/) carries no post id: it can only be matched by the
+        # exact URL the actor echoes back, and never by guessing.
+        expected_key = refresh_mapping.post_key("facebook", clean_url)
+        actor_id = refresh_actor_for("facebook")
+        run_input = refresh_actors.run_input("facebook", [clean_url], timeout_sec=120)
+        try:
+            items = _call_actor_with_failover("facebook", actor_id, run_input, run_meta=run_meta)
+        except Exception as exc:
+            logger.warning("Facebook checkpoint scrape failed for %s: %s", clean_url, _sanitize_error_message(exc))
+            return _result(
+                ok=False,
+                error_code="scraper_error",
+                error_message=f"{type(exc).__name__}: {exc}",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=run_meta.get("finished_at") or format_utc_iso(clock()),
+            )
+
+        observed_at = run_meta.get("finished_at") or format_utc_iso(clock())
+        rows = [row for row in (items or []) if isinstance(row, dict)]
+        if not rows:
+            return _result(
+                ok=False,
+                error_code="empty_dataset",
+                error_message="Facebook actor returned an empty dataset",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+
+        matched_row = None
+        for row in rows:
+            key = refresh_mapping.row_key("facebook", row)
+            if expected_key:
+                # The link names the post: only that post's row counts, never an echo.
+                if key == expected_key:
+                    matched_row = row
+                    break
+            elif str(row.get("inputUrl") or "") == clean_url:
+                # fb.watch / /share/ / watch?v= links carry no id we can compare.
+                matched_row = row
+                break
+        if matched_row is None:
+            got = ",".join(k for k in (refresh_mapping.row_key("facebook", r) for r in rows[:3]) if k) or "none"
+            return _result(
+                ok=False,
+                error_code="post_mismatch",
+                error_message=f"Facebook post id mismatch: expected {expected_key or 'unknown'}, got {got}",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+        if _is_provider_error_item(matched_row):
+            return _result(
+                ok=False,
+                error_code="provider_error",
+                error_message=_provider_error_detail(matched_row) or "Facebook provider returned an error item",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+        mapped = refresh_mapping.map_facebook(matched_row)
+        views = mapped.get("views")
+        if views is None:
+            return _result(
+                ok=False,
+                error_code="metric_unavailable",
+                error_message="Facebook plays missing from actor row",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+        return _result(
+            ok=True,
+            metrics={
+                "actual_views": views,
+                "actual_likes": mapped.get("likes"),
+                "actual_comments": mapped.get("comments"),
+                # The actor marks shares "displayed" when it could not read them: unknown, not 0.
+                "actual_shares": mapped.get("shares") if (mapped.get("precision") or {}).get("shares") == "exact" else None,
+                "actual_saves": None,
+            },
+            retryable=False,
+            run_meta=run_meta,
+            observed_at=observed_at,
+        )
+
+    if canonical_platform == "youtube":
+        video_id = _extract_youtube_video_id(clean_url)
+        if not video_id or not _YOUTUBE_VIDEO_ID.fullmatch(video_id):
+            return _result(
+                ok=False,
+                error_code="invalid_url",
+                error_message="YouTube URL is missing a valid video id",
+                retryable=False,
+            )
+        # The official YouTube Data API (no Apify run, so no Apify cost): statistics only.
+        run_meta["cost_usd"] = 0.0
+        try:
+            from scrapers.youtube.api import _build_service
+
+            service = _build_service()
+            response = service.videos().list(part="statistics", id=video_id).execute()
+        except Exception as exc:
+            logger.warning("YouTube checkpoint fetch failed for %s: %s", video_id, _sanitize_error_message(exc))
+            return _result(
+                ok=False,
+                error_code="scraper_error",
+                error_message=f"{type(exc).__name__}: {exc}",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=format_utc_iso(clock()),
+            )
+
+        observed_at = format_utc_iso(clock())
+        items = [item for item in ((response or {}).get("items") or []) if isinstance(item, dict)]
+        item = next((it for it in items if str(it.get("id") or "") == video_id), None)
+        if item is None:
+            return _result(
+                ok=False,
+                error_code="empty_dataset",
+                error_message="YouTube returned no video for this id (private, removed or not found)",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+        stats = item.get("statistics") or {}
+        views = _optional_int(stats.get("viewCount"))
+        if views is None:
+            return _result(
+                ok=False,
+                error_code="metric_unavailable",
+                error_message="YouTube viewCount missing from the statistics",
+                retryable=True,
+                run_meta=run_meta,
+                observed_at=observed_at,
+            )
+        return _result(
+            ok=True,
+            metrics={
+                "actual_views": views,
+                "actual_likes": _optional_int(stats.get("likeCount")),
+                "actual_comments": _optional_int(stats.get("commentCount")),
+                "actual_shares": None,
+                "actual_saves": None,
+            },
+            retryable=False,
+            run_meta=run_meta,
+            observed_at=observed_at,
         )
 
     return _result(

@@ -137,15 +137,209 @@ def test_invalid_url_host_and_unsupported_platforms_never_call_actor():
         assert unknown_plat["error_code"] == "unsupported_platform"
         assert unknown_plat["retryable"] is False
 
-        fb = fetch_checkpoint_post_metrics("facebook", "https://www.facebook.com/reel/12345", now_fn=_fixed_clock)
-        assert fb["ok"] is False
-        assert fb["error_code"] == "unsupported_platform"
+        fb_bad_host = fetch_checkpoint_post_metrics("facebook", "https://www.tiktok.com/@a/video/1", now_fn=_fixed_clock)
+        assert fb_bad_host["error_code"] == "invalid_url"
 
-        yt = fetch_checkpoint_post_metrics("youtube", "https://www.youtube.com/shorts/dQw4w9WgXcQ", now_fn=_fixed_clock)
-        assert yt["ok"] is False
-        assert yt["error_code"] == "unsupported_platform"
+        yt_bad_host = fetch_checkpoint_post_metrics("youtube", "https://www.facebook.com/reel/12345", now_fn=_fixed_clock)
+        assert yt_bad_host["error_code"] == "invalid_url"
 
         mock_call.assert_not_called()
+
+
+# ---- Facebook: the watchlist-refresh actor, matched by post id --------------------------------
+
+FB_URL = "https://www.facebook.com/reel/1387225273343842/"
+
+
+def _fb_row(**over):
+    row = {
+        "contentId": "1387225273343842",
+        "inputUrl": FB_URL,
+        "status": "ok",
+        "plays": 21383,
+        "views": 900,
+        "likes": 79,
+        "comments": 1,
+        "shares": 0,
+        "contentMetricStatus": [],
+    }
+    row.update(over)
+    return row
+
+
+def _run_facebook(items, url=FB_URL, error=None):
+    def _fake(workload, actor_id, run_input, run_meta=None):
+        assert workload == "facebook"
+        assert run_input["startUrls"] == [url]
+        if run_meta is not None:
+            run_meta.update({"run_id": "run-fb", "cost_usd": 0.004, "finished_at": "2026-12-02T01:00:00Z"})
+        if error:
+            raise error
+        return items
+
+    with patch("competitors.apify_client._call_actor_with_failover", side_effect=_fake):
+        return fetch_checkpoint_post_metrics("facebook", url, now_fn=_fixed_clock)
+
+
+def test_facebook_reads_plays_not_the_smaller_views_counter():
+    out = _run_facebook([_fb_row()])
+    assert out["ok"] is True
+    assert out["metrics"] == {
+        "actual_views": 21383,
+        "actual_likes": 79,
+        "actual_comments": 1,
+        "actual_shares": 0,
+        "actual_saves": None,
+    }
+    assert out["apify_run_id"] == "run-fb" and out["cost_usd"] == 0.004
+
+
+def test_facebook_url_echo_never_overrides_a_different_post_id():
+    # The link names reel 1387...; the echoed row is another post: refused, not recorded.
+    out = _run_facebook([_fb_row(contentId="999", inputUrl=FB_URL)])
+    assert out["ok"] is False and out["error_code"] == "post_mismatch" and out["metrics"] is None
+
+
+def test_facebook_shares_are_unknown_when_the_actor_only_displays_them():
+    shares_displayed = [{"metric": "shares", "status": "missing", "precision": "exact"}]
+    out = _run_facebook([_fb_row(shares=0, contentMetricStatus=shares_displayed)])
+    assert out["ok"] is True and out["metrics"]["actual_shares"] is None
+    exact = _run_facebook([_fb_row(shares=7, contentMetricStatus=[{"metric": "shares", "status": "present", "precision": "exact"}])])
+    assert exact["metrics"]["actual_shares"] == 7
+
+
+def test_facebook_other_post_in_the_dataset_is_a_mismatch_never_used():
+    out = _run_facebook([_fb_row(contentId="999", inputUrl="https://www.facebook.com/reel/999/")])
+    assert out["ok"] is False and out["error_code"] == "post_mismatch" and out["retryable"] is True
+    assert out["metrics"] is None
+
+
+def test_facebook_short_link_matches_only_by_the_exact_url_echo():
+    short = "https://fb.watch/abc123/"
+    echoed = _run_facebook([_fb_row(contentId="42", inputUrl=short)], url=short)
+    assert echoed["ok"] is True and echoed["metrics"]["actual_views"] == 21383
+    guessed = _run_facebook([_fb_row(contentId="42", inputUrl="https://fb.watch/other/")], url=short)
+    assert guessed["ok"] is False and guessed["error_code"] == "post_mismatch"
+
+
+def test_facebook_without_public_metrics_or_plays_is_unavailable_not_zero():
+    no_metrics = _run_facebook([_fb_row(status="resolved_no_public_metrics")])
+    assert no_metrics["ok"] is False and no_metrics["error_code"] == "metric_unavailable"
+    no_plays = _run_facebook([_fb_row(plays=None)])
+    assert no_plays["ok"] is False and no_plays["error_code"] == "metric_unavailable"
+    zero = _run_facebook([_fb_row(plays=0)])
+    assert zero["ok"] is True and zero["metrics"]["actual_views"] == 0
+
+
+def test_facebook_empty_dataset_provider_error_and_actor_failure_are_retryable():
+    assert _run_facebook([])["error_code"] == "empty_dataset"
+    err = _run_facebook([_fb_row(error="blocked")])
+    assert err["ok"] is False and err["error_code"] == "provider_error" and err["retryable"] is True
+    boom = _run_facebook([], error=RuntimeError("apify down"))
+    assert boom["ok"] is False and boom["error_code"] == "scraper_error" and boom["retryable"] is True
+
+
+# ---- YouTube: the official Data API (no Apify run) ----------------------------------------------
+
+YT_ID = "dQw4w9WgXcQ"
+
+
+class _FakeYouTube:
+    def __init__(self, response=None, error=None):
+        self.response, self.error, self.calls = response, error, []
+
+    def videos(self):
+        return self
+
+    def list(self, **kwargs):
+        self.calls.append(kwargs)
+        return self
+
+    def execute(self):
+        if self.error:
+            raise self.error
+        return self.response
+
+
+def _run_youtube(url, response=None, error=None):
+    fake = _FakeYouTube(response, error)
+    with patch("scrapers.youtube.api._build_service", return_value=fake):
+        return fetch_checkpoint_post_metrics("youtube", url, now_fn=_fixed_clock), fake
+
+
+def test_youtube_reads_statistics_for_shorts_watch_and_short_links():
+    resp = {"items": [{"id": YT_ID, "statistics": {"viewCount": "1358", "likeCount": "15", "commentCount": "2"}}]}
+    for url in (
+        f"https://www.youtube.com/shorts/{YT_ID}",
+        f"https://www.youtube.com/watch?v={YT_ID}&t=5s",
+        f"https://youtu.be/{YT_ID}?si=abc",
+        f"https://m.youtube.com/live/{YT_ID}",
+    ):
+        out, fake = _run_youtube(url, resp)
+        assert out["ok"] is True, url
+        assert out["metrics"] == {
+            "actual_views": 1358,
+            "actual_likes": 15,
+            "actual_comments": 2,
+            "actual_shares": None,
+            "actual_saves": None,
+        }
+        assert out["cost_usd"] == 0.0 and out["apify_run_id"] is None
+        assert fake.calls == [{"part": "statistics", "id": YT_ID}]
+
+
+def test_youtube_hidden_likes_stay_unknown_and_missing_view_count_is_unavailable():
+    hidden = {"items": [{"id": YT_ID, "statistics": {"viewCount": "7"}}]}
+    out, _ = _run_youtube(f"https://youtu.be/{YT_ID}", hidden)
+    assert out["ok"] is True and out["metrics"]["actual_likes"] is None and out["metrics"]["actual_comments"] is None
+    none, _ = _run_youtube(f"https://youtu.be/{YT_ID}", {"items": [{"id": YT_ID, "statistics": {}}]})
+    assert none["ok"] is False and none["error_code"] == "metric_unavailable"
+
+
+def test_youtube_unknown_video_and_wrong_item_are_not_used():
+    out, _ = _run_youtube(f"https://youtu.be/{YT_ID}", {"items": []})
+    assert out["ok"] is False and out["error_code"] == "empty_dataset" and out["retryable"] is True
+    other, _ = _run_youtube(f"https://youtu.be/{YT_ID}", {"items": [{"id": "AAAAAAAAAAA", "statistics": {"viewCount": "9"}}]})
+    assert other["ok"] is False and other["error_code"] == "empty_dataset"
+
+
+def test_youtube_invalid_video_id_never_calls_the_api():
+    with patch("scrapers.youtube.api._build_service") as build:
+        for url in ("https://www.youtube.com/watch?v=short", "https://www.youtube.com/", "https://youtu.be/"):
+            out = fetch_checkpoint_post_metrics("youtube", url, now_fn=_fixed_clock)
+            assert out["ok"] is False and out["error_code"] == "invalid_url" and out["retryable"] is False
+        build.assert_not_called()
+
+
+def test_youtube_api_error_never_leaks_the_api_key():
+    secret = "AIza" + "B" * 35
+    err = RuntimeError(
+        f'<HttpError 403 when requesting https://www.googleapis.com/youtube/v3/videos?part=statistics&id={YT_ID}&key={secret} '
+        f'returned "quota exceeded">'
+    )
+    out, _ = _run_youtube(f"https://youtu.be/{YT_ID}", error=err)
+    assert out["ok"] is False and out["error_code"] == "scraper_error" and out["retryable"] is True
+    assert secret not in out["error_message"] and "key=[REDACTED]" in out["error_message"]
+    missing_key = RuntimeError("bare AIza" + "C" * 35 + " in text")
+    out2, _ = _run_youtube(f"https://youtu.be/{YT_ID}", error=missing_key)
+    assert "AIza" not in out2["error_message"]
+
+
+def test_allowed_hosts_match_the_frontend_list():
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from scrapers.single_post import _PLATFORM_ALLOWED_HOSTS
+
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e",
+         "import * as m from './src/lib/checkpointPolicy.js'; console.log(JSON.stringify(m.PLATFORM_ALLOWED_HOSTS));"],
+        cwd=str(frontend), capture_output=True, text=True, check=True,
+    )
+    js_hosts = json.loads(proc.stdout)
+    assert {k: sorted(v) for k, v in js_hosts.items()} == {k: sorted(v) for k, v in _PLATFORM_ALLOWED_HOSTS.items()}
 
 
 def test_tiktok_zero_views_succeeds_and_missing_views_returns_metric_unavailable():
@@ -337,3 +531,82 @@ def test_instagram_never_calls_instaloader_on_apify_failure_or_missing_views():
     assert miss_res["error_code"] == "metric_unavailable"
     assert "ig_play_count" in (miss_res["error_message"] or "")
     mock_instaloader.assert_not_called()
+
+
+# ---- A link that is not one post is refused before any paid call -------------------------------
+
+NOT_POSTS = [
+    ("facebook", "https://www.facebook.com/cosmetics.lk"),
+    ("facebook", "https://www.facebook.com/"),
+    ("youtube", "https://www.youtube.com/@cosmetics.lk"),
+    ("youtube", "https://www.youtube.com/"),
+    ("tiktok", "https://www.tiktok.com/@cosmetics.lk"),
+    ("instagram", "https://www.instagram.com/cosmetics.lk/"),
+]
+POSTS = [
+    ("facebook", "https://www.facebook.com/reel/1387225273343842/"),
+    ("facebook", "https://www.facebook.com/cosmetics.lk/videos/1387225273343842"),
+    ("facebook", "https://www.facebook.com/watch/?v=1387225273343842"),
+    ("facebook", "https://fb.watch/abc123/"),
+    ("facebook", "https://www.facebook.com/share/r/1AbCdEf/"),
+    ("youtube", "https://www.youtube.com/shorts/dQw4w9WgXcQ"),
+    ("youtube", "https://youtu.be/dQw4w9WgXcQ"),
+    ("tiktok", "https://www.tiktok.com/@cosmetics.lk/video/7123456789"),
+    ("tiktok", "https://vm.tiktok.com/ZMabc123/"),
+    ("instagram", "https://www.instagram.com/reel/C9abc_12/"),
+    ("instagram", "https://www.instagram.com/cosmetics.lk/reel/C9abc_12/"),
+]
+
+
+def test_a_profile_page_or_channel_is_refused_without_any_paid_call():
+    from scrapers.single_post import post_url_problem
+
+    with patch("competitors.apify_client._call_actor_with_failover") as apify, patch("scrapers.youtube.api._build_service") as yt:
+        for platform, url in NOT_POSTS:
+            assert post_url_problem(platform, url), url
+            out = fetch_checkpoint_post_metrics(platform, url, now_fn=_fixed_clock)
+            assert out["ok"] is False and out["error_code"] == "invalid_url" and out["retryable"] is False, url
+        apify.assert_not_called()
+        yt.assert_not_called()
+
+
+def test_real_post_links_are_accepted_by_the_rule():
+    from scrapers.single_post import post_url_problem
+
+    for platform, url in POSTS:
+        assert post_url_problem(platform, url) is None, url
+
+
+def test_python_and_js_post_url_rules_agree():
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from scrapers.single_post import post_url_problem
+
+    cases = NOT_POSTS + POSTS + [
+        ("youtube", "https://www.youtube.com/watch?v=short"),
+        ("youtube", "https://www.youtube.com/live/dQw4w9WgXcQ"),
+        ("youtube", "https://www.youtube.com/embed/dQw4w9WgXcQ"),
+        ("facebook", "https://www.facebook.com/watch/"),
+        ("facebook", "https://www.facebook.com/watch/?v=abc"),
+        ("facebook", "https://fb.watch/"),
+        ("tiktok", "https://vm.tiktok.com/"),
+        ("tiktok", "https://www.tiktok.com/t/ZTabc123/"),
+        ("instagram", "https://www.instagram.com/p/C9abc/"),
+        ("instagram", "https://www.instagram.com/tv/C9abc/"),
+        ("instagram", "https://www.instagram.com/explore/"),
+    ]
+    script = (
+        "import {postUrlProblem as p} from './src/lib/checkpointPolicy.js';"
+        "const cases = JSON.parse(process.argv[1]);"
+        "console.log(JSON.stringify(cases.map(([pl,u]) => p(new URL(u), pl) === null)));"
+    )
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", script, json.dumps(cases)],
+        cwd=str(frontend), capture_output=True, text=True, check=True,
+    )
+    js_ok = json.loads(proc.stdout)
+    py_ok = [post_url_problem(pl, u) is None for pl, u in cases]
+    assert js_ok == py_ok, [c for c, a, b in zip(cases, js_ok, py_ok) if a != b]

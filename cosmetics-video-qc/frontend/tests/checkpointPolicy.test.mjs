@@ -32,8 +32,9 @@ test("platform canonicalization and support rules do not silently default unknow
   assert.equal(canonicalCheckpointPlatform("snapchat"), null);
   assert.equal(isSupportedPlatform("tiktok"), true);
   assert.equal(isSupportedPlatform("instagram"), true);
-  assert.equal(isSupportedPlatform("facebook"), false);
-  assert.equal(isSupportedPlatform("youtube"), false);
+  assert.equal(isSupportedPlatform("facebook"), true);
+  assert.equal(isSupportedPlatform("youtube"), true);
+  assert.equal(isSupportedPlatform("snapchat"), false);
   assert.equal(isSupportedPlatform("unknown"), false);
 });
 
@@ -70,8 +71,12 @@ test("buildCheckpointJobSpecs computes exact due, grace, and late boundaries", (
     },
   ]);
 
-  const fb = buildCheckpointJobSpecs("2026-12-01T00:00:00Z", "facebook");
-  assert.ok(fb.every((row) => row.status === "unsupported"));
+  for (const platform of ["facebook", "youtube"]) {
+    const specs = buildCheckpointJobSpecs("2026-12-01T00:00:00Z", platform);
+    assert.ok(specs.every((row) => row.status === "pending"), platform);
+  }
+  const other = buildCheckpointJobSpecs("2026-12-01T00:00:00Z", "snapchat");
+  assert.ok(other.every((row) => row.status === "unsupported"));
   assert.equal(retryDelaySeconds(1), 900);
   assert.equal(retryDelaySeconds(4), 21600);
   assert.equal(retryDelaySeconds(5), null);

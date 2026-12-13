@@ -44,8 +44,8 @@ export const ANALYZER_PLATFORMS = [
 export const FORECAST_PLATFORM_LIST = [
   { id: "tiktok", label: "TikTok", autoTracking: true },
   { id: "instagram", label: "Instagram", autoTracking: true },
-  { id: "facebook", label: "Facebook", autoTracking: false },
-  { id: "youtube", label: "YouTube", autoTracking: false },
+  { id: "facebook", label: "Facebook", autoTracking: true },
+  { id: "youtube", label: "YouTube", autoTracking: true },
 ];
 
 export function canonicalAnalyzerPlatform(platform) {
