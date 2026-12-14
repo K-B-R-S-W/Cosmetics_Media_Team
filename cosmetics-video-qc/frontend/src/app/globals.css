@@ -3312,3 +3312,69 @@ a.cr-toolbar-btn:visited {
   .srd-item { align-items: flex-start; flex-direction: column; }
   .srd-field { flex-basis: 100%; }
 }
+
+/* ---- Latest Music (view-only songs) -------------------------------------------
+   Songs are landscape YouTube videos, so the card cover is 16:9 (not the 9:16 reel
+   cover) and the player dialog is a single column. Everything else reuses the Trends
+   card, chip, button and dialog classes. */
+.tr-music-cover {
+  aspect-ratio: 16 / 9;
+}
+.tr-music-play {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.18);
+}
+.tr-music-card .tr-music-text {
+  min-width: 0;
+}
+.tr-music-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tr-music-raw {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tr-music-updated {
+  font-size: 12px;
+  color: var(--text-muted);
+  align-self: center;
+}
+.tr-music-dialog {
+  flex-direction: column;
+  width: min(720px, 100%);
+}
+.tr-music-stage {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+}
+.tr-music-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.tr-music-dialog-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}

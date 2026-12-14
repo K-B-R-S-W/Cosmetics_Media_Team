@@ -11,12 +11,17 @@ import {
   History,
   Info,
   Loader2,
+  Music2,
   RefreshCw,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
 
+import MusicShortlist from "./MusicShortlist";
+import MusicTab from "./MusicTab";
 import PlatformTabs from "./PlatformTabs";
+import ShortlistKindTabs from "./ShortlistKindTabs";
+import useMusic from "./useMusic";
 import TrendsTabBar from "./TabBar";
 import TrendCard from "./TrendCard";
 import TrendEmbedDialog from "./TrendEmbedDialog";
@@ -40,7 +45,10 @@ import {
   REGION_FILTERS,
   SORT_LABELS,
   SORT_KEYS,
+  SHORTLIST_KIND_MUSIC,
+  SHORTLIST_KIND_REELS,
   TRENDS_TAB_LATEST,
+  TRENDS_TAB_MUSIC,
   TRENDS_TAB_SHORTLIST,
   SCAN_PROGRESS_POLL_MS,
   estimatedScanCost,
@@ -56,11 +64,13 @@ import {
   visibleItems,
 } from "@/lib/trends/list.js";
 import { categoryLabel, decodeUnicodeEscapes } from "@/lib/trends/format.js";
+import { isShortlistedSong } from "@/lib/trends/music.js";
 import { scanOutcome, scanProgress, elapsedSeconds, pastHardDeadline, STALLED_SCAN_MESSAGE } from "@/lib/trends/progress.js";
 import { trendScanBanner } from "@/lib/trends/scanBanner.js";
 
 const TABS = [
   { id: TRENDS_TAB_LATEST, label: "Latest Trends", icon: Flame },
+  { id: TRENDS_TAB_MUSIC, label: "Latest Music", icon: Music2 },
   { id: TRENDS_TAB_SHORTLIST, label: "Shortlist", icon: History },
 ];
 
@@ -131,6 +141,20 @@ export default function TrendsPage() {
   // One line for screen readers, so Shortlisted/Hidden is announced without a visual
   // change the sighted user would have to read.
   const [announcement, setAnnouncement] = useState("");
+  // Latest Music + the Music half of the Shortlist. Loaded lazily (first time either is
+  // opened), so Latest Trends never waits on it. The badge uses the count the items
+  // read already returns until the songs themselves are loaded.
+  const music = useMusic();
+  const [shortlistKind, setShortlistKind] = useState(SHORTLIST_KIND_REELS);
+  const [musicShortlistedBase, setMusicShortlistedBase] = useState(0);
+  const needsMusic = tab === TRENDS_TAB_MUSIC || (tab === TRENDS_TAB_SHORTLIST && shortlistKind === SHORTLIST_KIND_MUSIC);
+  const loadMusic = music.load;
+  useEffect(() => {
+    if (needsMusic && !music.loaded && !music.loading && !music.error) loadMusic();
+  }, [needsMusic, music.loaded, music.loading, music.error, loadMusic]);
+  const musicShortlistedCount = music.loaded
+    ? music.rows.filter(isShortlistedSong).length
+    : musicShortlistedBase;
 
   // The active id the current wake belongs to. It lets a reload pick up the
   // stale re-wake outcome, while the POST response is not overwritten by the
@@ -183,6 +207,7 @@ export default function TrendsPage() {
       const body = await itemsResponse.json();
       setItems(Array.isArray(body.items) ? body.items : []);
       setCategories(Array.isArray(body.categories) ? body.categories : []);
+      setMusicShortlistedBase(Number(body.musicShortlisted) || 0);
       setWorkerEnabled(body.workerEnabled !== false);
       if (estimateResponse.ok) {
         const estimateBody = await estimateResponse.json().catch(() => ({}));
@@ -542,17 +567,19 @@ export default function TrendsPage() {
             Trending reels worth borrowing for the shop. Scan, shortlist, replay.
           </p>
         </div>
-        <button
-          type="button"
-          className={TR.scanButton}
-          onClick={() => setConfirmOpen(true)}
-          disabled={scanDisabled}
-          title={scanTitle}
-          data-testid="trends-scan-button"
-        >
-          {scanState.running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-          <span>{scanState.running ? "Starting..." : "Find New Reels"}</span>
-        </button>
+        {tab === TRENDS_TAB_MUSIC ? null : (
+          <button
+            type="button"
+            className={TR.scanButton}
+            onClick={() => setConfirmOpen(true)}
+            disabled={scanDisabled}
+            title={scanTitle}
+            data-testid="trends-scan-button"
+          >
+            {scanState.running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            <span>{scanState.running ? "Starting..." : "Find New Reels"}</span>
+          </button>
+        )}
       </header>
 
       {!workerEnabled ? (
@@ -630,12 +657,32 @@ export default function TrendsPage() {
       <TrendsTabBar
         tabs={TABS.map((entry) => ({
           ...entry,
-          count: entry.id === TRENDS_TAB_SHORTLIST ? shortlistAll.length : undefined,
+          count: entry.id === TRENDS_TAB_SHORTLIST ? shortlistAll.length + musicShortlistedCount : undefined,
         }))}
         active={tab}
         onChange={setTab}
       />
 
+      {tab === TRENDS_TAB_MUSIC ? (
+        <MusicTab music={music} workerEnabled={workerEnabled} />
+      ) : tab === TRENDS_TAB_SHORTLIST && shortlistKind === SHORTLIST_KIND_MUSIC ? (
+        <>
+          <ShortlistKindTabs
+            active={shortlistKind}
+            counts={{ [SHORTLIST_KIND_REELS]: shortlistAll.length, [SHORTLIST_KIND_MUSIC]: musicShortlistedCount }}
+            onChange={setShortlistKind}
+          />
+          <MusicShortlist music={music} />
+        </>
+      ) : (
+        <>
+          {tab === TRENDS_TAB_SHORTLIST ? (
+            <ShortlistKindTabs
+              active={shortlistKind}
+              counts={{ [SHORTLIST_KIND_REELS]: shortlistAll.length, [SHORTLIST_KIND_MUSIC]: musicShortlistedCount }}
+              onChange={setShortlistKind}
+            />
+          ) : null}
       {tab === TRENDS_TAB_LATEST ? (
         <PlatformTabs active={platform} counts={platformCounts} onChange={(next) => {
           setPlatform(next);
@@ -838,6 +885,9 @@ export default function TrendsPage() {
             />
           ))}
         </div>
+      )}
+
+        </>
       )}
 
       {selected ? (

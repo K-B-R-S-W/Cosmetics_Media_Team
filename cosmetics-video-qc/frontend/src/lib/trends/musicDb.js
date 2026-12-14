@@ -43,6 +43,16 @@ export async function setSongShortlisted(supabase, videoId, shortlisted, now = n
   return (data || [])[0] || null;
 }
 
+/** How many songs are shortlisted, for the Shortlist tab badge. Best effort: 0 on any error. */
+export async function countShortlistedSongs(supabase) {
+  const { count, error } = await supabase
+    .from(MUSIC_TABLE)
+    .select("video_id", { count: "exact", head: true })
+    .eq("status", MUSIC_STATUS_SHORTLISTED);
+  if (error) return 0;
+  return Number(count) || 0;
+}
+
 /** The newest music refresh job (queued, running or finished), for the status line. */
 export async function latestMusicRun(supabase) {
   const { data, error } = await supabase
