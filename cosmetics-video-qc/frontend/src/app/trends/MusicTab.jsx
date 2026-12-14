@@ -19,7 +19,7 @@ function runProblem(run) {
 }
 
 /**
- * Latest Music: the sounds the reels we scan use, best reel first. View-only. The data
+ * Latest Music: the songs used by the relevant reels we scan, best reel first. View-only. The data
  * comes from our own API; opening the tab asks the worker for one refresh (free YouTube
  * quota, no money) unless the last refresh was under MUSIC_AUTO_REFRESH_MINUTES ago.
  */
@@ -85,8 +85,8 @@ export default function MusicTab({ music, workerEnabled = true }) {
         <div className={TR.empty} data-testid="music-empty">
           <MusicEmptyIcon />{" "}
           {refreshing
-            ? "Looking for the sounds in our reels..."
-            : "No sounds from our reels yet. They appear after the next TikTok or Instagram scan."}
+            ? "Looking for songs in our reels..."
+            : "No songs from our reels yet. They appear when a TikTok or Instagram scan finds a song in a relevant reel."}
         </div>
       ) : (
         <div className="tr-music-list" role="list" data-testid="music-grid">

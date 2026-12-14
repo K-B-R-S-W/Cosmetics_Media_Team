@@ -120,12 +120,12 @@ def _key(monkeypatch):
     monkeypatch.setattr(music_scan, "_api_key", lambda: "fake-key")
 
 
-def _reels(db, sound, artist, count, platform="tiktok", original=False, views=1000, sound_id=None):
+def _reels(db, sound, artist, count, platform="tiktok", original=False, views=1000, sound_id=None, relevance=0.9):
     for i in range(count):
         db.tables.setdefault("trend_items", []).append({
             "video_id": f"{platform}:{sound}{artist}{i}" if platform != "tiktok" else f"{abs(hash(sound + artist)) % 10**9}{i}",
             "platform": platform, "link": f"https://example.com/{sound}/{i}", "views": views + i, "likes": 10,
-            "sound_title": sound, "sound_artist": artist, "sound_original": original,
+            "sound_title": sound, "sound_artist": artist, "sound_original": original, "relevance_score": relevance,
             "sound_id": sound_id or f"id-{sound}"})
 
 
@@ -168,37 +168,36 @@ def test_a_licensed_sound_is_matched_once_then_cached_and_plays_on_youtube():
     assert again["sound_songs"] == 1
 
 
-def test_an_original_sound_is_listed_as_a_reel_only_row_with_a_tiktok_sound_link_and_costs_no_quota():
+def test_original_sounds_are_not_listed_and_cost_no_quota():
     db = FakeDb()
     _reels(db, "original sound - mioxide", "mio", 1, original=True, views=2_100_000, sound_id="7638708454420433695")
+    _reels(db, "Original audio", "kacishiers", 1, platform="instagram", original=True, views=9_000_000, sound_id="IG1")
     yt = FakeYoutube()
     result = run_music_job(db, getter=yt, now=NOW)
-    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
-    assert row["video_id"] == "tiktok-sound:7638708454420433695"
-    assert row["sound_link"] == "https://www.tiktok.com/music/original-sound-7638708454420433695"
-    assert row["reel_views"] == 2_100_000 and row["sound_original"] is True and row["thumbnail_url"] is None
-    assert yt.searches() == [] and result["sounds_searched"] == 0
+    assert not [r for r in db.tables.get("trend_music", []) if r["source"] == "sound"]
+    assert yt.searches() == [] and result["sounds_searched"] == 0 and result["sound_songs"] == 0
 
 
-def test_an_unmatched_licensed_song_becomes_a_reel_only_row_and_is_not_searched_again():
+def test_reels_that_are_not_relevant_to_the_shop_give_no_songs():
+    db = FakeDb()
+    _reels(db, "Viral Song", "Someone", 1, views=50_000_000, relevance=0.2, sound_id="V1")
+    _reels(db, "Skincare Song", "Someone Else", 1, views=1_000, relevance=0.8, sound_id="V2")
+    yt = FakeYoutube(search={"Viral Song Someone": "viral1", "Skincare Song Someone Else": "skin1"})
+    run_music_job(db, getter=yt, now=NOW)
+    ids = [r["video_id"] for r in db.tables["trend_music"] if r["source"] == "sound"]
+    assert ids == ["skin1"]
+    assert [q["q"] for _, q in yt.searches()] == ["Skincare Song Someone Else"]
+
+
+def test_a_song_with_no_youtube_match_is_not_listed_and_is_not_searched_again():
     db = FakeDb()
     _reels(db, "Obscure Song", "Nobody", 1, sound_id="S9")
     run_music_job(db, getter=FakeYoutube(), now=NOW)
     assert db.tables["trend_sound_matches"][0]["video_id"] is None
-    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
-    assert row["video_id"] == "tiktok-sound:S9" and row["reel_video_id"]
+    assert not [r for r in db.tables["trend_music"] if r["source"] == "sound"]
     yt = FakeYoutube()
     run_music_job(db, getter=yt, now=NOW)
     assert yt.searches() == []
-
-
-def test_instagram_originals_have_no_sound_page_so_they_link_to_the_reel():
-    db = FakeDb()
-    _reels(db, "Original audio", "kacishiers", 1, platform="instagram", original=True, views=0, sound_id="IG1")
-    run_music_job(db, getter=FakeYoutube(), now=NOW)
-    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
-    assert row["video_id"] == "instagram-sound:IG1" and row["sound_link"] is None
-    assert row["link"].startswith("https://example.com/") and row["reel_platform"] == "instagram"
 
 
 def test_searches_per_run_are_capped():
@@ -277,8 +276,22 @@ def _chart_on(monkeypatch):
 def test_the_official_chart_is_not_fetched_by_default(monkeypatch):
     monkeypatch.setattr(music_scan, "MUSIC_INCLUDE_CHART", False)
     db = FakeDb()
-    _reels(db, "original sound - mioxide", "mio", 1, original=True, views=500, sound_id="77")
-    yt = FakeYoutube()
+    _reels(db, "Skincare Song", "Artist", 1, views=500, sound_id="S1")
+    yt = FakeYoutube(search={"Skincare Song Artist": "skin1"})
     result = run_music_job(db, getter=yt, now=NOW)
-    assert result["chart_songs"] == 0 and result["quota_used"] == 0
-    assert [r["video_id"] for r in db.tables["trend_music"]] == ["tiktok-sound:77"]
+    assert result["chart_songs"] == 0
+    assert [r["video_id"] for r in db.tables["trend_music"]] == ["skin1"]
+    assert not [c for c in yt.calls if c[1].get("chart")]  # no mostPopular chart call
+
+
+def test_a_song_that_no_relevant_reel_uses_any_more_stops_being_listed_but_keeps_its_row():
+    db = FakeDb()
+    _reels(db, "Old Song", "Artist", 1, relevance=0.9, sound_id="S1")
+    yt = FakeYoutube(search={"Old Song Artist": "old1"})
+    run_music_job(db, getter=yt, now=NOW)
+    assert next(r for r in db.tables["trend_music"] if r["video_id"] == "old1")["reel_video_id"]
+    db.tables["trend_items"].clear()
+    _reels(db, "New Song", "Artist", 1, relevance=0.9, sound_id="S2")
+    run_music_job(db, getter=FakeYoutube(search={"New Song Artist": "new1"}), now=NOW)
+    old = next(r for r in db.tables["trend_music"] if r["video_id"] == "old1")
+    assert old["reel_video_id"] is None and old["reel_count"] == 0 and old["reel_views"] is None

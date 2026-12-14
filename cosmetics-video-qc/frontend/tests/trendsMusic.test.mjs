@@ -82,14 +82,15 @@ test("the chart view is one region, best rank first", () => {
   assert.equal(rankIn(rows[0], "us"), null);
 });
 
-test("the reels view is the sounds of our reels, best reel (most views) first", () => {
+test("the reels view is the songs of our reels, best reel (most views) first, with no original sounds", () => {
   const rows = [
     song("a", { reel_video_id: "1", reel_views: 500 }),
     song("tiktok-sound:9", { reel_video_id: "2", reel_views: 2_000_000 }),
     song("c"),
     song("d", { reel_count: 1, reel_views: 90_000 }),
   ];
-  assert.deepEqual(buildMusicView(rows, { source: "reels" }).map((r) => r.video_id), ["tiktok-sound:9", "d", "a"]);
+  // an old "original sound" row (no YouTube video) is not listed
+  assert.deepEqual(buildMusicView(rows, { source: "reels" }).map((r) => r.video_id), ["d", "a"]);
   assert.equal(isReelOnly(rows[1]), true);
   assert.equal(isReelOnly(rows[0]), false);
 });

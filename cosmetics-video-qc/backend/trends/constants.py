@@ -246,6 +246,9 @@ MUSIC_MAX_SOUND_SEARCHES = 10
 # almost never repeat across niche scans (48 reels gave 47 sounds), so there is no
 # "used by at least N reels" rule.
 MUSIC_MAX_REEL_SOUNDS = 40
+# Only songs from reels at least this relevant to the shop are listed (0..1, the same
+# relevance score the Latest Trends grid uses). Off-topic viral reels are not our sounds.
+MUSIC_MIN_RELEVANCE = 0.5
 # A clip is at most this long (seconds); reels use short sounds.
 MUSIC_MAX_CLIP_SEC = 60
 # How the team plans to use a sound (set on the shortlist).

@@ -27,6 +27,7 @@ from trends.constants import (
     MUSIC_MAX_SOUND_SEARCHES,
     MUSIC_INCLUDE_CHART,
     MUSIC_MAX_REEL_SOUNDS,
+    MUSIC_MIN_RELEVANCE,
     MUSIC_QUOTA_CAP,
     MUSIC_REGIONS,
     MUSIC_RESULTS_PER_REGION,
@@ -275,7 +276,7 @@ def sound_rows(
     sounds = aggregate_sounds(items)
     if not sounds:
         return [], 0
-    licensed = [sound for sound in sounds if not sound["original"]]
+    licensed = [sound for sound in sounds if not sound["original"]]  # originals are filtered earlier too
     cache = repository.get_sound_matches(db, [sound["sound_key"] for sound in licensed])
     searches = 0
     for sound in licensed:
@@ -322,9 +323,7 @@ def sound_rows(
         row.update({"source": MUSIC_SOURCE_SOUND, **_reel_fields(sound)})
         rows.append(row)
         played_on_youtube.add(sound["sound_key"])
-    for sound in sounds:
-        if sound["sound_key"] not in played_on_youtube:
-            rows.append(reel_only_row(sound, now=now))
+    # A song with no YouTube match is not listed: the team could not hear it here.
     return rows, searches
 
 
@@ -374,7 +373,7 @@ def run_music_job(
     try:
         items = (
             db.table(repository.ITEMS_TABLE)
-            .select("video_id,platform,link,views,likes,sound_title,sound_artist,sound_original,sound_id")
+            .select("video_id,platform,link,views,likes,sound_title,sound_artist,sound_original,sound_id,relevance_score")
             .not_.is_("sound_title", "null")
             .limit(5000)
             .execute()
@@ -383,6 +382,12 @@ def run_music_job(
         )
     except Exception as exc:  # noqa: BLE001 - the chart alone is still worth saving
         notes.append(f"Reel sounds unavailable: {type(exc).__name__}")
+    # Named songs only (an "original sound" is just a username: nothing to hear or search)
+    # and only from reels that are relevant to the shop.
+    items = [
+        item for item in items
+        if not _is_original(item) and float(item.get("relevance_score") or 0) >= MUSIC_MIN_RELEVANCE
+    ]
     sounds, searches = [], 0
     try:
         sounds, searches = sound_rows(db, client, items, now=now, notes=notes)
@@ -402,25 +407,25 @@ def run_music_job(
     existing = repository.existing_music_by_video_id(db, list(incoming))
     to_write = [merge_music(existing.get(video_id), row, now=now) for video_id, row in incoming.items()]
 
-    # Songs that fell off the chart keep their row (a shortlist may point at them) but
-    # no longer claim a region or rank.
+    # Rows that no longer qualify keep their row (a shortlist may point at them) but stop
+    # being listed: a song off the chart loses its region and rank, and a song that no
+    # relevant reel uses any more loses its reel facts. Nothing is deleted.
     stale: list[dict] = []
     try:
-        for row in (repository.list_music(db, limit=1000) if MUSIC_INCLUDE_CHART else []):
-            if row.get("regions") and row["video_id"] not in chart:
-                stale.append(
-                    {
-                        **{k: v for k, v in row.items() if k != "id"},
-                        "regions": [],
-                        "rank_lk": None,
-                        "rank_us": None,
-                        "updated_at": now.isoformat(),
-                    }
-                )
+        for row in repository.list_music(db, limit=1000):
+            if row["video_id"] in incoming:
+                continue
+            patch: dict = {}
+            if MUSIC_INCLUDE_CHART and row.get("regions") and row["video_id"] not in chart:
+                patch.update(regions=[], rank_lk=None, rank_us=None)
+            if row.get("reel_video_id") or row.get("reel_count"):
+                patch.update(reel_video_id=None, reel_count=0, reel_views=None, reel_platforms=[])
+            if patch:
+                stale.append({**{k: v for k, v in row.items() if k != "id"}, **patch, "updated_at": now.isoformat()})
     except Exception as exc:  # noqa: BLE001
-        notes.append(f"Chart clean-up skipped: {type(exc).__name__}")
+        notes.append(f"Clean-up skipped: {type(exc).__name__}")
 
-    repository.upsert_music(db, to_write + [row for row in stale if row["video_id"] not in incoming])
+    repository.upsert_music(db, to_write + stale)
     return {
         "ok": True,
         "chart_songs": len(chart),

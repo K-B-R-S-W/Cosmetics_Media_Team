@@ -1,6 +1,5 @@
 /**
- * Latest Music UI pass: tab order, slim rows of the sounds from our reels (no public chart), the YouTube player with a saved clip, the reel player for
- * original sounds, the Background / Start / End tag, Copy name, Shortlist, and the
+ * Latest Music UI pass: tab order, slim rows of the songs from our relevant reels (no public chart, no original sounds), the YouTube player with a saved clip, the Background / Start / End tag, Copy name, Shortlist, and the
  * Shortlist > Reels | Music split with a type filter, at 1440 / 820 / 390.
  *
  * Every API route is mocked (no live Supabase, S3, Apify or YouTube call). Any console
@@ -138,38 +137,22 @@ test.describe("Trends Latest Music", () => {
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
-  test("shows only the sounds of our reels, best reel first, and no public chart", async ({ page }) => {
+  test("lists only songs that play on YouTube, best reel first (no originals, no public chart)", async ({ page }) => {
     const state = await mock(page);
     await openMusic(page);
     const cards = page.getByTestId("music-grid").getByRole("listitem");
-    await expect(cards).toHaveCount(6);
-    await expect(cards.nth(0)).toContainText("original sound - mioxide - mio");
-    await expect(cards.nth(0).getByTestId("music-reels")).toHaveText("2.1M views on TikTok");
-    await expect(cards.nth(0)).toContainText("Original sound on TikTok");
-    await expect(cards.nth(1)).toContainText("Sing Along - FA FA FA");
-    await expect(cards.nth(1)).toContainText("Operation Mole"); // the raw YouTube title stays visible
-    await expect(cards.nth(5)).toContainText("Original audio - kacishiers");
-    // a chart-only song (no reel) is not listed, and there is no chart or region switch
+    await expect(cards).toHaveCount(4);
+    await expect(cards.nth(0)).toContainText("Sing Along - FA FA FA");
+    await expect(cards.nth(0).getByTestId("music-reels")).toHaveText("900K views on TikTok");
+    await expect(cards.nth(0)).toContainText("Operation Mole"); // the raw YouTube title stays visible
+    await expect(cards.nth(3)).toContainText("The Spins - Mac Miller");
+    // original sounds (no YouTube video) and chart-only songs are not listed
+    await expect(page.getByTestId("music-card-tiktok-sound:777")).toHaveCount(0);
+    await expect(page.getByTestId("music-card-instagram-sound:IG1")).toHaveCount(0);
     await expect(page.getByTestId("music-card-us0001")).toHaveCount(0);
     await expect(page.getByTestId("music-source")).toHaveCount(0);
     await expect(page.getByTestId("music-region")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Chart/ })).toHaveCount(0);
     await expect(page.getByTestId("music-rank")).toHaveCount(0);
-    expect(state.failures, state.failures.join("\n")).toEqual([]);
-  });
-
-  test("an original sound plays as its reel in TikTok's player and links to the sound page", async ({ page }) => {
-    const state = await mock(page);
-    await openMusic(page);
-    await page.getByTestId("music-play-tiktok-sound:777").click();
-    await expect(page.getByTestId("music-reel-embed")).toHaveAttribute("src", /^https:\/\/www\.tiktok\.com\/embed\/v2\/7700000000000000009$/);
-    await expect(page.getByTestId("music-embed")).toHaveCount(0);
-    await expect(page.getByTestId("music-clip-editor")).toHaveCount(0); // no clip for a reel
-    await expect(page.getByTestId("music-reel-note")).toContainText("original sound");
-    await expect(page.getByRole("dialog").getByRole("link", { name: /Open the sound on TikTok/ })).toHaveAttribute("href", "https://www.tiktok.com/music/original-sound-777");
-    await page.keyboard.press("Escape");
-    await page.getByTestId("music-play-instagram-sound:IG1").click();
-    await expect(page.getByTestId("music-reel-embed")).toHaveAttribute("src", /instagram\.com\/reel\/DF0wi6jTsdJ\/embed/);
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
@@ -362,12 +345,6 @@ for (const size of WIDTHS) {
       await expect(page.getByTestId("music-grid")).toBeVisible();
       await noHorizontalOverflow(page, "reel sounds list");
       await shot(page, `music-reels-${size.name}`);
-      await page.getByTestId("music-play-tiktok-sound:777").click();
-      await expect(page.getByTestId("music-reel-embed")).toBeVisible();
-      await noHorizontalOverflow(page, "reel player");
-      await shot(page, `player-reel-${size.name}`);
-      await page.keyboard.press("Escape");
-
       await page.getByTestId("music-play-lk0003").click();
       await expect(page.getByTestId("music-embed")).toBeVisible();
       await noHorizontalOverflow(page, "player");
