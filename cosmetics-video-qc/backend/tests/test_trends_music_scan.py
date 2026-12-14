@@ -246,3 +246,24 @@ def test_merge_keeps_shortlist_and_first_seen():
     assert merged["status"] == "shortlisted" and merged["first_seen_at"] == "f"
     assert merged["regions"] == ["lk"] and merged["rank_lk"] == 3 and merged["reel_count"] == 4
     assert merged["source"] == "chart" and "id" not in merged
+
+
+def test_upsert_gives_every_row_the_same_keys_and_an_updated_at():
+    from trends import repository
+
+    sent = []
+
+    class Db:
+        def table(self, _):
+            return self
+
+        def upsert(self, rows, on_conflict=None):
+            sent.extend(rows)
+            return self
+
+        def execute(self):
+            return self
+
+    repository.upsert_music(Db(), [{"video_id": "a", "id": 5, "song": "x", "updated_at": None}, {"video_id": "b", "reel_views": 3}])
+    assert {frozenset(r) for r in sent} == {frozenset({"video_id", "song", "reel_views", "updated_at"})}
+    assert all(r["updated_at"] for r in sent) and all("id" not in r for r in sent)

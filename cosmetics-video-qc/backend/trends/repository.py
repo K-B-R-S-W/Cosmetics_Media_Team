@@ -10,7 +10,7 @@ opens a connection itself.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from trends.constants import (
@@ -635,8 +635,16 @@ def existing_music_by_video_id(db: Any, video_ids: list[str]) -> dict[str, dict]
 
 def upsert_music(db: Any, rows: list[dict]) -> None:
     """Insert new songs and update seen ones. Callers merge first, so a shortlist is kept."""
-    if rows:
-        db.table(MUSIC_TABLE).upsert(rows, on_conflict="video_id").execute()
+    if not rows:
+        return
+    # A bulk upsert sends the union of every row's keys and fills the gaps with NULL, so
+    # a row without `updated_at` (a new sound) broke the NOT NULL column. Give every row
+    # the same keys: no database `id`, a fresh `updated_at`, and None for the rest.
+    stamp = datetime.now(timezone.utc).isoformat()
+    cleaned = [{k: v for k, v in row.items() if k != "id"} for row in rows]
+    keys = {key for row in cleaned for key in row}
+    uniform = [{**{key: None for key in keys}, **row, "updated_at": stamp} for row in cleaned]
+    db.table(MUSIC_TABLE).upsert(uniform, on_conflict="video_id").execute()
 
 
 def list_music(db: Any, *, status: str | None = None, limit: int = 500) -> list[dict]:
