@@ -27,6 +27,8 @@ function seeds() {
     { id: 1, term: "beauty advisor skit", kind: "search", platform: "tiktok", category: "skincare-skits", region: "global", is_active: true, counts },
     { id: 2, term: "sri lanka skincare", kind: "search", platform: "tiktok", category: "sri-lanka", region: "lk", is_active: true, counts },
     { id: 3, term: "skincare skit", kind: "youtube_search", platform: "youtube", category: "skincare-skits", region: "global", is_active: true, counts },
+    { id: 5, term: "grwm", kind: "instagram_search", platform: "instagram", category: "skincare", region: "global", is_active: true, counts },
+    { id: 6, term: "skincare skit", kind: "facebook_search", platform: "facebook", category: "skincare-skits", region: "global", is_active: true, counts },
     { id: 4, term: "26", kind: "youtube_chart", platform: "youtube", category: "skincare", region: "both", is_active: true, counts },
   ];
 }
@@ -113,6 +115,35 @@ test.describe("Settings -> Trends sources v2", () => {
     await expect(page.getByTestId("trends-seed-row").nth(1)).toContainText("Most popular: Howto & Style");
     await expect(page.getByTestId("trends-seed-row").nth(1)).not.toContainText(/^26$/);
     await expect(page.getByTestId("trends-seed-meta").nth(1)).toHaveText("Trending chart · Skincare · Global + Sri Lanka");
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  test("Instagram sources are one word; Facebook sources are normal searches", async ({ page }) => {
+    const { failures, writes } = await mock(page);
+    await openSources(page);
+    await expect(page.getByTestId("trends-seed-platform-instagram")).toContainText("1");
+    await expect(page.getByTestId("trends-seed-platform-facebook")).toContainText("1");
+
+    await page.getByTestId("trends-seed-platform-instagram").click();
+    await expect(page.getByTestId("trends-seed-meta").first()).toHaveText("Keyword · Skincare · Global");
+    await page.getByTestId("trends-seed-add").click();
+    await expect(page.getByTestId("trends-seed-new-kind").locator("option")).toHaveText(["Keyword"]);
+    await expect(page.getByTestId("trends-seed-new-term")).toHaveAttribute("placeholder", /One word/);
+    await page.getByTestId("trends-seed-new-term").fill("skincare routine");
+    await page.getByTestId("trends-seed-new-save").click();
+    await expect(page.getByTestId("trends-seed-error")).toContainText("one word");
+    expect(writes).toEqual([]);
+    await page.getByTestId("trends-seed-new-term").fill("#SkincareRoutine");
+    await page.getByTestId("trends-seed-new-save").click();
+    await expect(page.getByTestId("trends-seed-notice")).toContainText(/added/i);
+    expect(writes[0].body).toMatchObject({ term: "skincareroutine", kind: "instagram_search", platform: "instagram" });
+
+    await page.getByTestId("trends-seed-platform-facebook").click();
+    await page.getByTestId("trends-seed-add").click();
+    await page.getByTestId("trends-seed-new-term").fill("beauty advisor skit");
+    await page.getByTestId("trends-seed-new-save").click();
+    await expect(page.getByTestId("trends-seed-notice")).toContainText(/added/i);
+    expect(writes[1].body).toMatchObject({ term: "beauty advisor skit", kind: "facebook_search", platform: "facebook" });
     expect(failures, failures.join("\n")).toEqual([]);
   });
 

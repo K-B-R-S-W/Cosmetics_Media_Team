@@ -18,6 +18,15 @@ import {
   TREND_WEIGHT_SIZE,
   TREND_WEIGHT_VELOCITY,
   VIDEO_ID_SEPARATOR,
+  DEFAULT_COST_PER_RESULT_USD,
+  DEFAULT_RESULTS_PER_SEED,
+  FACEBOOK_WINDOW_DAYS,
+  MIN_ENGAGEMENT,
+  PLATFORM_COST_PER_RESULT_USD,
+  PLATFORM_RESULTS_PER_SEED,
+  TREND_ENGAGEMENT_FULL,
+  platformCostPerResult,
+  platformResultsPerSeed,
 } from "../src/lib/trends/constants.js";
 import {
   buildLatestView,
@@ -29,6 +38,7 @@ import {
 } from "../src/lib/trends/list.js";
 import {
   displaySeedLabel,
+  isSingleWordTerm,
   kindsForPlatform,
   normalizeRegion,
   seedPlatform,
@@ -185,4 +195,41 @@ test("category validation explains what is wrong", () => {
     includeKeywords: ["haul", "sephora"],
     excludeKeywords: ["ad"],
   });
+});
+
+// ------------------------------------------------------- Instagram + Facebook ---
+test("Instagram/Facebook numbers match the Python constants", () => {
+  assert.equal(PLATFORM_COST_PER_RESULT_USD.instagram, pyNumber("INSTAGRAM_COST_PER_RESULT_USD"));
+  assert.equal(PLATFORM_COST_PER_RESULT_USD.facebook, pyNumber("FACEBOOK_COST_PER_RESULT_USD"));
+  assert.equal(PLATFORM_RESULTS_PER_SEED.instagram, pyNumber("INSTAGRAM_RESULTS_PER_SEED"));
+  assert.equal(PLATFORM_RESULTS_PER_SEED.facebook, pyNumber("FACEBOOK_RESULTS_PER_SEED"));
+  assert.equal(FACEBOOK_WINDOW_DAYS, pyNumber("FACEBOOK_WINDOW_DAYS"));
+  assert.equal(MIN_ENGAGEMENT, pyNumber("MIN_ENGAGEMENT"));
+  assert.equal(TREND_ENGAGEMENT_FULL, pyNumber("TREND_ENGAGEMENT_FULL"));
+});
+
+test("estimates: YouTube free, Apify platforms priced, TikTok on the default", () => {
+  assert.equal(platformCostPerResult("youtube"), 0);
+  assert.equal(platformCostPerResult("facebook"), 0.006);
+  assert.equal(platformCostPerResult("tiktok"), DEFAULT_COST_PER_RESULT_USD);
+  assert.equal(platformResultsPerSeed("facebook"), 10);
+  assert.equal(platformResultsPerSeed("tiktok"), DEFAULT_RESULTS_PER_SEED);
+});
+
+test("every platform has its own source kind and platform detection", () => {
+  assert.deepEqual(kindsForPlatform("instagram"), ["instagram_search"]);
+  assert.deepEqual(kindsForPlatform("facebook"), ["facebook_search"]);
+  assert.equal(seedPlatform({ kind: "instagram_search" }), "instagram");
+  assert.equal(seedPlatform({ kind: "facebook_search", platform: "facebook" }), "facebook");
+  assert.equal(seedPlatform({ kind: "search" }), "tiktok");
+});
+
+test("an Instagram source must be a single word", () => {
+  assert.equal(isSingleWordTerm("skincare"), true);
+  assert.equal(isSingleWordTerm("skincare routine"), false);
+  assert.equal(validateSeed({ term: "#GRWM", kind: "instagram_search", platform: "instagram" }).term, "grwm");
+  assert.equal(validateSeed({ term: "skincare routine", kind: "instagram_search", platform: "instagram" }).ok, false);
+  assert.equal(validateSeed({ term: "skincare skit", kind: "facebook_search", platform: "facebook" }).ok, true);
+  // a kind from another platform is refused
+  assert.equal(validateSeed({ term: "skincare", kind: "facebook_search", platform: "instagram" }).ok, false);
 });

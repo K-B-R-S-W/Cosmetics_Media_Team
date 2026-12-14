@@ -25,6 +25,22 @@ export const AGE_OPTIONS = [
   { days: 30, label: "Last 30 days" },
 ];
 
+/**
+ * Facebook search is not date-sorted, so its reels are months old: its own age choices,
+ * defaulting to a year. Every other platform keeps the 7 / 14 / 30 day control.
+ */
+export const FACEBOOK_AGE_OPTIONS = [
+  { days: 30, label: "Last 30 days" },
+  { days: 90, label: "Last 3 months" },
+  { days: 365, label: "Last year" },
+];
+export function ageOptionsFor(platform) {
+  return platform === "facebook" ? FACEBOOK_AGE_OPTIONS : AGE_OPTIONS;
+}
+export function defaultAgeFor(platform) {
+  return platform === "facebook" ? 365 : 30;
+}
+
 export const COVER_PREFIX = "trends/covers/";
 export const VIDEO_PREFIX = "trends/videos/";
 
@@ -114,10 +130,10 @@ export const SORT_LABELS = {
 
 /**
  * Platforms and regions, mirrored from backend/trends/constants.py (parity test).
- * Instagram and Facebook have a tab and a badge but no scan yet (phase 2).
+ * TikTok, Instagram and Facebook run through Apify; YouTube through its Data API.
  */
 export const PLATFORMS = ["tiktok", "youtube", "instagram", "facebook"];
-export const SCANNABLE_PLATFORMS = ["tiktok", "youtube"];
+export const SCANNABLE_PLATFORMS = ["tiktok", "youtube", "instagram", "facebook"];
 export const DEFAULT_PLATFORM = "tiktok";
 export const PLATFORM_LABELS = {
   tiktok: "TikTok",
@@ -152,12 +168,31 @@ export const TREND_WEIGHT_VELOCITY = 0.4;
 export const TREND_WEIGHT_SIZE = 0.25;
 export const TREND_WEIGHT_RECENCY = 0.2;
 export const TREND_WEIGHT_REACH = 0.15;
+/** Engagement (likes + comments + shares) that scores a full size term when views are unknown. */
+export const TREND_ENGAGEMENT_FULL = 200000;
 
 /** Seed kinds per platform. (term, kind) is unique, so kind tells platforms apart. */
 export const SEED_KINDS_BY_PLATFORM = {
   tiktok: ["search"],
   youtube: ["youtube_search", "youtube_chart"],
+  instagram: ["instagram_search"],
+  facebook: ["facebook_search"],
 };
+
+/**
+ * Apify cost per result, used for the confirm dialog's estimate only (the run records
+ * the real cost). Mirrored from backend/trends/constants.py (parity test).
+ */
+export const PLATFORM_COST_PER_RESULT_USD = {
+  instagram: 0.00065,
+  facebook: 0.006,
+};
+/** Results asked for per source on each Apify-run social platform. */
+export const PLATFORM_RESULTS_PER_SEED = { instagram: 15, facebook: 10 };
+/** Facebook search is not date-sorted, so its scan keeps reels up to a year old. */
+export const FACEBOOK_WINDOW_DAYS = 365;
+/** A reel with no view count must show this much engagement to be kept. */
+export const MIN_ENGAGEMENT = 300;
 
 /** The grid's language filter. `all` means no language condition. */
 export const LANGUAGE_OPTIONS = [
@@ -183,6 +218,8 @@ export const VIDEO_STATUS = {
   NONE: "none",
   // YouTube reels are played from the platform's own embed: nothing is downloaded.
   EMBED: "embed",
+  // A Facebook save that could not download: the card links out instead.
+  LINK: "link",
   SAVING: "saving",
   SAVED: "saved",
   FAILED: "failed",
@@ -197,4 +234,15 @@ export function estimatedScanCost(results, perResult = DEFAULT_COST_PER_RESULT_U
     return 0;
   }
   return Math.round(count * price * 10000) / 10000;
+}
+
+/** Dollars per result for a platform's scan estimate: YouTube is free, TikTok uses the default. */
+export function platformCostPerResult(platform) {
+  if (platform === "youtube") return 0;
+  return PLATFORM_COST_PER_RESULT_USD[platform] ?? DEFAULT_COST_PER_RESULT_USD;
+}
+
+/** Results asked per source on a platform. */
+export function platformResultsPerSeed(platform) {
+  return PLATFORM_RESULTS_PER_SEED[platform] ?? DEFAULT_RESULTS_PER_SEED;
 }

@@ -114,7 +114,15 @@ export default function TrendCard({
         {platform === "tiktok" && formatShareRate(item.share_rate) ? (
           <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
         ) : null}
-        <span className={TR.chip}>{formatCount(item.views)} views</span>
+        {Number(item.views) > 0 ? (
+          <span className={TR.chip}>{formatCount(item.views)} views</span>
+        ) : (
+          // Facebook never gives a view count (and Instagram sometimes hides it): say
+          // so instead of printing "0 views".
+          <span className={TR.chip} data-testid="trend-views-unknown" title="This platform does not show a view count for this reel">
+            Views not shown
+          </span>
+        )}
       </div>
 
       {item.category || velocity ? (

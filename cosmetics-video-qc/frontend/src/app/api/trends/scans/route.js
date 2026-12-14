@@ -8,16 +8,18 @@ import { activeScanRun, listRuns, listSeeds } from "@/lib/trends/items.js";
 import { rewakeStaleTrendScan } from "@/lib/trends/staleWake.js";
 import {
   DEFAULT_RESULTS_CAP,
-  DEFAULT_RESULTS_PER_SEED,
   DEFAULT_SPEND_CAP_USD,
-  DEFAULT_COST_PER_RESULT_USD,
   DEFAULT_WINDOW_DAYS,
   DEFAULT_MIN_VIEWS,
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
 import { enqueueTrendScan, TrendScanError } from "@/lib/trends/scanQueue.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
-import { SCANNABLE_PLATFORMS } from "@/lib/trends/constants.js";
+import {
+  SCANNABLE_PLATFORMS,
+  platformCostPerResult,
+  platformResultsPerSeed,
+} from "@/lib/trends/constants.js";
 import { seedPlatform } from "@/lib/trends/seeds.js";
 
 export const dynamic = "force-dynamic";
@@ -93,14 +95,12 @@ export async function POST(request) {
       );
     }
 
-    const resultsPerSeed = positiveInt(body.resultsPerSeed, DEFAULT_RESULTS_PER_SEED);
+    const resultsPerSeed = positiveInt(body.resultsPerSeed, platformResultsPerSeed(platform));
     const resultsCap = positiveInt(body.resultsCap, DEFAULT_RESULTS_CAP);
     const spendCap = positiveNumber(body.spendCapUsd, DEFAULT_SPEND_CAP_USD);
     const requested = Math.min(seeds.length * resultsPerSeed, resultsCap);
-    // YouTube spends API quota (free), not money; only TikTok has a dollar estimate.
-    const estimate = platform === "youtube"
-      ? 0
-      : estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
+    // YouTube spends API quota (free); every Apify platform has its own price per result.
+    const estimate = estimatedScanCost(requested, platformCostPerResult(platform));
     if (estimate > spendCap) {
       return NextResponse.json(
         { error: `The estimate ($${estimate.toFixed(3)}) is above the $${spendCap.toFixed(2)} spend cap.` },

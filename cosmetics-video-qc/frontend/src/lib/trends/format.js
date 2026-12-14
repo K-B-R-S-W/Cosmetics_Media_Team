@@ -188,6 +188,8 @@ export const VIDEO_STATUS_TONES = {
   expired: { tone: "warn", label: "Video expired", icon: "clock" },
   // YouTube reels play from their own embed: nothing to download or to expire.
   embed: { tone: "info", label: "Plays on its platform", icon: "check" },
+  // A Facebook save that could not download: the card links out to the original reel.
+  link: { tone: "warn", label: "Open on Facebook to watch", icon: "alert" },
 };
 
 export function videoStatusTone(status) {

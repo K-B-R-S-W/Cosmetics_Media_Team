@@ -6,10 +6,10 @@ import { listSeeds } from "@/lib/trends/items.js";
 import { seedPlatform } from "@/lib/trends/seeds.js";
 import {
   SCANNABLE_PLATFORMS,
-  DEFAULT_COST_PER_RESULT_USD,
   DEFAULT_RESULTS_CAP,
-  DEFAULT_RESULTS_PER_SEED,
   estimatedScanCost,
+  platformCostPerResult,
+  platformResultsPerSeed,
 } from "@/lib/trends/constants.js";
 
 export const dynamic = "force-dynamic";
@@ -27,12 +27,13 @@ export async function GET(request) {
     const seeds = (await listSeeds(supabase)).filter(
       (seed) => seed.is_active && seedPlatform(seed) === platform,
     );
-    const requested = Math.min(seeds.length * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
+    const perSeed = platformResultsPerSeed(platform);
+    const requested = Math.min(seeds.length * perSeed, DEFAULT_RESULTS_CAP);
     if (platform === "youtube") {
       return NextResponse.json({
         platform,
         seedCount: seeds.length,
-        resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
+        resultsPerSeed: perSeed,
         resultsCap: DEFAULT_RESULTS_CAP,
         requestedResults: requested,
         costPerResultUsd: 0,
@@ -44,11 +45,11 @@ export async function GET(request) {
     return NextResponse.json({
       platform,
       seedCount: seeds.length,
-      resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
+      resultsPerSeed: perSeed,
       resultsCap: DEFAULT_RESULTS_CAP,
       requestedResults: requested,
-      costPerResultUsd: DEFAULT_COST_PER_RESULT_USD,
-      estimatedCostUsd: estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD),
+      costPerResultUsd: platformCostPerResult(platform),
+      estimatedCostUsd: estimatedScanCost(requested, platformCostPerResult(platform)),
       isEstimate: true,
       note: "Estimate only. The run records Apify's actual usage.",
     });

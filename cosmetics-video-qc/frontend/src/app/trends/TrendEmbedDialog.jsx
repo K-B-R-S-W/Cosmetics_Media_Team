@@ -24,6 +24,19 @@ export function embedUrl(videoId) {
 }
 
 /** The YouTube embed for a namespaced id ("youtube:<id>"). No other host is framed. */
+/** The Instagram reel embed for "instagram:<shortCode>". */
+export function instagramEmbedUrl(videoId) {
+  const code = String(videoId || "").replace(/^instagram:/, "");
+  return `https://www.instagram.com/reel/${encodeURIComponent(code)}/embed`;
+}
+
+/** Facebook's public video plugin for a reel link. Only facebook.com links are used. */
+export function facebookEmbedUrl(link) {
+  const href = String(link || "");
+  if (!/^https:\/\/(www\.)?facebook\.com\//.test(href)) return "";
+  return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(href)}&show_text=false&t=0`;
+}
+
 export function youtubeEmbedUrl(videoId) {
   const raw = String(videoId || "").replace(/^youtube:/, "");
   return `https://www.youtube.com/embed/${encodeURIComponent(raw)}?rel=0&playsinline=1`;
@@ -103,12 +116,19 @@ export default function TrendEmbedDialog({
           style={{ maxWidth: `${EMBED_STAGE_MAX_WIDTH}px` }}
           data-testid="trends-embed-stage"
         >
-          {platform === "youtube" ? (
-            // YouTube's player is already a clean 9:16 stage: no clipping, just fill it.
+          {platform !== "tiktok" ? (
+            // YouTube, Instagram and Facebook players are already a clean stage: no
+            // clipping, just fill it.
             <iframe
               className="tr-embed-iframe tr-embed-iframe-plain"
-              src={youtubeEmbedUrl(item.video_id)}
-              title={caption || "YouTube Short"}
+              src={
+                platform === "youtube"
+                  ? youtubeEmbedUrl(item.video_id)
+                  : platform === "instagram"
+                    ? instagramEmbedUrl(item.video_id)
+                    : facebookEmbedUrl(item.link)
+              }
+              title={caption || `${platformLabel} reel`}
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
               allowFullScreen
               data-testid="trends-embed"
@@ -145,7 +165,11 @@ export default function TrendEmbedDialog({
           </div>
           <div className={TR.chipRow}>
             <ReachChip value={item.outlier} />
-            <span className={TR.chip}>{formatCount(item.views)} views</span>
+            {Number(item.views) > 0 ? (
+              <span className={TR.chip}>{formatCount(item.views)} views</span>
+            ) : (
+              <span className={TR.chip} data-testid="popup-views-unknown">Views not shown</span>
+            )}
             <span className={TR.chip}>{formatCount(item.likes)} likes</span>
             {platform === "tiktok" && formatShareRate(item.share_rate) ? (
               <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
