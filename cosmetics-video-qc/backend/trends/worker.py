@@ -17,9 +17,11 @@ from typing import Any, Callable
 
 from trends import repository
 from trends.apify_scan import build_plan, run_scan
+from trends.enrich import enrich_rows
 from trends.constants import (
     COVER_POOL_WORKERS,
     DEFAULT_MIN_VIEWS,
+    DEFAULT_PLATFORM,
     DEFAULT_RESULTS_CAP,
     DEFAULT_RESULTS_PER_SEED,
     DEFAULT_SPEND_CAP_USD,
@@ -57,6 +59,7 @@ def run_scan_job(
     db: Any,
     *,
     trend_run_id: str | None = None,
+    platform: str = DEFAULT_PLATFORM,
     results_per_seed: int = DEFAULT_RESULTS_PER_SEED,
     results_cap: int = DEFAULT_RESULTS_CAP,
     spend_cap_usd: float = DEFAULT_SPEND_CAP_USD,
@@ -98,7 +101,7 @@ def run_scan_job(
             )
 
     try:
-        seeds = repository.load_active_seeds(db)
+        seeds = repository.load_active_seeds(db, platform)
         if not seeds:
             raise TrendsError("No active Trend sources. Turn at least one on in Settings.")
 
@@ -184,6 +187,17 @@ def run_scan_job(
         existing = repository.existing_items_by_video_id(
             db, [row["video_id"] for row in scored["items"]]
         )
+        # Platform, category, region, relevance, velocity and trend score. Low
+        # relevance is flagged by the score, never dropped here.
+        scored["items"] = enrich_rows(
+            scored["items"],
+            platform=platform,
+            categories=repository.load_categories(db),
+            seeds=seeds,
+            existing=existing,
+            now=now,
+            window_days=window_days,
+        )
         # The budget is measured from the scan's own start (captured above), not from
         # saving start: collecting may have used most of the window, and the point of
         # the budget is to stop before the process-level HardDeadline kills the worker
@@ -213,6 +227,8 @@ def run_scan_job(
         )
         saved_count = inserted + refreshed
         incomplete = saved_count < save_total
+        # Best effort: the next scan reads these to know how much a reel has grown.
+        repository.insert_snapshots(db, scored["items"][:saved_count])
 
         # The terminal phase goes into the SAME update that closes the run, so no
         # progress write can land after the row is no longer running. The writer is

@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from trends.constants import (
+    DEFAULT_PLATFORM,
+    SEED_KINDS_BY_PLATFORM,
     SCAN_HARD_TIMEOUT_SEC,
     SCAN_SCOPE_KEY,
     STALE_RUNNING_SCAN_GRACE_SEC,
@@ -24,6 +26,10 @@ logger = logging.getLogger("trends.repository")
 SEEDS_TABLE = "trend_seeds"
 RUNS_TABLE = "trend_runs"
 ITEMS_TABLE = "trend_items"
+CATEGORIES_TABLE = "trend_categories"
+SNAPSHOTS_TABLE = "trend_item_snapshots"
+
+SEED_COLUMNS = "id,term,kind,is_active,platform,category,region"
 
 
 def _now_iso() -> str:
@@ -33,28 +39,63 @@ def _now_iso() -> str:
 
 
 # ------------------------------------------------------------------ seeds ---
-def load_active_seeds(db: Any) -> list[dict]:
+def load_active_seeds(db: Any, platform: str = DEFAULT_PLATFORM) -> list[dict]:
+    """Active seeds of one platform, in id order.
+
+    A platform's seeds are told apart by ``kind`` (see SEED_KINDS_BY_PLATFORM), so
+    the TikTok scan keeps reading exactly the 'search' kind it always read.
+    """
+    kinds = SEED_KINDS_BY_PLATFORM.get(platform, ())
     rows = (
         db.table(SEEDS_TABLE)
-        .select("id,term,kind,is_active")
+        .select(SEED_COLUMNS)
         .eq("is_active", True)
         .order("id")
         .execute()
         .data
         or []
     )
-    return [row for row in rows if str(row.get("kind") or "search") == "search"]
+    return [row for row in rows if str(row.get("kind") or "search") in kinds]
 
 
 def load_all_seeds(db: Any) -> list[dict]:
     return (
         db.table(SEEDS_TABLE)
-        .select("id,term,kind,is_active")
+        .select(SEED_COLUMNS)
         .order("id")
         .execute()
         .data
         or []
     )
+
+
+def load_categories(db: Any, *, active_only: bool = True) -> list[dict]:
+    """The editable relevance categories. Best effort: [] when the table is missing,
+    so a scan still runs (unscored) before migration 068 is applied."""
+    try:
+        query = db.table(CATEGORIES_TABLE).select("*").order("sort_order")
+        if active_only:
+            query = query.eq("is_active", True)
+        return query.execute().data or []
+    except Exception as exc:  # noqa: BLE001 - relevance is optional, a scan is not
+        logger.warning("Categories not loaded: %s", type(exc).__name__)
+        return []
+
+
+def insert_snapshots(db: Any, rows: list[dict]) -> None:
+    """One view-count snapshot per saved item. Best effort and never raises: a
+    missing table or a failed write must not fail the scan that observes it."""
+    payload = [
+        {"video_id": str(row["video_id"]), "views": int(row.get("views") or 0)}
+        for row in rows
+        if row.get("video_id")
+    ]
+    if not payload:
+        return
+    try:
+        db.table(SNAPSHOTS_TABLE).insert(payload).execute()
+    except Exception as exc:  # noqa: BLE001 - telemetry only
+        logger.warning("Snapshots not written: %s", type(exc).__name__)
 
 
 def set_seed_active(db: Any, seed_id: int, active: bool) -> dict | None:
@@ -548,6 +589,10 @@ __all__ = [
     "RUN_STOPPED_MESSAGE",
     "SCAN_HARD_TIMEOUT_SEC",
     "SEEDS_TABLE",
+    "CATEGORIES_TABLE",
+    "SNAPSHOTS_TABLE",
+    "insert_snapshots",
+    "load_categories",
     "STALE_QUEUED_SCAN_SEC",
     "active_scan_run",
     "cancel_run",
