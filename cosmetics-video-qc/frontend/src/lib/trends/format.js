@@ -186,6 +186,8 @@ export const VIDEO_STATUS_TONES = {
   saved: { tone: "pass", label: "Video saved", icon: "check" },
   failed: { tone: "fail", label: "Video failed", icon: "alert" },
   expired: { tone: "warn", label: "Video expired", icon: "clock" },
+  // YouTube reels play from their own embed: nothing to download or to expire.
+  embed: { tone: "info", label: "Plays on its platform", icon: "check" },
 };
 
 export function videoStatusTone(status) {
@@ -230,4 +232,25 @@ export const NOTE_MAX_LENGTH = 280;
 
 export function normalizeNote(value) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_LENGTH);
+}
+
+/**
+ * "+12K views since last scan", or null. Only a real number is ever shown: a reel
+ * seen for the first time has no velocity, and a zero gain says nothing useful.
+ */
+export function formatVelocity(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const gained = Number(value);
+  if (!Number.isFinite(gained) || gained <= 0) return null;
+  return `+${formatCount(gained)} views since last scan`;
+}
+
+/** The name of a category slug; falls back to a readable version of the slug. */
+export function categoryLabel(slug, categories = []) {
+  const key = String(slug || "");
+  if (!key) return "";
+  const match = (categories || []).find((cat) => cat?.slug === key);
+  if (match?.label) return match.label;
+  const words = key.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

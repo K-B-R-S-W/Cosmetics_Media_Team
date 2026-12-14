@@ -13,11 +13,20 @@ import {
   initialsFor,
 } from "@/lib/trends/format.js";
 import { ReachChip } from "./TrendCard";
+import PlatformBadge from "./PlatformBadge";
+import { PLATFORM_LABELS } from "@/lib/trends/constants.js";
+import { platformOf } from "@/lib/trends/list.js";
 import { EMBED_STAGE_MAX_WIDTH, embedIframeStyle } from "./embedLayout";
 
 /** The TikTok embed URL for a video id. No other host is ever framed. */
 export function embedUrl(videoId) {
   return `https://www.tiktok.com/embed/v2/${encodeURIComponent(videoId)}`;
+}
+
+/** The YouTube embed for a namespaced id ("youtube:<id>"). No other host is framed. */
+export function youtubeEmbedUrl(videoId) {
+  const raw = String(videoId || "").replace(/^youtube:/, "");
+  return `https://www.youtube.com/embed/${encodeURIComponent(raw)}?rel=0&playsinline=1`;
 }
 
 /**
@@ -57,6 +66,8 @@ export default function TrendEmbedDialog({
   // what fixes them without a backfill.
   const caption = decodeUnicodeEscapes(item.caption);
   const creator = decodeUnicodeEscapes(item.creator_name);
+  const platform = platformOf(item);
+  const platformLabel = PLATFORM_LABELS[platform] || "the original platform";
 
   const ACTIONS = { shortlist: onShortlist, hide: onHide };
 
@@ -92,16 +103,28 @@ export default function TrendEmbedDialog({
           style={{ maxWidth: `${EMBED_STAGE_MAX_WIDTH}px` }}
           data-testid="trends-embed-stage"
         >
-          <iframe
-            className="tr-embed-iframe"
-            src={embedUrl(item.video_id)}
-            title={caption || "TikTok reel"}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-            scrolling="no"
-            style={embedIframeStyle()}
-            data-testid="trends-embed"
-          />
+          {platform === "youtube" ? (
+            // YouTube's player is already a clean 9:16 stage: no clipping, just fill it.
+            <iframe
+              className="tr-embed-iframe tr-embed-iframe-plain"
+              src={youtubeEmbedUrl(item.video_id)}
+              title={caption || "YouTube Short"}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              data-testid="trends-embed"
+            />
+          ) : (
+            <iframe
+              className="tr-embed-iframe"
+              src={embedUrl(item.video_id)}
+              title={caption || "TikTok reel"}
+              allow="autoplay; encrypted-media; picture-in-picture"
+              allowFullScreen
+              scrolling="no"
+              style={embedIframeStyle()}
+              data-testid="trends-embed"
+            />
+          )}
         </div>
         <div className={`${TR.modalSide} tr-modal-details`}>
           <p className={TR.caption} data-lines={6}>{caption || "No caption"}</p>
@@ -114,12 +137,17 @@ export default function TrendEmbedDialog({
               {initialsFor(creator)}
             </span>
             <span className={TR.creatorName}>{creator || "Unknown creator"}</span>
+            {/* In the creator row, not its own row: a new row pushed the action
+                buttons below the fold at 390 px. */}
+            <span style={{ marginLeft: "auto", flex: "0 0 auto" }}>
+              <PlatformBadge platform={platform} />
+            </span>
           </div>
           <div className={TR.chipRow}>
             <ReachChip value={item.outlier} />
             <span className={TR.chip}>{formatCount(item.views)} views</span>
             <span className={TR.chip}>{formatCount(item.likes)} likes</span>
-            {formatShareRate(item.share_rate) ? (
+            {platform === "tiktok" && formatShareRate(item.share_rate) ? (
               <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
             ) : null}
           </div>
@@ -195,11 +223,13 @@ export default function TrendEmbedDialog({
               rel="noreferrer noopener"
               data-testid="trends-popup-open-tiktok"
             >
-              <ExternalLink size={14} /> Open on TikTok
+              <ExternalLink size={14} />{" "}
+              {platform === "tiktok" ? "Open on TikTok" : `Open on ${platformLabel}`}
             </a>
           ) : null}
           <p className={TR.subtitle}>
-            If the player is blocked, use Open on TikTok.
+            If the player is blocked, use{" "}
+            {platform === "tiktok" ? "Open on TikTok" : `Open on ${platformLabel}`}.
           </p>
         </div>
       </div>

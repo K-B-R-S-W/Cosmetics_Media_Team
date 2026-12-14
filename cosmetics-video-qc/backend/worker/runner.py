@@ -259,6 +259,14 @@ def trends_run_kind(run_type: Any) -> str | None:
     return value if value in TRENDS_RUN_TYPES else None
 
 
+def _trends_scan_platform(value: Any) -> str:
+    """The platform a queued scan is for; anything not scannable falls back to TikTok."""
+    from trends.constants import DEFAULT_PLATFORM, SCANNABLE_PLATFORMS
+
+    platform = str(value or "").strip().lower()
+    return platform if platform in SCANNABLE_PLATFORMS else DEFAULT_PLATFORM
+
+
 def _trends_hard_kill_cleanup(db: Any, trend_run_id: str | None, job_id: Any):
     """A callback that closes a hard-killed Trends scan and its queue row.
 
@@ -1375,6 +1383,9 @@ class WorkerService:
                         # trend_runs row the page created; the worker adopts it
                         # instead of refusing it and creating a second one.
                         trend_run_id=(str(details.get("trend_run_id") or "") or None),
+                        # An unknown or missing platform is a TikTok scan, which is
+                        # what every job queued before multi-platform Trends means.
+                        platform=_trends_scan_platform(details.get("platform")),
                         results_per_seed=int(details.get("results_per_seed") or 15),
                         results_cap=int(details.get("results_cap") or 120),
                         spend_cap_usd=float(details.get("spend_cap_usd") or 1.0),

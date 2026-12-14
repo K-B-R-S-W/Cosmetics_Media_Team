@@ -191,7 +191,13 @@ test.describe("Settings -> Trends sources", () => {
     await page.getByTestId("trends-seed-edit-save").click();
 
     await expect(page.getByTestId("trends-seed-notice")).toContainText(/updated/i);
-    expect(writes[0].body).toEqual({ seedId: 1, term: "makeup counter skit", kind: "search" });
+    expect(writes[0].body).toEqual({
+      seedId: 1,
+      term: "makeup counter skit",
+      kind: "search",
+      category: null,
+      region: "global",
+    });
   });
 
   test("adding a source posts the term and the kind", async ({ page }) => {
@@ -206,7 +212,10 @@ test.describe("Settings -> Trends sources", () => {
 
     await expect(page.getByTestId("trends-seed-notice")).toContainText(/added/i);
     await expect(page.getByTestId("trends-seed-row")).toHaveCount(9);
-    expect(writes[0]).toEqual({ method: "POST", body: { term: "new skit idea", kind: "hashtag" } });
+    expect(writes[0]).toEqual({
+      method: "POST",
+      body: { term: "new skit idea", kind: "hashtag", platform: "tiktok", category: null, region: "global" },
+    });
   });
 
   test("an empty list explains itself instead of showing a blank panel", async ({ page }) => {

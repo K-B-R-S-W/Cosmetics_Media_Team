@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { listSeeds } from "@/lib/trends/items.js";
+import { seedPlatform } from "@/lib/trends/seeds.js";
 import {
+  SCANNABLE_PLATFORMS,
   DEFAULT_COST_PER_RESULT_USD,
   DEFAULT_RESULTS_CAP,
   DEFAULT_RESULTS_PER_SEED,
@@ -17,12 +19,30 @@ export const revalidate = 0;
  * The confirm dialog's numbers. Always labelled an estimate: the authoritative
  * figure is Apify's usage_total_usd, which the run records in trend_runs.cost_usd.
  */
-export async function GET() {
+export async function GET(request) {
   try {
+    const requestedPlatform = new URL(request.url).searchParams.get("platform") || "tiktok";
+    const platform = SCANNABLE_PLATFORMS.includes(requestedPlatform) ? requestedPlatform : "tiktok";
     const supabase = getServerSupabase();
-    const seeds = (await listSeeds(supabase)).filter((seed) => seed.is_active);
+    const seeds = (await listSeeds(supabase)).filter(
+      (seed) => seed.is_active && seedPlatform(seed) === platform,
+    );
     const requested = Math.min(seeds.length * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
+    if (platform === "youtube") {
+      return NextResponse.json({
+        platform,
+        seedCount: seeds.length,
+        resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
+        resultsCap: DEFAULT_RESULTS_CAP,
+        requestedResults: requested,
+        costPerResultUsd: 0,
+        estimatedCostUsd: 0,
+        isEstimate: true,
+        note: "Free: a YouTube scan uses API quota, not money.",
+      });
+    }
     return NextResponse.json({
+      platform,
       seedCount: seeds.length,
       resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
       resultsCap: DEFAULT_RESULTS_CAP,

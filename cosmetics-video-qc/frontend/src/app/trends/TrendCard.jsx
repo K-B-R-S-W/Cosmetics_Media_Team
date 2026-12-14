@@ -2,15 +2,19 @@
 
 import { Heart, Play } from "lucide-react";
 
+import PlatformBadge from "./PlatformBadge";
 import TrendCover from "./TrendCover";
 import { TR } from "./theme";
+import { platformOf } from "@/lib/trends/list.js";
 import {
   REACH_TITLE,
   avatarHue,
+  categoryLabel,
   decodeUnicodeEscapes,
   formatCount,
   formatReach,
   formatShareRate,
+  formatVelocity,
   initialsFor,
   postedAgo,
   reachTone,
@@ -48,6 +52,7 @@ export default function TrendCard({
   actions = null,
   children = null,
   captionLines = 1,
+  categories = [],
   testId,
 }) {
   // Rows stored before the ingest fix carry literal \uXXXX escapes; decoding at
@@ -55,6 +60,8 @@ export default function TrendCard({
   // the visible line, the title and the aria-label -- uses the same value.
   const caption = decodeUnicodeEscapes(item.caption);
   const creator = decodeUnicodeEscapes(item.creator_name);
+  const platform = platformOf(item);
+  const velocity = formatVelocity(item.velocity_views);
   return (
     <article className={TR.card} role="listitem" data-testid={testId}>
       <button
@@ -70,6 +77,7 @@ export default function TrendCard({
           testId={`trend-cover-${item.video_id}`}
           overlay={(
             <>
+              <PlatformBadge platform={platform} overlay />
               <span className={TR.likes}>
                 <Heart size={12} /> {formatCount(item.likes)}
               </span>
@@ -103,11 +111,26 @@ export default function TrendCard({
 
       <div className={TR.chipRow}>
         <ReachChip value={item.outlier} />
-        {formatShareRate(item.share_rate) ? (
+        {platform === "tiktok" && formatShareRate(item.share_rate) ? (
           <span className={TR.chip}>{formatShareRate(item.share_rate)} share rate</span>
         ) : null}
         <span className={TR.chip}>{formatCount(item.views)} views</span>
       </div>
+
+      {item.category || velocity ? (
+        <div className={TR.chipRow}>
+          {item.category ? (
+            <span className={`${TR.chip} tr-chip-category`} data-testid="trend-category-chip">
+              {categoryLabel(item.category, categories)}
+            </span>
+          ) : null}
+          {velocity ? (
+            <span className={`${TR.chip} tr-chip-rising`} data-testid="trend-velocity-chip">
+              {velocity}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {children}
 

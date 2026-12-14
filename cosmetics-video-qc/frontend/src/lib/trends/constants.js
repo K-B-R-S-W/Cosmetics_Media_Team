@@ -97,15 +97,66 @@ export const SAVE_BATCH_SIZE = 12;
 export const TRENDS_VIDEO_PREFIX = "trends/videos/";
 
 /**
- * Sort keys the API accepts; anything else falls back to outlier (reach).
- * The keys are the stored column names and never change; only the labels read
- * as plain wording, because "Outlier" made the team ask "what is 0.1x outlier?".
+ * Sort keys the grid offers. The keys are the stored column names and never change;
+ * only the labels read as plain wording, because "Outlier" made the team ask "what
+ * is 0.1x outlier?". `trend_score` is the default: relevance x (velocity, size,
+ * recency, reach). `velocity_views` is "Rising" (views gained since the last scan).
  */
-export const SORT_KEYS = ["outlier", "views", "share_rate"];
+export const SORT_KEYS = ["trend_score", "velocity_views", "outlier", "views", "share_rate"];
+export const DEFAULT_SORT = "trend_score";
 export const SORT_LABELS = {
+  trend_score: "Trend score (best first)",
+  velocity_views: "Rising (views gained)",
   outlier: "Reach (views vs followers)",
   views: "Views",
   share_rate: "Share rate",
+};
+
+/**
+ * Platforms and regions, mirrored from backend/trends/constants.py (parity test).
+ * Instagram and Facebook have a tab and a badge but no scan yet (phase 2).
+ */
+export const PLATFORMS = ["tiktok", "youtube", "instagram", "facebook"];
+export const SCANNABLE_PLATFORMS = ["tiktok", "youtube"];
+export const DEFAULT_PLATFORM = "tiktok";
+export const PLATFORM_LABELS = {
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  instagram: "Instagram",
+  facebook: "Facebook",
+};
+export const REGIONS = ["global", "lk", "both"];
+export const DEFAULT_REGION = "global";
+export const REGION_LABELS = {
+  global: "Global",
+  lk: "Sri Lanka",
+  both: "Global + Sri Lanka",
+};
+/** The grid's region filter: Both shows everything. */
+export const REGION_FILTERS = [
+  { id: "both", label: "Both" },
+  { id: "global", label: "Global" },
+  { id: "lk", label: "Sri Lanka" },
+];
+export const REGION_TAG_LK = "lk";
+export const REGION_TAG_GLOBAL = "global";
+
+/** Non-TikTok video ids are stored as "<platform>:<id>". */
+export const VIDEO_ID_SEPARATOR = ":";
+
+/** Below this a reel is flagged low-relevance (hidden behind a toggle, never dropped). */
+export const LOW_RELEVANCE_THRESHOLD = 0.25;
+
+/** trend_score weights, mirrored from backend/trends/constants.py (parity test). */
+export const TREND_WEIGHT_VELOCITY = 0.4;
+export const TREND_WEIGHT_SIZE = 0.25;
+export const TREND_WEIGHT_RECENCY = 0.2;
+export const TREND_WEIGHT_REACH = 0.15;
+
+/** Seed kinds per platform. (term, kind) is unique, so kind tells platforms apart. */
+export const SEED_KINDS_BY_PLATFORM = {
+  tiktok: ["search"],
+  youtube: ["youtube_search", "youtube_chart"],
 };
 
 /** The grid's language filter. `all` means no language condition. */
@@ -130,6 +181,8 @@ export const FORMAT_TAG_LABELS = Object.fromEntries(
 /** Every video_status the Shortlist card can show. */
 export const VIDEO_STATUS = {
   NONE: "none",
+  // YouTube reels are played from the platform's own embed: nothing is downloaded.
+  EMBED: "embed",
   SAVING: "saving",
   SAVED: "saved",
   FAILED: "failed",

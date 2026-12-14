@@ -17,6 +17,8 @@ import {
 } from "@/lib/trends/constants.js";
 import { enqueueTrendScan, TrendScanError } from "@/lib/trends/scanQueue.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
+import { SCANNABLE_PLATFORMS } from "@/lib/trends/constants.js";
+import { seedPlatform } from "@/lib/trends/seeds.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -42,10 +44,18 @@ export async function GET() {
         enabled: onDemandWorkerActive(process.env) && trendsWorkerEnabled(),
       })
       : null;
+    const activeSeeds = seeds.filter((seed) => seed.is_active);
+    const seedCountByPlatform = Object.fromEntries(
+      SCANNABLE_PLATFORMS.map((platform) => [
+        platform,
+        activeSeeds.filter((seed) => seedPlatform(seed) === platform).length,
+      ]),
+    );
     return NextResponse.json({
       runs,
       active,
-      seedCount: seeds.filter((seed) => seed.is_active).length,
+      seedCount: activeSeeds.length,
+      seedCountByPlatform,
       wake,
     });
   } catch (error) {
@@ -68,8 +78,14 @@ export async function POST(request) {
     }
 
     const body = await request.json().catch(() => ({}));
+    const platform = String(body.platform || "tiktok").toLowerCase();
+    if (!SCANNABLE_PLATFORMS.includes(platform)) {
+      return NextResponse.json({ error: "That platform cannot be scanned yet." }, { status: 400 });
+    }
     const supabase = getServerSupabase();
-    const seeds = (await listSeeds(supabase)).filter((seed) => seed.is_active);
+    const seeds = (await listSeeds(supabase)).filter(
+      (seed) => seed.is_active && seedPlatform(seed) === platform,
+    );
     if (seeds.length === 0) {
       return NextResponse.json(
         { error: "No active Trend sources. Turn at least one on in Settings." },
@@ -81,7 +97,10 @@ export async function POST(request) {
     const resultsCap = positiveInt(body.resultsCap, DEFAULT_RESULTS_CAP);
     const spendCap = positiveNumber(body.spendCapUsd, DEFAULT_SPEND_CAP_USD);
     const requested = Math.min(seeds.length * resultsPerSeed, resultsCap);
-    const estimate = estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
+    // YouTube spends API quota (free), not money; only TikTok has a dollar estimate.
+    const estimate = platform === "youtube"
+      ? 0
+      : estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
     if (estimate > spendCap) {
       return NextResponse.json(
         { error: `The estimate ($${estimate.toFixed(3)}) is above the $${spendCap.toFixed(2)} spend cap.` },
@@ -91,6 +110,7 @@ export async function POST(request) {
 
     const run = await enqueueTrendScan({
       supabase,
+      platform,
       seeds: seeds.map((seed) => seed.term),
       resultsPerSeed,
       resultsCap,

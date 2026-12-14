@@ -55,6 +55,7 @@ async function cancelTrendRun(supabase, runId, message, now) {
 
 export async function enqueueTrendScan({
   supabase,
+  platform = "tiktok",
   seeds,
   resultsPerSeed,
   resultsCap,
@@ -101,6 +102,7 @@ export async function enqueueTrendScan({
     now,
     details: {
       trend_run_id: run.id,
+      platform,
       results_per_seed: resultsPerSeed,
       results_cap: resultsCap,
       spend_cap_usd: spendCapUsd,

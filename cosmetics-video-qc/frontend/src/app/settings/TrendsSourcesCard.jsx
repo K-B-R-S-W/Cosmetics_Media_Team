@@ -3,7 +3,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Pencil, Plus, RotateCcw, ToggleLeft, ToggleRight, Trash2, X } from "lucide-react";
 
-import { SEED_KINDS, SEED_KIND_LABELS, displaySeedTerm, validateSeed } from "@/lib/trends/seeds.js";
+import {
+  SEED_KIND_LABELS,
+  YOUTUBE_CHART_CATEGORIES,
+  displaySeedLabel,
+  displaySeedTerm,
+  kindsForPlatform,
+  seedPlatform,
+  validateSeed,
+} from "@/lib/trends/seeds.js";
+import {
+  PLATFORM_LABELS,
+  REGIONS,
+  REGION_LABELS,
+  SCANNABLE_PLATFORMS,
+} from "@/lib/trends/constants.js";
+import { categoryLabel } from "@/lib/trends/format.js";
+import TrendsCategoriesPanel from "./TrendsCategoriesPanel";
 import {
   FOCUSABLE_SELECTOR,
   bodyOverflowFor,
@@ -140,9 +156,12 @@ export default function TrendsSourcesCard() {
   const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [editingId, setEditingId] = useState(null);
-  const [draft, setDraft] = useState({ term: "", kind: "search" });
+  const [draft, setDraft] = useState({ term: "", kind: "search", category: "", region: "global" });
   const [adding, setAdding] = useState(false);
-  const [newSeed, setNewSeed] = useState({ term: "", kind: "search" });
+  const [newSeed, setNewSeed] = useState({ term: "", kind: "search", category: "", region: "global" });
+  // Sources are grouped by platform; one platform is shown at a time.
+  const [platform, setPlatform] = useState("tiktok");
+  const [categories, setCategories] = useState([]);
   const [formError, setFormError] = useState(null);
   // The source waiting for deletion confirmation.
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -155,6 +174,7 @@ export default function TrendsSourcesCard() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Could not load the Trend sources");
       setSeeds(Array.isArray(body.seeds) ? body.seeds : []);
+      setCategories(Array.isArray(body.categories) ? body.categories : []);
     } catch (err) {
       setError(err.message || "Could not load the Trend sources");
     } finally {
@@ -227,7 +247,7 @@ export default function TrendsSourcesCard() {
   }
 
   async function addSeed() {
-    const checked = validateSeed(newSeed);
+    const checked = validateSeed({ ...newSeed, platform });
     if (!checked.ok) {
       setFormError(checked.error);
       return;
@@ -238,12 +258,18 @@ export default function TrendsSourcesCard() {
       const response = await fetch("/api/trends/seeds", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ term: checked.term, kind: newSeed.kind }),
+        body: JSON.stringify({
+          term: checked.term,
+          kind: newSeed.kind,
+          platform,
+          category: newSeed.category || null,
+          region: newSeed.region,
+        }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Could not add the source");
       setSeeds((prev) => [...prev, body.seed]);
-      setNewSeed({ term: "", kind: "search" });
+      setNewSeed({ term: "", kind: kindsForPlatform(platform)[0], category: "", region: "global" });
       setAdding(false);
       flash("Source added");
     } catch (err) {
@@ -254,18 +280,33 @@ export default function TrendsSourcesCard() {
   }
 
   async function saveEdit(seed) {
-    const checked = validateSeed(draft);
+    const checked = validateSeed({ ...draft, platform: seedPlatform(seed) });
     if (!checked.ok) {
       setFormError(checked.error);
       return;
     }
-    const saved = await save(seed.id, { term: checked.term, kind: draft.kind }, "Source updated");
+    const saved = await save(
+      seed.id,
+      { term: checked.term, kind: draft.kind, category: draft.category || null, region: draft.region },
+      "Source updated",
+    );
     if (saved) setEditingId(null);
   }
 
   const activeCount = seeds.filter((seed) => seed.is_active).length;
+  const visibleSeeds = seeds.filter((seed) => seedPlatform(seed) === platform);
+  const platformKinds = kindsForPlatform(platform);
+
+  function switchPlatform(next) {
+    setPlatform(next);
+    setEditingId(null);
+    setAdding(false);
+    setFormError(null);
+    setNewSeed({ term: "", kind: kindsForPlatform(next)[0], category: "", region: "global" });
+  }
 
   return (
+    <>
     <div
       data-testid="trends-sources-card"
       style={{
@@ -315,6 +356,7 @@ export default function TrendsSourcesCard() {
             onClick={() => {
               setAdding((prev) => !prev);
               setFormError(null);
+              setNewSeed({ term: "", kind: kindsForPlatform(platform)[0], category: "", region: "global" });
             }}
             disabled={adding}
             style={{
@@ -328,6 +370,38 @@ export default function TrendsSourcesCard() {
             <Plus size={14} /> <span>Add source</span>
           </button>
         </div>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Source platform"
+        data-testid="trends-seed-platforms"
+        style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}
+      >
+        {SCANNABLE_PLATFORMS.map((id) => {
+          const selected = platform === id;
+          const count = seeds.filter((seed) => seedPlatform(seed) === id).length;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => switchPlatform(id)}
+              data-testid={`trends-seed-platform-${id}`}
+              style={{
+                display: "inline-flex", alignItems: "center", gap: "6px", padding: "6px 12px",
+                borderRadius: "9999px", fontSize: "12px", fontWeight: "700", cursor: "pointer",
+                background: selected ? "rgba(255,255,255,0.08)" : "transparent",
+                border: "1px solid var(--border-subtle)",
+                color: selected ? "#fff" : "var(--text-secondary)",
+              }}
+            >
+              {PLATFORM_LABELS[id]}
+              <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{count}</span>
+            </button>
+          );
+        })}
       </div>
 
       {notice ? (
@@ -381,28 +455,77 @@ export default function TrendsSourcesCard() {
           }}
         >
           <label>
-            <span style={LABEL}>SEARCH TERM</span>
-            <input
-              autoFocus
-              value={newSeed.term}
-              onChange={(event) => setNewSeed((prev) => ({ ...prev, term: event.target.value }))}
-              onKeyDown={(event) => { if (event.key === "Enter") addSeed(); }}
-              placeholder="e.g. makeup counter skit"
-              maxLength={80}
-              data-testid="trends-seed-new-term"
-              style={FIELD}
-            />
+            <span style={LABEL}>{newSeed.kind === "youtube_chart" ? "YOUTUBE CATEGORY" : "SEARCH TERM"}</span>
+            {newSeed.kind === "youtube_chart" ? (
+              <select
+                value={newSeed.term}
+                onChange={(event) => setNewSeed((prev) => ({ ...prev, term: event.target.value }))}
+                data-testid="trends-seed-new-term"
+                style={FIELD}
+              >
+                <option value="">Choose a category</option>
+                {YOUTUBE_CHART_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{cat.label}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                autoFocus
+                value={newSeed.term}
+                onChange={(event) => setNewSeed((prev) => ({ ...prev, term: event.target.value }))}
+                onKeyDown={(event) => { if (event.key === "Enter") addSeed(); }}
+                placeholder="e.g. makeup counter skit"
+                maxLength={80}
+                data-testid="trends-seed-new-term"
+                style={FIELD}
+              />
+            )}
           </label>
           <label>
             <span style={LABEL}>KIND</span>
             <select
               value={newSeed.kind}
-              onChange={(event) => setNewSeed((prev) => ({ ...prev, kind: event.target.value }))}
+              onChange={(event) => setNewSeed((prev) => ({
+                ...prev,
+                kind: event.target.value,
+                // A chart source holds a category id, not typed text: only that switch
+                // clears the term, so a term already typed is never lost.
+                term: (event.target.value === "youtube_chart") !== (prev.kind === "youtube_chart")
+                  ? ""
+                  : prev.term,
+              }))}
               data-testid="trends-seed-new-kind"
               style={FIELD}
             >
-              {SEED_KINDS.map((kind) => (
+              {platformKinds.map((kind) => (
                 <option key={kind} value={kind}>{SEED_KIND_LABELS[kind]}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span style={LABEL}>CATEGORY</span>
+            <select
+              value={newSeed.category}
+              onChange={(event) => setNewSeed((prev) => ({ ...prev, category: event.target.value }))}
+              data-testid="trends-seed-new-category"
+              style={FIELD}
+            >
+              <option value="">No category</option>
+              {categories.map((cat) => (
+                <option key={cat.slug} value={cat.slug}>{cat.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span style={LABEL}>REGION</span>
+            <select
+              value={newSeed.region}
+              onChange={(event) => setNewSeed((prev) => ({ ...prev, region: event.target.value }))}
+              data-testid="trends-seed-new-region"
+              style={FIELD}
+            >
+              {REGIONS.map((region) => (
+                <option key={region} value={region}>{REGION_LABELS[region]}</option>
               ))}
             </select>
           </label>
@@ -465,7 +588,7 @@ export default function TrendsSourcesCard() {
             Retry
           </button>
         </div>
-      ) : seeds.length === 0 ? (
+      ) : visibleSeeds.length === 0 ? (
         <p
           data-testid="trends-seed-empty"
           style={{
@@ -473,11 +596,13 @@ export default function TrendsSourcesCard() {
             fontSize: "13px", borderRadius: "8px", border: "1px dashed var(--border-subtle)",
           }}
         >
-          No sources. Add one to scan.
+          {seeds.length === 0
+            ? "No sources. Add one to scan."
+            : `No ${PLATFORM_LABELS[platform]} sources. Add one to scan ${PLATFORM_LABELS[platform]}.`}
         </p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          {seeds.map((seed) => {
+          {visibleSeeds.map((seed) => {
             const editing = Number(editingId) === Number(seed.id);
             return (
               <div
@@ -502,19 +627,32 @@ export default function TrendsSourcesCard() {
                 {editing ? (
                   <>
                     <label style={{ gridColumn: "1 / -1" }}>
-                      <span style={LABEL}>SEARCH TERM</span>
-                      <input
-                        autoFocus
-                        value={draft.term}
-                        onChange={(event) => setDraft((prev) => ({ ...prev, term: event.target.value }))}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") saveEdit(seed);
-                          if (event.key === "Escape") setEditingId(null);
-                        }}
-                        maxLength={80}
-                        data-testid="trends-seed-edit-term"
-                        style={FIELD}
-                      />
+                      <span style={LABEL}>{draft.kind === "youtube_chart" ? "YOUTUBE CATEGORY" : "SEARCH TERM"}</span>
+                      {draft.kind === "youtube_chart" ? (
+                        <select
+                          value={draft.term}
+                          onChange={(event) => setDraft((prev) => ({ ...prev, term: event.target.value }))}
+                          data-testid="trends-seed-edit-term"
+                          style={FIELD}
+                        >
+                          {YOUTUBE_CHART_CATEGORIES.map((cat) => (
+                            <option key={cat.id} value={cat.id}>{cat.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          autoFocus
+                          value={draft.term}
+                          onChange={(event) => setDraft((prev) => ({ ...prev, term: event.target.value }))}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") saveEdit(seed);
+                            if (event.key === "Escape") setEditingId(null);
+                          }}
+                          maxLength={80}
+                          data-testid="trends-seed-edit-term"
+                          style={FIELD}
+                        />
+                      )}
                     </label>
                     <label>
                       <span style={LABEL}>KIND</span>
@@ -524,8 +662,35 @@ export default function TrendsSourcesCard() {
                         data-testid="trends-seed-edit-kind"
                         style={FIELD}
                       >
-                        {SEED_KINDS.map((kind) => (
+                        {kindsForPlatform(seedPlatform(seed)).map((kind) => (
                           <option key={kind} value={kind}>{SEED_KIND_LABELS[kind]}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span style={LABEL}>CATEGORY</span>
+                      <select
+                        value={draft.category}
+                        onChange={(event) => setDraft((prev) => ({ ...prev, category: event.target.value }))}
+                        data-testid="trends-seed-edit-category"
+                        style={FIELD}
+                      >
+                        <option value="">No category</option>
+                        {categories.map((cat) => (
+                          <option key={cat.slug} value={cat.slug}>{cat.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span style={LABEL}>REGION</span>
+                      <select
+                        value={draft.region}
+                        onChange={(event) => setDraft((prev) => ({ ...prev, region: event.target.value }))}
+                        data-testid="trends-seed-edit-region"
+                        style={FIELD}
+                      >
+                        {REGIONS.map((region) => (
+                          <option key={region} value={region}>{REGION_LABELS[region]}</option>
                         ))}
                       </select>
                     </label>
@@ -564,16 +729,23 @@ export default function TrendsSourcesCard() {
                   <>
                     <div style={{ minWidth: 0 }}>
                       <span
-                        title={displaySeedTerm(seed.term, seed.kind)}
+                        title={displaySeedLabel(seed)}
                         style={{
                           display: "block", fontSize: "12px", fontWeight: "600", color: "#fff",
                           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                         }}
                       >
-                        {displaySeedTerm(seed.term, seed.kind)}
+                        {displaySeedLabel(seed)}
                       </span>
-                      <span style={{ display: "block", fontSize: "11px", color: "var(--text-muted)" }}>
-                        {SEED_KIND_LABELS[seed.kind] || seed.kind}
+                      <span
+                        style={{ display: "block", fontSize: "11px", color: "var(--text-muted)" }}
+                        data-testid="trends-seed-meta"
+                      >
+                        {[
+                          SEED_KIND_LABELS[seed.kind] || seed.kind,
+                          seed.category ? categoryLabel(seed.category, categories) : "No category",
+                          REGION_LABELS[seed.region] || REGION_LABELS.global,
+                        ].join(" · ")}
                       </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
@@ -581,7 +753,12 @@ export default function TrendsSourcesCard() {
                         type="button"
                         onClick={() => {
                           setEditingId(seed.id);
-                          setDraft({ term: seed.term, kind: seed.kind });
+                          setDraft({
+                            term: seed.term,
+                            kind: seed.kind,
+                            category: seed.category || "",
+                            region: seed.region || "global",
+                          });
                           setFormError(null);
                         }}
                         aria-label={`Edit ${displaySeedTerm(seed.term, seed.kind)}`}
@@ -649,6 +826,8 @@ export default function TrendsSourcesCard() {
         />
       ) : null}
     </div>
+    <TrendsCategoriesPanel categories={categories} onChange={setCategories} />
+    </>
   );
 }
 

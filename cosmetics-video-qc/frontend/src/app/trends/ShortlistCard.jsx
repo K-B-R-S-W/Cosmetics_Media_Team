@@ -14,7 +14,8 @@ import {
 
 import TrendCard from "./TrendCard";
 import { TR } from "./theme";
-import { FORMAT_TAGS, VIDEO_STATUS } from "@/lib/trends/constants.js";
+import { FORMAT_TAGS, PLATFORM_LABELS, VIDEO_STATUS } from "@/lib/trends/constants.js";
+import { platformOf } from "@/lib/trends/list.js";
 import { normalizeNote, videoStatusDetail } from "@/lib/trends/format.js";
 
 const STATUS_ICONS = {
@@ -39,6 +40,7 @@ export default function ShortlistCard({
   item,
   busy,
   workerEnabled,
+  categories = [],
   onOpen,
   onPlay,
   onPatch,
@@ -51,6 +53,9 @@ export default function ShortlistCard({
   const detail = videoStatusDetail(item);
   const StatusIcon = STATUS_ICONS[detail.icon] || Clock;
   const status = String(item.video_status || VIDEO_STATUS.NONE);
+  const platform = platformOf(item);
+  const platformLabel = PLATFORM_LABELS[platform] || "the original platform";
+  const openLabel = platform === "tiktok" ? "Open on TikTok" : `Open on ${platformLabel}`;
 
   useEffect(() => {
     setNote(item.note || "");
@@ -84,6 +89,7 @@ export default function ShortlistCard({
   return (
     <TrendCard
       item={item}
+      categories={categories}
       captionLines={2}
       onOpenCover={onOpen}
       testId={`shortlist-${item.video_id}`}
@@ -146,6 +152,18 @@ export default function ShortlistCard({
           </button>
         ) : null}
 
+        {status === VIDEO_STATUS.EMBED ? (
+          <button
+            type="button"
+            className={`${TR.smallButton} tr-btn-primary`}
+            onClick={onOpen}
+            disabled={busy}
+            data-testid="shortlist-watch"
+          >
+            <Play size={13} /> Watch
+          </button>
+        ) : null}
+
         {status === VIDEO_STATUS.EXPIRED || status === VIDEO_STATUS.FAILED ? (
           <button
             type="button"
@@ -167,7 +185,7 @@ export default function ShortlistCard({
             rel="noreferrer noopener"
             data-testid="shortlist-open-tiktok"
           >
-            <ExternalLink size={13} /> Open on TikTok
+            <ExternalLink size={13} /> {openLabel}
           </a>
         ) : null}
 

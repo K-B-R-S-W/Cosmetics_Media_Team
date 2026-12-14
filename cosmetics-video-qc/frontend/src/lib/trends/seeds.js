@@ -6,12 +6,57 @@
  * the API, the Settings card and the per-seed counts cannot drift.
  */
 
-export const SEED_KINDS = ["search", "hashtag"];
+import {
+  DEFAULT_PLATFORM,
+  DEFAULT_REGION,
+  REGIONS,
+  SCANNABLE_PLATFORMS,
+  SEED_KINDS_BY_PLATFORM,
+} from "./constants.js";
+
+export const SEED_KINDS = ["search", "hashtag", "youtube_search", "youtube_chart"];
 
 export const SEED_KIND_LABELS = {
   search: "Search",
   hashtag: "Hashtag",
+  youtube_search: "Search",
+  youtube_chart: "Trending chart",
 };
+
+/** YouTube video category ids a chart source can use (term holds the id). */
+export const YOUTUBE_CHART_CATEGORIES = [
+  { id: "26", label: "Howto & Style" },
+  { id: "23", label: "Comedy" },
+  { id: "24", label: "Entertainment" },
+  { id: "22", label: "People & Blogs" },
+];
+
+/** The platform a stored seed belongs to (old rows have no column value). */
+export function seedPlatform(seed) {
+  const stored = String(seed?.platform || "").toLowerCase();
+  if (SCANNABLE_PLATFORMS.includes(stored)) return stored;
+  return String(seed?.kind || "").startsWith("youtube") ? "youtube" : DEFAULT_PLATFORM;
+}
+
+/** The kinds a platform can use ("hashtag" stays valid for TikTok rows already stored). */
+export function kindsForPlatform(platform) {
+  const kinds = SEED_KINDS_BY_PLATFORM[platform] || [];
+  return platform === "tiktok" ? [...kinds, "hashtag"] : kinds;
+}
+
+export function normalizeRegion(value) {
+  const region = String(value || DEFAULT_REGION).toLowerCase();
+  return REGIONS.includes(region) ? region : DEFAULT_REGION;
+}
+
+/** What the Settings list shows for a chart source: the category name, not "26". */
+export function displaySeedLabel(seed) {
+  if (seed?.kind === "youtube_chart") {
+    const match = YOUTUBE_CHART_CATEGORIES.find((cat) => cat.id === String(seed.term));
+    return match ? `Most popular: ${match.label}` : `Most popular: category ${seed.term}`;
+  }
+  return displaySeedTerm(seed?.term, seed?.kind);
+}
 
 export const SEED_TERM_MAX = 80;
 
@@ -37,14 +82,20 @@ export function displaySeedTerm(term, kind) {
 }
 
 /** Client-side validation that mirrors the route, so the form can explain itself. */
-export function validateSeed({ term, kind }) {
+export function validateSeed({ term, kind, platform }) {
   const normalised = normalizeSeedTerm(term);
   if (!normalised) return { ok: false, error: "Enter a search term" };
   if (normalised.length > SEED_TERM_MAX) {
     return { ok: false, error: `Keep the term under ${SEED_TERM_MAX} characters` };
   }
   if (kind !== undefined && !SEED_KINDS.includes(kind)) {
-    return { ok: false, error: "Choose search or hashtag" };
+    return { ok: false, error: "Choose a valid source type" };
+  }
+  if (platform !== undefined && kind !== undefined && !kindsForPlatform(platform).includes(kind)) {
+    return { ok: false, error: "That source type does not belong to this platform" };
+  }
+  if (kind === "youtube_chart" && !YOUTUBE_CHART_CATEGORIES.some((cat) => cat.id === normalised)) {
+    return { ok: false, error: "Choose a YouTube category" };
   }
   return { ok: true, term: normalised };
 }

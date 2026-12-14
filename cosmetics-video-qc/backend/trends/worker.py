@@ -17,19 +17,22 @@ from typing import Any, Callable
 
 from trends import repository
 from trends.apify_scan import build_plan, run_scan
+from trends.enrich import enrich_rows
 from trends.constants import (
     COVER_POOL_WORKERS,
     DEFAULT_MIN_VIEWS,
+    DEFAULT_PLATFORM,
     DEFAULT_RESULTS_CAP,
     DEFAULT_RESULTS_PER_SEED,
     DEFAULT_SPEND_CAP_USD,
     DEFAULT_WINDOW_DAYS,
     SAVE_BATCH_SIZE,
     SAVING_BUDGET_SEC,
+    VIDEO_ID_SEPARATOR,
     cost_per_result_usd as default_cost_per_result_usd,
 )
 from trends.covers import COVER_TIMEOUT_SEC, cache_cover
-from trends.normalise import normalise_item
+from trends.normalise import normalise_item, normalise_youtube_item
 from trends.progress import (
     PHASE_DONE,
     PHASE_SAVING,
@@ -38,6 +41,7 @@ from trends.progress import (
     ScanProgress,
 )
 from trends.scoring import merge_first_seen, score_scan
+from trends.youtube_scan import YoutubeKeyMissing, run_youtube_scan
 from trends.video_save import (
     delete_video_object,
     download_video,
@@ -57,6 +61,7 @@ def run_scan_job(
     db: Any,
     *,
     trend_run_id: str | None = None,
+    platform: str = DEFAULT_PLATFORM,
     results_per_seed: int = DEFAULT_RESULTS_PER_SEED,
     results_cap: int = DEFAULT_RESULTS_CAP,
     spend_cap_usd: float = DEFAULT_SPEND_CAP_USD,
@@ -65,10 +70,11 @@ def run_scan_job(
     cost_per_result_usd: float | None = None,
     requester: str | None = None,
     caller: Callable[..., list[dict]] | None = None,
+    youtube_getter: Callable[..., Any] | None = None,
     cover_store: Callable[[str, str | None], str | None] | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """One capped scan.
+    """One capped scan of ONE platform (TikTok via Apify, YouTube via the Data API).
 
     Two entry points share this function:
 
@@ -98,7 +104,7 @@ def run_scan_job(
             )
 
     try:
-        seeds = repository.load_active_seeds(db)
+        seeds = repository.load_active_seeds(db, platform)
         if not seeds:
             raise TrendsError("No active Trend sources. Turn at least one on in Settings.")
 
@@ -107,10 +113,15 @@ def run_scan_job(
             results_per_seed=results_per_seed,
             results_cap=results_cap,
             spend_cap_usd=spend_cap_usd,
+            # YouTube spends API quota, not dollars.
             cost_per_result_usd=(
-                cost_per_result_usd
-                if cost_per_result_usd is not None
-                else default_cost_per_result_usd()
+                0.0
+                if platform == "youtube"
+                else (
+                    cost_per_result_usd
+                    if cost_per_result_usd is not None
+                    else default_cost_per_result_usd()
+                )
             ),
         )
         if not plan.within_budget():
@@ -155,11 +166,26 @@ def run_scan_job(
     started_at = time.monotonic()
 
     try:
-        result = run_scan(
-            plan,
-            caller=caller,
-            on_phase=progress.update,
-        )
+        if platform == "youtube":
+            normalise = normalise_youtube_item
+            try:
+                result = run_youtube_scan(
+                    plan,
+                    seeds,
+                    getter=youtube_getter,
+                    now=now,
+                    window_days=window_days,
+                    on_phase=progress.update,
+                )
+            except YoutubeKeyMissing as exc:
+                raise TrendsError("YouTube is not configured (YOUTUBE_API_KEY).") from exc
+        else:
+            normalise = normalise_item
+            result = run_scan(
+                plan,
+                caller=caller,
+                on_phase=progress.update,
+            )
         raw_items = result.get("items") or []
         run_meta = result.get("run_meta") or {}
 
@@ -169,7 +195,7 @@ def run_scan_job(
             (
                 row
                 for row in (
-                    normalise_item(item, found_by=_found_by(item, plan.seeds), now=now)
+                    normalise(item, found_by=_found_by(item, plan.seeds), now=now)
                     for item in raw_items
                 )
                 if row
@@ -183,6 +209,17 @@ def run_scan_job(
 
         existing = repository.existing_items_by_video_id(
             db, [row["video_id"] for row in scored["items"]]
+        )
+        # Platform, category, region, relevance, velocity and trend score. Low
+        # relevance is flagged by the score, never dropped here.
+        scored["items"] = enrich_rows(
+            scored["items"],
+            platform=platform,
+            categories=repository.load_categories(db),
+            seeds=seeds,
+            existing=existing,
+            now=now,
+            window_days=window_days,
         )
         # The budget is measured from the scan's own start (captured above), not from
         # saving start: collecting may have used most of the window, and the point of
@@ -213,6 +250,8 @@ def run_scan_job(
         )
         saved_count = inserted + refreshed
         incomplete = saved_count < save_total
+        # Best effort: the next scan reads these to know how much a reel has grown.
+        repository.insert_snapshots(db, scored["items"][:saved_count])
 
         # The terminal phase goes into the SAME update that closes the run, so no
         # progress write can land after the row is no longer running. The writer is
@@ -656,6 +695,10 @@ def save_video_job(
 ) -> dict:
     """Download and store the playable copy, then set ``video_status``."""
     now = now or datetime.now(timezone.utc)
+    if VIDEO_ID_SEPARATOR in video_id:
+        # A namespaced id ("youtube:<id>") is played from the platform's own embed:
+        # there is nothing to download, store or pay for.
+        return {"ok": True, "skipped": "embed", "cost_usd": None}
     result = download_video(
         video_url,
         caller=video_caller,

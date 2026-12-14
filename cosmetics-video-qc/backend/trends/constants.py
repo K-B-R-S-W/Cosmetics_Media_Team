@@ -123,6 +123,65 @@ DEFAULT_COST_PER_RESULT_USD = 0.006
 DEFAULT_WINDOW_DAYS = 30
 DEFAULT_MIN_VIEWS = 5_000
 
+# ------------------------------------------------------- platforms and regions ---
+# Mirrored by frontend/src/lib/trends/constants.js (parity test). Phase 1 scans
+# TikTok and YouTube; Instagram and Facebook are listed so the tabs and badges exist
+# but no scan can be started for them yet.
+PLATFORMS = ("tiktok", "youtube", "instagram", "facebook")
+SCANNABLE_PLATFORMS = ("tiktok", "youtube")
+DEFAULT_PLATFORM = "tiktok"
+REGIONS = ("global", "lk", "both")
+DEFAULT_REGION = "global"
+# trend_items.region_tag values
+REGION_TAG_LK = "lk"
+REGION_TAG_GLOBAL = "global"
+COUNTRY_LK = "LK"
+
+# Seed kinds. (term, kind) is unique in the database, so a platform's seeds are told
+# apart by kind.
+SEED_KIND_TIKTOK_SEARCH = "search"
+SEED_KIND_YOUTUBE_SEARCH = "youtube_search"
+SEED_KIND_YOUTUBE_CHART = "youtube_chart"
+SEED_KINDS_BY_PLATFORM = {
+    "tiktok": (SEED_KIND_TIKTOK_SEARCH,),
+    "youtube": (SEED_KIND_YOUTUBE_SEARCH, SEED_KIND_YOUTUBE_CHART),
+}
+
+# Non-TikTok video ids are stored as "<platform>:<id>" so the single unique
+# video_id index can never clash across platforms.
+VIDEO_ID_SEPARATOR = ":"
+
+# ------------------------------------------------------------------ YouTube ---
+# Official YouTube Data API v3. No Apify spend; the cost is API quota (10,000 free
+# units a day, shared with the competitor channel-stat calls).
+YOUTUBE_SEARCH_QUOTA_UNITS = 100  # search.list
+YOUTUBE_LIST_QUOTA_UNITS = 1  # videos.list / channels.list
+# One scan stops asking for more once it has used this much, and keeps what it has.
+YOUTUBE_SCAN_QUOTA_CAP = 1500
+YOUTUBE_MAX_RESULTS = 50
+# A Short can be up to 3 minutes; the API has no Shorts flag, so duration decides.
+YOUTUBE_SHORTS_MAX_SEC = 180
+YOUTUBE_REQUEST_TIMEOUT_SEC = 15
+
+# ------------------------------------------------------------ relevance + score ---
+# Reels scoring below this are FLAGGED low-relevance (hidden behind a toggle in the
+# grid), never dropped. None means "not scored" (old rows) and is never low.
+LOW_RELEVANCE_THRESHOLD = 0.25
+
+# trend_score = relevance x (W_VELOCITY*velocity + W_SIZE*size + W_RECENCY*recency
+#                            + W_REACH*reach), every term 0..1. When velocity is
+# unknown its weight moves to size and recency in equal halves. Mirrored by
+# frontend/src/lib/trends/constants.js (parity test).
+TREND_WEIGHT_VELOCITY = 0.40
+TREND_WEIGHT_SIZE = 0.25
+TREND_WEIGHT_RECENCY = 0.20
+TREND_WEIGHT_REACH = 0.15
+# Normalisation anchors: a reel with this many views (size), views gained since the
+# previous scan (velocity) or this reach multiple scores a full 1.0.
+TREND_SIZE_FULL_VIEWS = 10_000_000
+TREND_VELOCITY_FULL_VIEWS = 1_000_000
+TREND_REACH_FULL_MULTIPLE = 99
+
 # ---------------------------------------------------------------- object keys ---
 COVER_PREFIX = "trends/covers/"
 VIDEO_PREFIX = "trends/videos/"

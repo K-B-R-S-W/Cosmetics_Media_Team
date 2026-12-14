@@ -497,10 +497,12 @@ test.describe("Trends UI", () => {
     await expect(age).toHaveValue("30");
     await expect(age.locator("option")).toHaveCount(3);
 
-    // The sort menu says Reach, never Outlier.
+    // The sort menu defaults to the blended trend score, and still says Reach (never
+    // Outlier) for the follower-ratio sort.
     const sort = page.getByTestId("trends-sort");
-    await expect(sort).toHaveValue("outlier");
-    await expect(sort.locator("option").first()).toHaveText("Reach (views vs followers)");
+    await expect(sort).toHaveValue("trend_score");
+    await expect(sort.locator("option").first()).toHaveText("Trend score (best first)");
+    await expect(sort.locator("option", { hasText: "Reach (views vs followers)" })).toHaveCount(1);
 
     // A card opens the embed popup, which offers the fallback link.
     await page.locator("[data-testid^='trend-card-']").first().click();

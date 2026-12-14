@@ -9,10 +9,20 @@ The two derived metrics are exactly the ones the card shows:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
+from trends.constants import (
+    TREND_REACH_FULL_MULTIPLE,
+    TREND_SIZE_FULL_VIEWS,
+    TREND_VELOCITY_FULL_VIEWS,
+    TREND_WEIGHT_REACH,
+    TREND_WEIGHT_RECENCY,
+    TREND_WEIGHT_SIZE,
+    TREND_WEIGHT_VELOCITY,
+)
 from trends.normalise import should_keep
 
 
@@ -40,6 +50,83 @@ def share_rate(shares: Any, views: Any) -> float | None:
     return round(share_count / view_count, 8)
 
 
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def velocity_views(previous_views: Any, current_views: Any) -> int | None:
+    """Views gained since the previous scan, or None when there is no earlier number.
+
+    Never invented: a reel seen for the first time has no velocity.
+    """
+    if previous_views is None:
+        return None
+    try:
+        previous = int(float(previous_views))
+        current = int(float(current_views or 0))
+    except (TypeError, ValueError):
+        return None
+    if previous <= 0:
+        return None
+    return max(0, current - previous)
+
+
+def _log_norm(value: float, full: float) -> float:
+    if value <= 0 or full <= 0:
+        return 0.0
+    return _clamp01(math.log10(1.0 + value) / math.log10(1.0 + full))
+
+
+def trend_score(
+    row: dict,
+    *,
+    now: datetime,
+    window_days: int,
+    relevance: float | None = None,
+) -> float:
+    """The blended 0..1 score the grid sorts on by default.
+
+    relevance x (velocity, size, recency, reach). Without a velocity its weight is
+    shared equally by size and recency, so a reel seen once is ranked on what is known.
+    ``relevance`` None (unscored) counts as 1.0.
+    """
+    size = _log_norm(float(row.get("views") or 0), TREND_SIZE_FULL_VIEWS)
+
+    recency = 0.0
+    posted = row.get("posted_at")
+    if posted:
+        try:
+            when = datetime.fromisoformat(str(posted).replace("Z", "+00:00"))
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            age_days = (now - when.astimezone(timezone.utc)).total_seconds() / 86400.0
+            recency = _clamp01(1.0 - age_days / max(1.0, float(window_days)))
+        except ValueError:
+            recency = 0.0
+
+    reach_value = row.get("outlier")
+    try:
+        reach = _log_norm(float(reach_value), TREND_REACH_FULL_MULTIPLE) if reach_value else 0.0
+    except (TypeError, ValueError):
+        reach = 0.0
+
+    velocity = row.get("velocity_views")
+    if velocity is None:
+        w_size = TREND_WEIGHT_SIZE + TREND_WEIGHT_VELOCITY / 2
+        w_recency = TREND_WEIGHT_RECENCY + TREND_WEIGHT_VELOCITY / 2
+        blended = w_size * size + w_recency * recency + TREND_WEIGHT_REACH * reach
+    else:
+        v_norm = _log_norm(float(velocity), TREND_VELOCITY_FULL_VIEWS)
+        blended = (
+            TREND_WEIGHT_VELOCITY * v_norm
+            + TREND_WEIGHT_SIZE * size
+            + TREND_WEIGHT_RECENCY * recency
+            + TREND_WEIGHT_REACH * reach
+        )
+    factor = 1.0 if relevance is None else _clamp01(float(relevance))
+    return round(factor * blended, 4)
+
+
 def with_metrics(row: dict) -> dict:
     """Return the row with outlier and share_rate filled in (presentation inputs)."""
     enriched = dict(row)
@@ -50,7 +137,7 @@ def with_metrics(row: dict) -> dict:
 
 # The three sort keys the UI offers. Unknown values fall back to outlier so a bad
 # query string cannot produce an unsorted list.
-SORT_KEYS = ("outlier", "views", "share_rate")
+SORT_KEYS = ("trend_score", "velocity_views", "outlier", "views", "share_rate")
 SORT_FALLBACK = "outlier"
 
 
@@ -180,6 +267,8 @@ __all__ = [
     "SORT_FALLBACK",
     "SORT_KEYS",
     "dedupe",
+    "trend_score",
+    "velocity_views",
     "merge_first_seen",
     "outlier",
     "score_scan",
