@@ -4,7 +4,22 @@ import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { createSeed, deleteSeed, listSeeds, seedCounts, setSeedActive, updateSeed, listItems } from "@/lib/trends/items.js";
-import { normalizeSeedTerm, SEED_KINDS } from "@/lib/trends/seeds.js";
+import {
+  kindsForPlatform,
+  normalizeRegion,
+  normalizeSeedTerm,
+  SEED_KINDS,
+  validateSeed,
+} from "@/lib/trends/seeds.js";
+import { SCANNABLE_PLATFORMS } from "@/lib/trends/constants.js";
+import { slugifyCategory } from "@/lib/trends/categories.js";
+
+/** A category is a slug or null; anything else is refused rather than stored. */
+function cleanCategory(value) {
+  if (value === null || value === undefined || value === "") return { ok: true, value: null };
+  const slug = slugifyCategory(value);
+  return slug ? { ok: true, value: slug } : { ok: false };
+}
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -41,10 +56,18 @@ export async function POST(request) {
     if (term.length > 80) {
       return NextResponse.json({ error: "Keep the term under 80 characters" }, { status: 400 });
     }
-    const kind = String(body.kind || "search").toLowerCase();
-    if (!SEED_KINDS.includes(kind)) {
-      return NextResponse.json({ error: "kind must be search or hashtag" }, { status: 400 });
+    const platform = String(body.platform || "tiktok").toLowerCase();
+    if (!SCANNABLE_PLATFORMS.includes(platform)) {
+      return NextResponse.json({ error: "That platform cannot be scanned yet" }, { status: 400 });
     }
+    const kind = String(body.kind || kindsForPlatform(platform)[0]).toLowerCase();
+    if (!SEED_KINDS.includes(kind) || !kindsForPlatform(platform).includes(kind)) {
+      return NextResponse.json({ error: "That source type does not belong to this platform" }, { status: 400 });
+    }
+    const checked = validateSeed({ term, kind, platform });
+    if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+    const category = cleanCategory(body.category);
+    if (!category.ok) return NextResponse.json({ error: "Invalid category" }, { status: 400 });
 
     const supabase = getServerSupabase();
     const existing = await listSeeds(supabase);
@@ -55,7 +78,14 @@ export async function POST(request) {
       );
     }
 
-    const seed = await createSeed(supabase, { term, kind, isActive: body.isActive !== false });
+    const seed = await createSeed(supabase, {
+      term,
+      kind,
+      isActive: body.isActive !== false,
+      platform,
+      category: category.value,
+      region: normalizeRegion(body.region),
+    });
     return NextResponse.json({ seed: { ...seed, counts: EMPTY_COUNTS } }, { status: 201 });
   } catch (error) {
     return internalError(error, { route: "trends/seeds" });
@@ -82,7 +112,13 @@ export async function PATCH(request) {
 
     const supabase = getServerSupabase();
 
-    if (typeof body.isActive === "boolean" && body.term === undefined && body.kind === undefined) {
+    if (
+      typeof body.isActive === "boolean"
+      && body.term === undefined
+      && body.kind === undefined
+      && body.category === undefined
+      && body.region === undefined
+    ) {
       const row = await setSeedActive(supabase, seedId, body.isActive);
       if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
       return NextResponse.json({ seed: row });
@@ -100,10 +136,16 @@ export async function PATCH(request) {
     if (body.kind !== undefined) {
       const kind = String(body.kind || "").toLowerCase();
       if (!SEED_KINDS.includes(kind)) {
-        return NextResponse.json({ error: "kind must be search or hashtag" }, { status: 400 });
+        return NextResponse.json({ error: "That source type is not valid" }, { status: 400 });
       }
       patch.kind = kind;
     }
+    if (body.category !== undefined) {
+      const category = cleanCategory(body.category);
+      if (!category.ok) return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+      patch.category = category.value;
+    }
+    if (body.region !== undefined) patch.region = normalizeRegion(body.region);
     if (typeof body.isActive === "boolean") patch.is_active = body.isActive;
     if (Object.keys(patch).length === 0) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });

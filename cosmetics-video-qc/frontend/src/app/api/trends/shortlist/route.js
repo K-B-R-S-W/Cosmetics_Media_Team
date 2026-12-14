@@ -6,6 +6,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { getItem, updateItem } from "@/lib/trends/items.js";
 import { withCoverUrl } from "@/lib/trends/covers.js";
 import { SHORTLIST_WINDOW_DAYS, HARD_CAP_DAYS, VIDEO_STATUS } from "@/lib/trends/constants.js";
+import { platformOf } from "@/lib/trends/list.js";
 import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
 import {
   TRENDS_VIDEO_SAVE_RUN_TYPE,
@@ -53,6 +54,22 @@ export async function POST(request) {
     const expires = new Date(shortlistedAt.getTime() + SHORTLIST_WINDOW_DAYS * 86_400_000);
     const hardCap = new Date(shortlistedAt.getTime() + HARD_CAP_DAYS * 86_400_000);
     const expiresAt = expires < hardCap ? expires : hardCap;
+
+    // A YouTube reel plays from YouTube's own embed: nothing to download, store or
+    // pay for, so it is shortlisted without a save job.
+    if (platformOf(existing) !== "tiktok") {
+      const embedRow = await updateItem(supabase, videoId, {
+        status: "shortlisted",
+        shortlisted_at: shortlistedAt.toISOString(),
+        video_status: VIDEO_STATUS.EMBED,
+        expires_at: null,
+      });
+      return NextResponse.json({
+        item: await withCoverUrl(embedRow, COVERS),
+        saveStarted: false,
+        note: "Shortlisted. This reel plays from its original platform.",
+      });
+    }
 
     const previousVideoStatus = existing.video_status || VIDEO_STATUS.NONE;
     const row = await updateItem(supabase, videoId, {

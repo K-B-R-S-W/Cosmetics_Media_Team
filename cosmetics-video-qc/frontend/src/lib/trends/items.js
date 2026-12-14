@@ -11,6 +11,11 @@ import { SCRAPER_RUNS_TABLE, TRENDS_SCAN_RUN_TYPE } from "./queue.js";
 export const ITEMS_TABLE = "trend_items";
 export const RUNS_TABLE = "trend_runs";
 export const SEEDS_TABLE = "trend_seeds";
+export const CATEGORIES_TABLE = "trend_categories";
+
+// Migration 068 added platform, category and region to the seeds.
+const SEED_COLUMNS = "id,term,kind,is_active,platform,category,region";
+const CATEGORY_COLUMNS = "slug,label,include_keywords,exclude_keywords,is_active,sort_order";
 
 export async function listItems(supabase, { status, limit = 200 } = {}) {
   let query = supabase.from(ITEMS_TABLE).select("*");
@@ -43,18 +48,30 @@ export async function getItem(supabase, videoId) {
 export async function listSeeds(supabase) {
   const { data, error } = await supabase
     .from(SEEDS_TABLE)
-    .select("id,term,kind,is_active")
+    .select(SEED_COLUMNS)
     .order("id");
   if (error) throw new Error(error.message || "Failed to load Trend sources");
   return data || [];
 }
 
-export async function createSeed(supabase, { term, kind = "search", isActive = true }) {
+export async function createSeed(
+  supabase,
+  { term, kind = "search", isActive = true, platform = "tiktok", category = null, region = "global" },
+) {
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from(SEEDS_TABLE)
-    .insert({ term, kind, is_active: Boolean(isActive), created_at: now, updated_at: now })
-    .select("id,term,kind,is_active");
+    .insert({
+      term,
+      kind,
+      is_active: Boolean(isActive),
+      platform,
+      category,
+      region,
+      created_at: now,
+      updated_at: now,
+    })
+    .select(SEED_COLUMNS);
   if (error) throw new Error(error.message || "Failed to add the source");
   return (data || [])[0] || null;
 }
@@ -64,7 +81,7 @@ export async function updateSeed(supabase, seedId, patch) {
     .from(SEEDS_TABLE)
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", Number(seedId))
-    .select("id,term,kind,is_active");
+    .select(SEED_COLUMNS);
   if (error) throw new Error(error.message || "Failed to update the source");
   return (data || [])[0] || null;
 }
@@ -92,8 +109,38 @@ export async function deleteSeed(supabase, seedId) {
     .from(SEEDS_TABLE)
     .delete()
     .eq("id", id)
-    .select("id,term,kind,is_active");
+    .select(SEED_COLUMNS);
   if (error) throw new Error(error.message || "Failed to delete the source");
+  return (data || [])[0] || null;
+}
+
+/** The editable relevance categories. Categories are switched off, never deleted. */
+export async function listCategories(supabase) {
+  const { data, error } = await supabase
+    .from(CATEGORIES_TABLE)
+    .select(CATEGORY_COLUMNS)
+    .order("sort_order");
+  if (error) throw new Error(error.message || "Failed to load categories");
+  return data || [];
+}
+
+export async function createCategory(supabase, row) {
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from(CATEGORIES_TABLE)
+    .insert({ ...row, created_at: now, updated_at: now })
+    .select(CATEGORY_COLUMNS);
+  if (error) throw new Error(error.message || "Failed to add the category");
+  return (data || [])[0] || null;
+}
+
+export async function updateCategory(supabase, slug, patch) {
+  const { data, error } = await supabase
+    .from(CATEGORIES_TABLE)
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("slug", slug)
+    .select(CATEGORY_COLUMNS);
+  if (error) throw new Error(error.message || "Failed to update the category");
   return (data || [])[0] || null;
 }
 

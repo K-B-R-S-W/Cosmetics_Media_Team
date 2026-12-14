@@ -176,6 +176,7 @@ test("a scan writes trend_runs then a queued trends_scan row, then wakes the wor
   assert.equal(job.scope_key, "trends_scan:tiktok:all");
   assert.deepEqual(job.details, {
     trend_run_id: "run-1",
+    platform: "tiktok",
     results_per_seed: 2,
     results_cap: 16,
     spend_cap_usd: 0.3,
@@ -577,4 +578,15 @@ test("cancelling an unknown scan is not found", async () => {
   const supabase = fakeSupabase();
   const result = await cancelQueuedTrendScan({ supabase, runId: "missing" });
   assert.equal(result.error, "not_found");
+});
+
+test("the platform travels on the queue row so the worker scans the right one", async () => {
+  const supabase = fakeSupabase();
+  const wake = async () => describeTrendWake({ started: true, provider: "fly", alreadyStarted: false });
+
+  await enqueueTrendScan(baseArgs(supabase, { wake, platform: "youtube" }));
+
+  const inserts = supabase.calls.filter((call) => call.op === "insert");
+  assert.equal(inserts[1].table, "scraper_runs");
+  assert.equal(inserts[1].payload.details.platform, "youtube");
 });
