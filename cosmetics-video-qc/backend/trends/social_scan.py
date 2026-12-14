@@ -37,9 +37,15 @@ def clean_ig_keyword(term: Any) -> str:
     return text
 
 
-def build_instagram_input(seeds: list[str], *, results_per_seed: int, results_cap: int) -> dict:
+def build_instagram_input(
+    seeds: list[str],
+    *,
+    results_per_seed: int,
+    results_cap: int,
+    window_days: int | None = None,
+) -> dict:
     keywords = [word for word in (clean_ig_keyword(seed) for seed in seeds) if word]
-    return {
+    payload = {
         "keywords": list(dict.fromkeys(keywords)),
         "maxResultsPerKeyword": int(results_per_seed),
         "maxResults": int(results_cap),
@@ -48,6 +54,11 @@ def build_instagram_input(seeds: list[str], *, results_per_seed: int, results_ca
         "searchCreatorReels": False,
         "includeVideoUrl": False,
     }
+    if window_days:
+        # Without this the actor returns the all-time top reels for a keyword (all
+        # months or years old). It only honours the age limit for single-word keywords.
+        payload["maxAgeDays"] = int(window_days)
+    return payload
 
 
 def build_facebook_input(seeds: list[str], *, results_per_seed: int) -> dict:
@@ -58,12 +69,13 @@ def build_facebook_input(seeds: list[str], *, results_per_seed: int) -> dict:
     }
 
 
-def build_input(platform: str, plan: ScanPlan) -> dict:
+def build_input(platform: str, plan: ScanPlan, *, window_days: int | None = None) -> dict:
     if platform == "instagram":
         return build_instagram_input(
             plan.seeds,
             results_per_seed=plan.results_per_seed,
             results_cap=plan.results_cap,
+            window_days=window_days,
         )
     if platform == "facebook":
         return build_facebook_input(plan.seeds, results_per_seed=plan.results_per_seed)
@@ -77,8 +89,14 @@ def run_social_scan(
     caller: Callable[..., list[dict]] | None = None,
     on_phase: Callable[..., None] | None = None,
     on_items: Callable[[int], None] | None = None,
+    window_days: int | None = None,
 ) -> dict:
-    """Execute one actor run for ``platform`` and return items plus cost metadata."""
+    """Execute the actor run(s) for ``platform`` and return items plus cost metadata.
+
+    Instagram is one run for all keywords. Facebook is ONE RUN PER SEARCH TERM: the
+    actor's ``resultsLimit`` caps the whole run, so a single run for five terms would
+    only ever search the first one.
+    """
     if not plan.seeds:
         return {"items": [], "run_meta": {"items": 0, "cost_usd": None}, "skipped": "no_seeds"}
 
@@ -102,29 +120,46 @@ def run_social_scan(
             logger.debug("Scan item report skipped", exc_info=False)
 
     run_meta: dict[str, Any] = {}
-    payload = build_input(platform, plan)
-    if platform == "instagram" and not payload["keywords"]:
-        return {"items": [], "run_meta": {"items": 0, "cost_usd": None}, "skipped": "no_seeds"}
-
-    if caller is None:
-        from competitors.apify_client import _call_actor_with_progress
-
-        def progress_callback(count: int) -> None:
-            report_phase(PHASE_COLLECTING, items=count)
-            report_items(count)
-
-        items = _call_actor_with_progress(
-            WORKLOAD,
-            ACTORS[platform],
-            payload,
-            run_meta,
-            poll_interval_sec=TRENDS_POLL_INTERVAL_SEC,
-            dataset_deadline_sec=TRENDS_DATASET_DEADLINE_SEC,
-            expected_items=plan.requested_results,
-            on_progress=progress_callback,
-        )
+    if platform == "instagram":
+        payloads = [build_input(platform, plan, window_days=window_days)]
+        if not payloads[0]["keywords"]:
+            return {"items": [], "run_meta": {"items": 0, "cost_usd": None}, "skipped": "no_seeds"}
     else:
-        items = caller(payload, run_meta)
+        payloads = [
+            build_facebook_input([seed], results_per_seed=plan.results_per_seed)
+            for seed in plan.seeds
+        ]
+
+    items: list[dict] = []
+    total_cost: float | None = None
+    for payload in payloads:
+        meta: dict[str, Any] = {}
+        offset = len(items)
+        if caller is None:
+            from competitors.apify_client import _call_actor_with_progress
+
+            def progress_callback(count: int, _offset: int = offset) -> None:
+                report_phase(PHASE_COLLECTING, items=_offset + count)
+                report_items(_offset + count)
+
+            got = _call_actor_with_progress(
+                WORKLOAD,
+                ACTORS[platform],
+                payload,
+                meta,
+                poll_interval_sec=TRENDS_POLL_INTERVAL_SEC,
+                dataset_deadline_sec=TRENDS_DATASET_DEADLINE_SEC,
+                expected_items=plan.requested_results,
+                on_progress=progress_callback,
+            )
+        else:
+            got = caller(payload, meta)
+        items.extend(got)
+        if meta.get("cost_usd") is not None:
+            total_cost = (total_cost or 0.0) + float(meta["cost_usd"])
+        for key, value in meta.items():
+            run_meta.setdefault(key, value)
+    run_meta["cost_usd"] = total_cost
 
     report_phase(PHASE_SCORING)
     if len(items) > plan.results_cap:
