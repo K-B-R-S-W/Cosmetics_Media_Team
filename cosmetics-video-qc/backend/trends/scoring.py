@@ -16,6 +16,7 @@ from typing import Any
 
 from trends.constants import (
     TREND_REACH_FULL_MULTIPLE,
+    TREND_ENGAGEMENT_FULL,
     TREND_SIZE_FULL_VIEWS,
     TREND_VELOCITY_FULL_VIEWS,
     TREND_WEIGHT_REACH,
@@ -90,7 +91,14 @@ def trend_score(
     shared equally by size and recency, so a reel seen once is ranked on what is known.
     ``relevance`` None (unscored) counts as 1.0.
     """
-    size = _log_norm(float(row.get("views") or 0), TREND_SIZE_FULL_VIEWS)
+    views = float(row.get("views") or 0)
+    if views > 0:
+        size = _log_norm(views, TREND_SIZE_FULL_VIEWS)
+    else:
+        # No view count (Facebook, hidden Instagram plays): size comes from engagement
+        # against its own anchor, so the reel is neither zero-ranked nor given views.
+        engagement = sum(float(row.get(key) or 0) for key in ("likes", "comments", "shares"))
+        size = _log_norm(engagement, TREND_ENGAGEMENT_FULL)
 
     recency = 0.0
     posted = row.get("posted_at")
@@ -237,6 +245,7 @@ def score_scan(
     now: datetime,
     window_days: int,
     min_views: int,
+    min_engagement: int | None = None,
 ) -> dict:
     """Filter, dedupe, then score. Returns the kept rows and the exclusion tally.
 
@@ -248,7 +257,10 @@ def score_scan(
     found = 0
     for row in rows:
         found += 1
-        ok, reason = should_keep(row, now=now, window_days=window_days, min_views=min_views)
+        ok, reason = should_keep(
+            row, now=now, window_days=window_days, min_views=min_views,
+            min_engagement=min_engagement,
+        )
         if not ok:
             excluded[reason] = excluded.get(reason, 0) + 1
             continue

@@ -124,11 +124,10 @@ DEFAULT_WINDOW_DAYS = 30
 DEFAULT_MIN_VIEWS = 5_000
 
 # ------------------------------------------------------- platforms and regions ---
-# Mirrored by frontend/src/lib/trends/constants.js (parity test). Phase 1 scans
-# TikTok and YouTube; Instagram and Facebook are listed so the tabs and badges exist
-# but no scan can be started for them yet.
+# Mirrored by frontend/src/lib/trends/constants.js (parity test). TikTok and
+# Instagram/Facebook run through Apify actors, YouTube through its Data API.
 PLATFORMS = ("tiktok", "youtube", "instagram", "facebook")
-SCANNABLE_PLATFORMS = ("tiktok", "youtube")
+SCANNABLE_PLATFORMS = ("tiktok", "youtube", "instagram", "facebook")
 DEFAULT_PLATFORM = "tiktok"
 REGIONS = ("global", "lk", "both")
 DEFAULT_REGION = "global"
@@ -142,9 +141,13 @@ COUNTRY_LK = "LK"
 SEED_KIND_TIKTOK_SEARCH = "search"
 SEED_KIND_YOUTUBE_SEARCH = "youtube_search"
 SEED_KIND_YOUTUBE_CHART = "youtube_chart"
+SEED_KIND_INSTAGRAM_SEARCH = "instagram_search"
+SEED_KIND_FACEBOOK_SEARCH = "facebook_search"
 SEED_KINDS_BY_PLATFORM = {
     "tiktok": (SEED_KIND_TIKTOK_SEARCH,),
     "youtube": (SEED_KIND_YOUTUBE_SEARCH, SEED_KIND_YOUTUBE_CHART),
+    "instagram": (SEED_KIND_INSTAGRAM_SEARCH,),
+    "facebook": (SEED_KIND_FACEBOOK_SEARCH,),
 }
 
 # Non-TikTok video ids are stored as "<platform>:<id>" so the single unique
@@ -162,6 +165,28 @@ YOUTUBE_MAX_RESULTS = 50
 # A Short can be up to 3 minutes; the API has no Shorts flag, so duration decides.
 YOUTUBE_SHORTS_MAX_SEC = 180
 YOUTUBE_REQUEST_TIMEOUT_SEC = 15
+
+# ------------------------------------------------------- Instagram + Facebook ---
+# Both run through Apify, on the same ``trends`` token pool as TikTok.
+#
+# Instagram: deepmine/instagram-reels-search. It only answers SINGLE-word keywords
+# (a hashtag-like word such as "skincare"; multi-word queries and its own date/plays
+# filters returned nothing in testing), so age and plays are filtered here instead.
+# Facebook: apify/facebook-search-scraper in reels mode. It gives reactions, shares
+# and comments but NO view count, and its results are not date-sorted, so Facebook
+# reels are ranked on engagement and use a longer window.
+INSTAGRAM_ACTOR_ID = "deepmine/instagram-reels-search"
+FACEBOOK_ACTOR_ID = "apify/facebook-search-scraper"
+INSTAGRAM_RESULTS_PER_SEED = 15
+FACEBOOK_RESULTS_PER_SEED = 10
+# Dollars per result, used only for the estimate shown before a scan and the cap.
+INSTAGRAM_COST_PER_RESULT_USD = 0.00065
+FACEBOOK_COST_PER_RESULT_USD = 0.006
+# Facebook search is evergreen, not "this month": keep reels up to a year old.
+FACEBOOK_WINDOW_DAYS = 365
+# A reel with no view count (Facebook always, Instagram when plays are hidden) must
+# show this much engagement (likes + comments + shares) to be kept.
+MIN_ENGAGEMENT = 300
 
 # ------------------------------------------------------------ relevance + score ---
 # Reels scoring below this are FLAGGED low-relevance (hidden behind a toggle in the
@@ -181,6 +206,9 @@ TREND_WEIGHT_REACH = 0.15
 TREND_SIZE_FULL_VIEWS = 10_000_000
 TREND_VELOCITY_FULL_VIEWS = 1_000_000
 TREND_REACH_FULL_MULTIPLE = 99
+# Size for a reel with no view count: engagement (likes + comments + shares) at which
+# it scores a full 1.0. A stand-in anchor, never shown as "views".
+TREND_ENGAGEMENT_FULL = 200_000
 
 # ---------------------------------------------------------------- object keys ---
 COVER_PREFIX = "trends/covers/"
