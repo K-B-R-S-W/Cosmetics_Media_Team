@@ -16,6 +16,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 
+import PlatformTabs from "./PlatformTabs";
 import TrendsTabBar from "./TabBar";
 import TrendCard from "./TrendCard";
 import TrendEmbedDialog from "./TrendEmbedDialog";
@@ -33,7 +34,10 @@ import {
   DEFAULT_RESULTS_PER_SEED,
   AGE_OPTIONS,
   DEFAULT_WINDOW_DAYS,
+  DEFAULT_SORT,
   LANGUAGE_OPTIONS,
+  PLATFORM_LABELS,
+  REGION_FILTERS,
   SORT_LABELS,
   SORT_KEYS,
   TRENDS_TAB_LATEST,
@@ -41,8 +45,15 @@ import {
   SCAN_PROGRESS_POLL_MS,
   estimatedScanCost,
 } from "@/lib/trends/constants.js";
-import { buildLatestView, buildShortlistView } from "@/lib/trends/list.js";
-import { decodeUnicodeEscapes } from "@/lib/trends/format.js";
+import {
+  buildLatestView,
+  buildShortlistView,
+  countByPlatform,
+  isLowRelevance,
+  platformOf,
+  visibleItems,
+} from "@/lib/trends/list.js";
+import { categoryLabel, decodeUnicodeEscapes } from "@/lib/trends/format.js";
 import { scanOutcome, scanProgress, elapsedSeconds, pastHardDeadline, STALLED_SCAN_MESSAGE } from "@/lib/trends/progress.js";
 import { trendScanBanner } from "@/lib/trends/scanBanner.js";
 
@@ -79,7 +90,18 @@ export default function TrendsPage() {
   const [language, setLanguage] = useState("all");
   const [minViews, setMinViews] = useState(DEFAULT_MIN_VIEWS);
   const [maxAgeDays, setMaxAgeDays] = useState(DEFAULT_WINDOW_DAYS);
-  const [sort, setSort] = useState("outlier");
+  const [sort, setSort] = useState(DEFAULT_SORT);
+  // Latest Trends shows ONE platform at a time (the scan is per platform); the
+  // Shortlist keeps every platform together by default, filterable by platform.
+  const [platform, setPlatform] = useState("tiktok");
+  const [shortlistPlatform, setShortlistPlatform] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [region, setRegion] = useState("both");
+  // Low-relevance reels are hidden by default but never dropped: this shows them.
+  const [showLowRelevance, setShowLowRelevance] = useState(false);
+  const [categories, setCategories] = useState([]);
+  // Active sources per platform, for the scan button and the confirm dialog.
+  const [seedCountByPlatform, setSeedCountByPlatform] = useState(null);
   const [selected, setSelected] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [unshortlistTarget, setUnshortlistTarget] = useState(null);
@@ -117,6 +139,9 @@ export default function TrendsPage() {
       const body = await response.json().catch(() => ({}));
       const active = body.active || null;
       setActiveScan(active);
+      if (body.seedCountByPlatform && typeof body.seedCountByPlatform === "object") {
+        setSeedCountByPlatform(body.seedCountByPlatform);
+      }
       const nextId = active?.id || null;
       if (preserveWake) {
         activeScanIdRef.current = nextId;
@@ -152,6 +177,7 @@ export default function TrendsPage() {
       if (!itemsResponse.ok) throw new Error("Could not load trends");
       const body = await itemsResponse.json();
       setItems(Array.isArray(body.items) ? body.items : []);
+      setCategories(Array.isArray(body.categories) ? body.categories : []);
       setWorkerEnabled(body.workerEnabled !== false);
       if (estimateResponse.ok) {
         const estimateBody = await estimateResponse.json().catch(() => ({}));
@@ -177,6 +203,7 @@ export default function TrendsPage() {
       if (!response.ok) return;
       const body = await response.json().catch(() => ({}));
       if (Array.isArray(body.items)) setItems(body.items);
+      if (Array.isArray(body.categories)) setCategories(body.categories);
       if (body.workerEnabled === false) setWorkerEnabled(false);
     } catch {
       // A failed refresh leaves the current grid in place; the user can hit Refresh.
@@ -215,10 +242,44 @@ export default function TrendsPage() {
   }, [activeScan, latestRun, loadItems]);
 
   const latest = useMemo(
-    () => buildLatestView(items, { language, minViews, maxAgeDays, sort }),
-    [items, language, minViews, maxAgeDays, sort],
+    () => buildLatestView(items, {
+      language, minViews, maxAgeDays, sort, platform, category, region, showLowRelevance,
+    }),
+    [items, language, minViews, maxAgeDays, sort, platform, category, region, showLowRelevance],
   );
-  const shortlist = useMemo(() => buildShortlistView(items, { sort }), [items, sort]);
+  const shortlistAll = useMemo(() => buildShortlistView(items, { sort }), [items, sort]);
+  const shortlist = useMemo(
+    () => buildShortlistView(items, { sort, platform: shortlistPlatform }),
+    [items, sort, shortlistPlatform],
+  );
+  // The tab counts: reels that could be shown (not hidden) per platform, and the
+  // shortlisted reels per platform. Counts ignore the other filters on purpose.
+  const platformCounts = useMemo(
+    () => countByPlatform(visibleItems(items)),
+    [items],
+  );
+  const shortlistCounts = useMemo(
+    () => ({ ...countByPlatform(shortlistAll), all: shortlistAll.length }),
+    [shortlistAll],
+  );
+  // The category filter lists the categories the active platform's reels carry, plus
+  // every configured one, so a chip never promises an empty result by surprise.
+  const categoryOptions = useMemo(() => {
+    const seen = new Map();
+    for (const cat of categories) if (cat?.slug) seen.set(cat.slug, categoryLabel(cat.slug, categories));
+    for (const item of items) {
+      if (item.category && !seen.has(item.category)) {
+        seen.set(item.category, categoryLabel(item.category, categories));
+      }
+    }
+    return [...seen.entries()].map(([slug, label]) => ({ slug, label }));
+  }, [categories, items]);
+  const lowRelevanceCount = useMemo(
+    () => items.filter((item) => platformOf(item) === platform
+      && String(item.status || "new") !== "hidden"
+      && isLowRelevance(item)).length,
+    [items, platform],
+  );
 
   const patchItem = useCallback(async (videoId, patch) => {
     setBusyIds((prev) => new Set(prev).add(videoId));
@@ -377,6 +438,7 @@ export default function TrendsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          platform,
           resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
           resultsCap: DEFAULT_RESULTS_CAP,
         }),
@@ -428,7 +490,14 @@ export default function TrendsPage() {
 
   const activeItems = tab === TRENDS_TAB_LATEST ? latest : shortlist;
   // No sources means nothing to scan: the button offers a plain explanation instead.
-  const noSources = seedCount === 0;
+  // Sources are per platform; an older response without the per-platform counts is a
+  // TikTok-only answer, which is what `seedCount` has always meant.
+  const platformSeedCount = seedCountByPlatform
+    ? Number(seedCountByPlatform[platform]) || 0
+    : platform === "tiktok"
+      ? seedCount
+      : 0;
+  const noSources = platformSeedCount === 0;
   const scanDisabled = scanState.running || !workerEnabled || noSources || Boolean(activeScan);
   const scanTitle = !workerEnabled
     ? WORKER_OFF_MESSAGE
@@ -465,7 +534,7 @@ export default function TrendsPage() {
         <div>
           <h1 style={{ fontSize: "24px", fontWeight: "800", color: "#fff" }}>Trends</h1>
           <p className={TR.subtitle}>
-            TikTok reels worth borrowing for the shop. Scan, shortlist, replay.
+            Trending reels worth borrowing for the shop. Scan, shortlist, replay.
           </p>
         </div>
         <button
@@ -556,11 +625,25 @@ export default function TrendsPage() {
       <TrendsTabBar
         tabs={TABS.map((entry) => ({
           ...entry,
-          count: entry.id === TRENDS_TAB_SHORTLIST ? shortlist.length : undefined,
+          count: entry.id === TRENDS_TAB_SHORTLIST ? shortlistAll.length : undefined,
         }))}
         active={tab}
         onChange={setTab}
       />
+
+      {tab === TRENDS_TAB_LATEST ? (
+        <PlatformTabs active={platform} counts={platformCounts} onChange={(next) => {
+          setPlatform(next);
+          setCategory("all");
+        }} />
+      ) : (
+        <PlatformTabs
+          includeAll
+          active={shortlistPlatform}
+          counts={shortlistCounts}
+          onChange={setShortlistPlatform}
+        />
+      )}
 
       <div className={TR.toolbar} role="group" aria-label="Trend filters">
         <div className={TR.filterGroup}>
@@ -618,6 +701,51 @@ export default function TrendsPage() {
             ))}
           </select>
         </div>
+        {tab === TRENDS_TAB_LATEST ? (
+          <>
+            <div className={TR.filterGroup}>
+              <span className={TR.filterLabel}>CATEGORY</span>
+              <select
+                className={TR.select}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                aria-label="Filter by category"
+                data-testid="trends-category"
+              >
+                <option value="all">All categories</option>
+                {categoryOptions.map((option) => (
+                  <option key={option.slug} value={option.slug}>{option.label}</option>
+                ))}
+                <option value="none">Not categorised</option>
+              </select>
+            </div>
+            <div className={TR.filterGroup}>
+              <span className={TR.filterLabel}>REGION</span>
+              <div className="tr-segmented" role="group" aria-label="Region" data-testid="trends-region">
+                {REGION_FILTERS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={region === option.id}
+                    onClick={() => setRegion(option.id)}
+                    data-testid={`trends-region-${option.id}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="tr-toggle" title="Reels that barely match any category. Hidden by default, never deleted.">
+              <input
+                type="checkbox"
+                checked={showLowRelevance}
+                onChange={(event) => setShowLowRelevance(event.target.checked)}
+                data-testid="trends-show-low"
+              />
+              Show low relevance{lowRelevanceCount ? ` (${lowRelevanceCount})` : ""}
+            </label>
+          </>
+        ) : null}
         <button type="button" className={TR.ghostButton} onClick={load} disabled={loading}>
           <RefreshCw size={14} /> Refresh
         </button>
@@ -638,8 +766,10 @@ export default function TrendsPage() {
       ) : activeItems.length === 0 ? (
         <div className={TR.empty} data-testid="trends-empty">
           {tab === TRENDS_TAB_LATEST
-            ? "No trends match these filters yet. Run a scan or relax the filters."
-            : "Nothing shortlisted yet. Shortlist a reel from Latest Trends."}
+            ? `No trends match these filters yet on ${PLATFORM_LABELS[platform]}. Run a scan or relax the filters.`
+            : shortlistAll.length > 0
+              ? "Nothing shortlisted from this platform yet."
+              : "Nothing shortlisted yet. Shortlist a reel from Latest Trends."}
         </div>
       ) : tab === TRENDS_TAB_LATEST ? (
         <div className={TR.grid} data-testid="trends-grid" role="list">
@@ -649,6 +779,7 @@ export default function TrendsPage() {
               <TrendCard
                 key={item.video_id}
                 item={item}
+                categories={categories}
                 onOpenCover={() => setSelected(item)}
                 actions={(
                   <>
@@ -673,7 +804,7 @@ export default function TrendsPage() {
                     </button>
                     {item.link ? (
                       <a className={TR.smallButton} href={item.link} target="_blank" rel="noreferrer noopener">
-                        <ExternalLink size={13} /> TikTok
+                        <ExternalLink size={13} /> {PLATFORM_LABELS[platformOf(item)]}
                       </a>
                     ) : null}
                   </>
@@ -690,6 +821,7 @@ export default function TrendsPage() {
               item={item}
               busy={busyIds.has(item.video_id)}
               workerEnabled={workerEnabled}
+              categories={categories}
               onOpen={() => setSelected(item)}
               onPlay={() => setPlayerItem(item)}
               onPatch={(patch) => patchItem(item.video_id, patch).catch(() => {})}
@@ -743,7 +875,8 @@ export default function TrendsPage() {
 
       {confirmOpen ? (
         <ScanConfirmDialog
-          seedCount={seedCount}
+          platform={platform}
+          seedCount={platformSeedCount}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={runScan}
         />
@@ -765,13 +898,14 @@ export default function TrendsPage() {
   );
 }
 
-function ScanConfirmDialog({ seedCount, onCancel, onConfirm }) {
+function ScanConfirmDialog({ platform = "tiktok", seedCount, onCancel, onConfirm }) {
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onCancel);
   // With no sources the requested result count is 0, so the estimate is $0.000 — never
   // NaN, which is what `Math.min(0, cap) || cap` used to produce by falling back to
   // the full cap for a zero and quoting a price for a scan that cannot run.
   const requested = Math.min(Number(seedCount || 0) * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
   const estimate = estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
+  const isYoutube = platform === "youtube";
   return (
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
@@ -782,15 +916,24 @@ function ScanConfirmDialog({ seedCount, onCancel, onConfirm }) {
         aria-label="Confirm Trends scan"
         tabIndex={-1}
       >
-        <h2>Scan TikTok for new reels?</h2>
+        <h2>{isYoutube ? "Scan YouTube for new Shorts?" : "Scan TikTok for new reels?"}</h2>
         <p>
-          This runs the TikTok search across every active source and keeps reels from the last{" "}
-          {DEFAULT_WINDOW_DAYS} days.
+          {isYoutube
+            ? "This runs the YouTube searches and trending charts across every active source"
+            : "This runs the TikTok search across every active source"}
+          {" "}and keeps reels from the last {DEFAULT_WINDOW_DAYS} days.
         </p>
-        <p className="tr-confirm-estimate" data-testid="trends-estimate">
-          Estimated cost: <strong>${estimate.toFixed(3)}</strong>{" "}
-          <span>(estimate only; the run records the real Apify cost)</span>
-        </p>
+        {isYoutube ? (
+          <p className="tr-confirm-estimate" data-testid="trends-estimate-free">
+            Cost: <strong>$0.000</strong>{" "}
+            <span>(uses free YouTube API quota, not money)</span>
+          </p>
+        ) : (
+          <p className="tr-confirm-estimate" data-testid="trends-estimate">
+            Estimated cost: <strong>${estimate.toFixed(3)}</strong>{" "}
+            <span>(estimate only; the run records the real Apify cost)</span>
+          </p>
+        )}
         <div className="tr-confirm-actions">
           <button type="button" className={TR.ghostButton} onClick={onCancel}>Cancel</button>
           <button type="button" className={TR.scanButton} onClick={onConfirm} data-testid="trends-confirm-scan">

@@ -4,7 +4,7 @@ import { internalError } from "@/lib/apiError";
 import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { listItems, updateItem } from "@/lib/trends/items.js";
+import { listCategories, listItems, updateItem } from "@/lib/trends/items.js";
 import { withCoverUrls, withCoverUrl } from "@/lib/trends/covers.js";
 import { normalizeNote } from "@/lib/trends/format.js";
 import { FORMAT_TAGS } from "@/lib/trends/constants.js";
@@ -34,7 +34,7 @@ export async function GET(request) {
     const supabase = getServerSupabase();
     const rows = await listItems(supabase, {
       status: ALLOWED_STATUS.has(String(status || "")) ? status : undefined,
-      limit: Number(searchParams.get("limit")) || 200,
+      limit: Number(searchParams.get("limit")) || 500,
     });
     // A video save is also woken only once, at shortlist/retry time. If that
     // Fly start failed, the card stays "Saving..." for ever. Only the rows the
@@ -50,9 +50,12 @@ export async function GET(request) {
       });
     }
     const items = await withCoverUrls(rows, COVERS);
+    // Best effort: the grid works without categories (the chips just fall back to the
+    // slug), so a missing table must not fail the whole read.
+    const categories = await listCategories(supabase).catch(() => []);
     // The page reads workerEnabled to disable scan/shortlist/retry with a plain
     // message instead of offering an action this deployment cannot run yet.
-    return NextResponse.json({ items, workerEnabled: trendsWorkerEnabled() });
+    return NextResponse.json({ items, categories, workerEnabled: trendsWorkerEnabled() });
   } catch (error) {
     return internalError(error, { route: "trends/items" });
   }
