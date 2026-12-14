@@ -67,8 +67,8 @@ def test_instagram_keywords_are_single_clean_words():
         "maxResultsPerKeyword": 15,
         "maxResults": 60,
         "requireKeywordMatch": False,
-        "includeRelatedTopics": False,
-        "searchCreatorReels": False,
+        "includeRelatedTopics": True,
+        "searchCreatorReels": True,
         "includeVideoUrl": False,
     }
 
