@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSeed, deleteSeed, listSeeds, seedCounts, setSeedActive, updateSeed, listItems } from "@/lib/trends/items.js";
+import { createSeed, deleteSeed, listCategories, listSeeds, seedCounts, setSeedActive, updateSeed, listItems } from "@/lib/trends/items.js";
 import {
   kindsForPlatform,
   normalizeRegion,
@@ -32,7 +32,10 @@ export async function GET() {
     const supabase = getServerSupabase();
     const [seeds, items] = await Promise.all([listSeeds(supabase), listItems(supabase, { limit: 5000 })]);
     const counts = seedCounts(items);
+    // Best effort: the sources list works without categories (migration 068).
+    const categories = await listCategories(supabase).catch(() => []);
     return NextResponse.json({
+      categories,
       seeds: seeds.map((seed) => ({
         ...seed,
         // Counts are keyed by the normalised term, so a re-cased edit still matches.
