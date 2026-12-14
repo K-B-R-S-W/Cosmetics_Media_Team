@@ -1,12 +1,13 @@
 """Relevance of a reel to cosmetics.lk, from editable category keywords.
 
 Pure functions: no I/O, no clock. A category has include and exclude keywords
-(lower-case, edited in Settings). A reel's caption (hashtags included) and the seed
-terms that found it are matched against every active category:
+(lower-case, edited in Settings). A reel's caption (hashtags included) is matched against
+every active category. The seed term that found a reel is NOT matched: a search always
+contains its own term, so matching it would make every reel look relevant.
 
-* each distinct include keyword found adds 0.5 (two hits = full score);
-* a reel found by a seed that belongs to that category gets +0.3, because the team
-  chose that seed for the category;
+* each distinct include keyword found in the caption adds 0.5 (two hits = full score);
+* a reel found by a seed that belongs to that category gets +0.3, but only on top of
+  at least one caption hit (the seed alone never makes a reel relevant);
 * any exclude keyword multiplies that category's score by 0.3;
 * the best category wins (ties: lowest ``sort_order``).
 
@@ -52,12 +53,7 @@ def _contains(haystack: str, keyword: str) -> bool:
 
 
 def _haystack(row: dict) -> str:
-    parts = [str(row.get("caption") or "")]
-    found_by = row.get("found_by") or []
-    if isinstance(found_by, str):
-        found_by = [found_by]
-    parts.extend(str(term) for term in found_by)
-    return " ".join(parts).lower()
+    return str(row.get("caption") or "").lower()
 
 
 def score_relevance(
@@ -89,7 +85,7 @@ def score_relevance(
         excludes = _keywords(cat.get("exclude_keywords"))
         hits = [kw for kw in includes if _contains(text, kw)]
         score = HIT_WEIGHT * len(hits)
-        if slug in seed_category_set:
+        if hits and slug in seed_category_set:
             score += SEED_BONUS
         score = min(1.0, score)
         if score > 0 and any(_contains(text, kw) for kw in excludes):
