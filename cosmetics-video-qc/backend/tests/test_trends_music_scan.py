@@ -267,3 +267,18 @@ def test_upsert_gives_every_row_the_same_keys_and_an_updated_at():
     repository.upsert_music(Db(), [{"video_id": "a", "id": 5, "song": "x", "updated_at": None}, {"video_id": "b", "reel_views": 3}])
     assert {frozenset(r) for r in sent} == {frozenset({"video_id", "song", "reel_views", "updated_at"})}
     assert all(r["updated_at"] for r in sent) and all("id" not in r for r in sent)
+
+
+@pytest.fixture(autouse=True)
+def _chart_on(monkeypatch):
+    monkeypatch.setattr(music_scan, "MUSIC_INCLUDE_CHART", True)
+
+
+def test_the_official_chart_is_not_fetched_by_default(monkeypatch):
+    monkeypatch.setattr(music_scan, "MUSIC_INCLUDE_CHART", False)
+    db = FakeDb()
+    _reels(db, "original sound - mioxide", "mio", 1, original=True, views=500, sound_id="77")
+    yt = FakeYoutube()
+    result = run_music_job(db, getter=yt, now=NOW)
+    assert result["chart_songs"] == 0 and result["quota_used"] == 0
+    assert [r["video_id"] for r in db.tables["trend_music"]] == ["tiktok-sound:77"]

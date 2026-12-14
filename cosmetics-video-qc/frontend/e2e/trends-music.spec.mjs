@@ -1,6 +1,5 @@
 /**
- * Latest Music UI pass: tab order, slim rows, sounds from our reels (first), the YouTube
- * Music chart (Sri Lanka / USA), the YouTube player with a saved clip, the reel player for
+ * Latest Music UI pass: tab order, slim rows of the sounds from our reels (no public chart), the YouTube player with a saved clip, the reel player for
  * original sounds, the Background / Start / End tag, Copy name, Shortlist, and the
  * Shortlist > Reels | Music split with a type filter, at 1440 / 820 / 390.
  *
@@ -34,10 +33,11 @@ function song(overrides = {}) {
   };
 }
 
+const REEL = (views) => ({ reel_count: 1, reel_platforms: ["tiktok"], reel_video_id: "7700000000000000001", reel_platform: "tiktok", reel_views: views, sound_original: false });
 const SONGS = () => [
-  song(),
-  song({ video_id: "lk0002", title_raw: "Dinuli Damsandi | Angara Natum (අඟර නැටුම්) | Official Video", song: "Angara Natum", artist: "Dinuli Damsandi", rank_lk: 2, view_count: 1352870 }),
-  song({ video_id: "lk0003", title_raw: "PALI BAGRA - සරස්වතී ( SARASWATHI ) OFFICIAL MUSIC VIDEO a very long title that must wrap inside the card without breaking the layout at 390 pixels", song: "සරස්වතී ( SARASWATHI )", artist: "PALI BAGRA", rank_lk: 3, view_count: 694987 }),
+  song(REEL(900000)),
+  song({ video_id: "lk0002", title_raw: "Dinuli Damsandi | Angara Natum (අඟර නැටුම්) | Official Video", song: "Angara Natum", artist: "Dinuli Damsandi", rank_lk: 2, view_count: 1352870, ...REEL(800000) }),
+  song({ video_id: "lk0003", title_raw: "PALI BAGRA - සරස්වතී ( SARASWATHI ) OFFICIAL MUSIC VIDEO a very long title that must wrap inside the card without breaking the layout at 390 pixels", song: "සරස්වතී ( SARASWATHI )", artist: "PALI BAGRA", rank_lk: 3, view_count: 694987, ...REEL(700000) }),
   song({ video_id: "us0001", title_raw: "Suzuki", song: "Suzuki", artist: "Fuerza Regida", channel: "Fuerza Regida - Topic", regions: ["us"], rank_lk: null, rank_us: 1, view_count: 2285811 }),
   song({ video_id: "sn0001", source: "sound", title_raw: "Mac Miller - The Spins (Official Audio)", song: "The Spins", artist: "Mac Miller", regions: [], rank_lk: null, reel_count: 1, reel_platforms: ["tiktok"], reel_video_id: "7700000000000000001", reel_platform: "tiktok", reel_views: 70000, sound_original: false, view_count: 90000000 }),
   song({ video_id: "tiktok-sound:777", source: "sound", title_raw: "original sound - mioxide", song: "original sound - mioxide", artist: "mio", channel: null, thumbnail_url: null, link: "https://www.tiktok.com/music/original-sound-777", sound_link: "https://www.tiktok.com/music/original-sound-777", regions: [], rank_lk: null, view_count: null, reel_count: 1, reel_platforms: ["tiktok"], reel_video_id: "7700000000000000009", reel_platform: "tiktok", reel_views: 2100000, sound_original: true }),
@@ -108,13 +108,12 @@ async function mock(page, { songs = SONGS(), run = null, musicStatus = 200, musi
   return state;
 }
 
-async function openMusic(page, { chart = false } = {}) {
+async function openMusic(page) {
   await page.goto("/trends");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   await expect(page.getByTestId("trends-scan-button")).toBeVisible();
   await page.getByRole("tab", { name: /Latest Music/ }).click();
   await expect(page.getByTestId("music-tab")).toBeVisible();
-  if (chart) await page.getByTestId("music-source-chart").click();
 }
 
 const shot = (page, name) => page.screenshot({ path: `test-results/screens/trends-music/${name}.png`, animations: "disabled", fullPage: true });
@@ -139,39 +138,23 @@ test.describe("Trends Latest Music", () => {
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
-  test("opens on the sounds from our reels (best reel first), then the ranked chart per region", async ({ page }) => {
+  test("shows only the sounds of our reels, best reel first, and no public chart", async ({ page }) => {
     const state = await mock(page);
     await openMusic(page);
     const cards = page.getByTestId("music-grid").getByRole("listitem");
-    // reel sounds first, ordered by the best reel's views
-    await expect(page.getByTestId("music-source-reels")).toHaveAttribute("aria-pressed", "true");
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(6);
     await expect(cards.nth(0)).toContainText("original sound - mioxide - mio");
     await expect(cards.nth(0).getByTestId("music-reels")).toHaveText("2.1M views on TikTok");
     await expect(cards.nth(0)).toContainText("Original sound on TikTok");
-    await expect(cards.nth(1)).toContainText("The Spins - Mac Miller");
-    await expect(cards.nth(2)).toContainText("Original audio - kacishiers");
+    await expect(cards.nth(1)).toContainText("Sing Along - FA FA FA");
+    await expect(cards.nth(1)).toContainText("Operation Mole"); // the raw YouTube title stays visible
+    await expect(cards.nth(5)).toContainText("Original audio - kacishiers");
+    // a chart-only song (no reel) is not listed, and there is no chart or region switch
+    await expect(page.getByTestId("music-card-us0001")).toHaveCount(0);
+    await expect(page.getByTestId("music-source")).toHaveCount(0);
     await expect(page.getByTestId("music-region")).toHaveCount(0);
-
-    await page.getByTestId("music-source-chart").click();
-    await expect(cards).toHaveCount(3);
-    await expect(cards.nth(0)).toContainText("Sing Along - FA FA FA");
-    await expect(cards.nth(0).getByTestId("music-rank")).toHaveText("#1 Sri Lanka");
-    await expect(cards.nth(1)).toContainText("Angara Natum - Dinuli Damsandi");
-    // the raw YouTube title stays visible so the team can judge the match
-    await expect(cards.nth(0)).toContainText("Operation Mole");
-    await page.getByTestId("music-region-us").click();
-    await expect(cards).toHaveCount(1);
-    await expect(cards.first()).toContainText("Suzuki - Fuerza Regida");
-    await expect(cards.first().getByTestId("music-rank")).toHaveText("#1 USA");
-    expect(state.failures, state.failures.join("\n")).toEqual([]);
-  });
-
-  test("with no reel sounds the tab opens on the chart", async ({ page }) => {
-    const state = await mock(page, { songs: SONGS().slice(0, 4) });
-    await openMusic(page);
-    await expect(page.getByTestId("music-source-chart")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("music-grid").getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: /^Chart/ })).toHaveCount(0);
+    await expect(page.getByTestId("music-rank")).toHaveCount(0);
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
@@ -192,7 +175,7 @@ test.describe("Trends Latest Music", () => {
 
   test("a song's clip: bad times are refused, a good clip is saved and plays only that part", async ({ page }) => {
     const state = await mock(page);
-    await openMusic(page, { chart: true });
+    await openMusic(page);
     await page.getByTestId("music-play-lk0001").click();
     await expect(page.getByTestId("music-embed")).not.toHaveAttribute("src", /start=/);
     await page.getByTestId("music-clip-start").fill("1:00");
@@ -226,7 +209,7 @@ test.describe("Trends Latest Music", () => {
 
   test("tag a sound Background / Start / End, shortlist it, and filter the Shortlist by type", async ({ page }) => {
     const state = await mock(page);
-    await openMusic(page, { chart: true });
+    await openMusic(page);
     await page.getByTestId("music-play-lk0001").click();
     await page.getByTestId("music-type-end").click();
     await expect(page.getByTestId("music-type-end")).toHaveAttribute("aria-pressed", "true");
@@ -259,7 +242,7 @@ test.describe("Trends Latest Music", () => {
 
   test("Play opens YouTube's player (no download anywhere) and Escape closes it", async ({ page }) => {
     const state = await mock(page);
-    await openMusic(page, { chart: true });
+    await openMusic(page);
     await page.getByTestId("music-play-lk0001").click();
     const embed = page.getByTestId("music-embed");
     await expect(embed).toBeVisible();
@@ -275,7 +258,7 @@ test.describe("Trends Latest Music", () => {
   test("Copy name puts Song - Artist on the clipboard", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const state = await mock(page);
-    await openMusic(page, { chart: true });
+    await openMusic(page);
     await page.getByTestId("music-card-lk0001").getByTestId("music-copy").click();
     await expect(page.getByTestId("music-card-lk0001").getByTestId("music-copy")).toHaveText(/Copied/);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Sing Along - FA FA FA");
@@ -284,7 +267,7 @@ test.describe("Trends Latest Music", () => {
 
   test("Shortlist a song, see it under Shortlist > Music, then remove it with a confirm", async ({ page }) => {
     const state = await mock(page);
-    await openMusic(page, { chart: true });
+    await openMusic(page);
     await page.getByTestId("music-card-lk0002").getByTestId("music-shortlist").click();
     await expect(page.getByTestId("music-card-lk0002").getByTestId("music-shortlisted")).toBeDisabled();
     expect(state.posts.shortlist).toEqual(["lk0002"]);
@@ -320,7 +303,7 @@ test.describe("Trends Latest Music", () => {
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
-  test("stale or empty music asks for one refresh and shows it refreshing", async ({ page }) => {
+  test("opening the tab with no data asks for one refresh and shows it refreshing", async ({ page }) => {
     const state = await mock(page, { songs: [] });
     await openMusic(page);
     await expect(page.getByTestId("music-refresh")).toBeDisabled();
@@ -331,12 +314,23 @@ test.describe("Trends Latest Music", () => {
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
-  test("fresh music does not refresh by itself", async ({ page }) => {
-    const state = await mock(page);
+  test("opening the tab refreshes when the last refresh is older than 10 minutes", async ({ page }) => {
+    const state = await mock(page, { run: { id: "r0", status: "success", started_at: iso(0.5), finished_at: iso(0.5), error_msg: null } });
+    await openMusic(page);
+    await expect.poll(() => state.posts.refresh).toBe(1);
+    await expect(page.getByTestId("music-updated")).toHaveText(/Refreshing/);
+    expect(state.failures, state.failures.join("\n")).toEqual([]);
+  });
+
+  test("opening the tab right after a refresh does not queue another", async ({ page }) => {
+    const state = await mock(page, { run: { id: "r0", status: "success", started_at: iso(0.03), finished_at: iso(0.03), error_msg: null } });
     await openMusic(page);
     await expect(page.getByTestId("music-updated")).toHaveText(/Updated 1 h ago/);
     await page.waitForTimeout(400);
     expect(state.posts.refresh).toBe(0);
+    // the manual button still works
+    await page.getByTestId("music-refresh").click();
+    await expect.poll(() => state.posts.refresh).toBe(1);
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
@@ -373,10 +367,6 @@ for (const size of WIDTHS) {
       await noHorizontalOverflow(page, "reel player");
       await shot(page, `player-reel-${size.name}`);
       await page.keyboard.press("Escape");
-
-      await page.getByTestId("music-source-chart").click();
-      await noHorizontalOverflow(page, "chart list");
-      await shot(page, `music-chart-${size.name}`);
 
       await page.getByTestId("music-play-lk0003").click();
       await expect(page.getByTestId("music-embed")).toBeVisible();

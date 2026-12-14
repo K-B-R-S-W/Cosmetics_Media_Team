@@ -16,6 +16,8 @@ export const SHORTLIST_KIND_MUSIC = "music";
 
 // --- Latest Music (mirrors backend/trends/constants.py; tests/trendsMusic.test.mjs) ---
 export const MUSIC_STALE_HOURS = 12;
+// Opening Latest Music refreshes the sounds unless the last refresh was this recent.
+export const MUSIC_AUTO_REFRESH_MINUTES = 10;
 export const MUSIC_STATUS_NEW = "new";
 export const MUSIC_STATUS_SHORTLISTED = "shortlisted";
 /** Region keys the chart covers; "Global" is the US list in YouTube's API, so it is USA. */

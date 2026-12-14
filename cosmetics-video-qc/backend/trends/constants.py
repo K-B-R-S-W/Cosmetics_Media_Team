@@ -235,6 +235,9 @@ MUSIC_SOURCE_SOUND = "sound"
 MUSIC_SOURCES = (MUSIC_SOURCE_CHART, MUSIC_SOURCE_SOUND)
 # region key -> YouTube regionCode. "Global" is the US list in the API, so it is "usa".
 MUSIC_REGIONS = {"lk": "LK", "us": "US"}
+# The official YouTube chart is not shown in the app (the team wants sounds from the reels
+# they scan, not a copy of the public chart), so the job skips it and saves the quota.
+MUSIC_INCLUDE_CHART = False
 MUSIC_RESULTS_PER_REGION = 25
 # search.list costs 100 units, so each run matches at most this many NEW sounds; the
 # match cache means a sound is never searched twice.

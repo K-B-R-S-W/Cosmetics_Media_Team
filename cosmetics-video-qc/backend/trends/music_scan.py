@@ -25,6 +25,7 @@ from trends import repository
 from trends.constants import (
     MUSIC_CATEGORY_ID,
     MUSIC_MAX_SOUND_SEARCHES,
+    MUSIC_INCLUDE_CHART,
     MUSIC_MAX_REEL_SOUNDS,
     MUSIC_QUOTA_CAP,
     MUSIC_REGIONS,
@@ -358,7 +359,7 @@ def run_music_job(
     getter: Getter | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """Refresh the chart and the matched sounds. Free quota only; raises only when YouTube
+    """Refresh the sounds of our scanned reels (and the chart when MUSIC_INCLUDE_CHART). Free quota only; raises only when YouTube
     cannot be used at all (no key, quota used up before the chart loaded)."""
     now = now or datetime.now(timezone.utc)
     key = _api_key()
@@ -367,7 +368,7 @@ def run_music_job(
     client = _Client(key, getter or _default_getter, MUSIC_QUOTA_CAP)
     notes: list[str] = []
 
-    chart = chart_rows(client, now=now, notes=notes)
+    chart = chart_rows(client, now=now, notes=notes) if MUSIC_INCLUDE_CHART else {}
 
     items: list[dict] = []
     try:
@@ -405,7 +406,7 @@ def run_music_job(
     # no longer claim a region or rank.
     stale: list[dict] = []
     try:
-        for row in repository.list_music(db, limit=1000):
+        for row in (repository.list_music(db, limit=1000) if MUSIC_INCLUDE_CHART else []):
             if row.get("regions") and row["video_id"] not in chart:
                 stale.append(
                     {
