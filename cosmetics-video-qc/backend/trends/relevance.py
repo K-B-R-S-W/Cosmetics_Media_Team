@@ -48,8 +48,21 @@ def _contains(haystack: str, keyword: str) -> bool:
     """Whole-word match, so 'spf' does not match inside another word.
 
     A hashtag matches too: '#skincare' has a non-word '#' before 'skincare'.
+
+    A keyword in another script (Sinhala, Tamil) is matched as plain text: those
+    languages add endings to a word (the Sinhala for "skin" becomes "to the skin" or
+    "of the skin"), so a whole-word rule would miss almost every real caption. The
+    keyword list is what keeps that safe: use specific words, not short common ones.
     """
-    return re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", haystack) is not None
+    if not keyword.isascii():
+        return keyword in haystack
+    if re.search(rf"(?<!\w){re.escape(keyword)}(?!\w)", haystack) is not None:
+        return True
+    # Hashtags glue words together (#professionalskincare, #skincareroutine): a one-word
+    # keyword counts when it sits inside a hashtag.
+    if " " not in keyword and "-" not in keyword:
+        return re.search(rf"#\w*{re.escape(keyword)}\w*", haystack) is not None
+    return False
 
 
 def _haystack(row: dict) -> str:

@@ -50,8 +50,11 @@ def build_instagram_input(
         "maxResultsPerKeyword": int(results_per_seed),
         "maxResults": int(results_cap),
         "requireKeywordMatch": False,
-        "includeRelatedTopics": False,
-        "searchCreatorReels": False,
+        # A topic holds only about 45 reels, and "last 30 days" removes most of them: with
+        # these two off, 6 sources returned 18 reels in total (measured). On, the same
+        # sources fill their limit (60 of 60 in a test), at under a cent per ten reels.
+        "includeRelatedTopics": True,
+        "searchCreatorReels": True,
         "includeVideoUrl": False,
     }
     if window_days:
