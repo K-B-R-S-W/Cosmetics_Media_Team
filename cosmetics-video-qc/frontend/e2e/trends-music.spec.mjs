@@ -156,6 +156,21 @@ test.describe("Trends Latest Music", () => {
     expect(state.failures, state.failures.join("\n")).toEqual([]);
   });
 
+  test("a song can be watched as the reel that uses it, then back to the YouTube song", async ({ page }) => {
+    const state = await mock(page);
+    await openMusic(page);
+    await page.getByTestId("music-play-lk0001").click();
+    await expect(page.getByTestId("music-embed")).toBeVisible();
+    await expect(page.getByTestId("music-reel-embed")).toHaveCount(0);
+    await page.getByTestId("music-view-reel").click();
+    await expect(page.getByTestId("music-reel-embed")).toHaveAttribute("src", /tiktok\.com\/embed\/v2\/7700000000000000001$/);
+    await expect(page.getByTestId("music-embed")).toHaveCount(0);
+    await expect(page.getByTestId("music-dialog-name")).toHaveText("Sing Along - FA FA FA"); // the searchable name stays
+    await page.getByTestId("music-view-song").click();
+    await expect(page.getByTestId("music-embed")).toBeVisible();
+    expect(state.failures, state.failures.join("\n")).toEqual([]);
+  });
+
   test("a song's clip: bad times are refused, a good clip is saved and plays only that part", async ({ page }) => {
     const state = await mock(page);
     await openMusic(page);
@@ -348,6 +363,11 @@ for (const size of WIDTHS) {
       await page.getByTestId("music-play-lk0003").click();
       await expect(page.getByTestId("music-embed")).toBeVisible();
       await noHorizontalOverflow(page, "player");
+      await page.getByTestId("music-view-reel").click();
+      await expect(page.getByTestId("music-reel-embed")).toBeVisible();
+      await noHorizontalOverflow(page, "reel view");
+      await shot(page, `player-reel-${size.name}`);
+      await page.getByTestId("music-view-song").click();
       const box = await page.getByRole("dialog").boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);

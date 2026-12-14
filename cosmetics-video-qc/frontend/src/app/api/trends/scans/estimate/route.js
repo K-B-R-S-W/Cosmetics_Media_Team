@@ -6,7 +6,7 @@ import { listSeeds } from "@/lib/trends/items.js";
 import { seedPlatform } from "@/lib/trends/seeds.js";
 import {
   SCANNABLE_PLATFORMS,
-  DEFAULT_RESULTS_CAP,
+  platformResultsCap,
   estimatedScanCost,
   platformCostPerResult,
   platformResultsPerSeed,
@@ -28,13 +28,13 @@ export async function GET(request) {
       (seed) => seed.is_active && seedPlatform(seed) === platform,
     );
     const perSeed = platformResultsPerSeed(platform);
-    const requested = Math.min(seeds.length * perSeed, DEFAULT_RESULTS_CAP);
+    const requested = Math.min(seeds.length * perSeed, platformResultsCap(platform));
     if (platform === "youtube") {
       return NextResponse.json({
         platform,
         seedCount: seeds.length,
         resultsPerSeed: perSeed,
-        resultsCap: DEFAULT_RESULTS_CAP,
+        resultsCap: platformResultsCap(platform),
         requestedResults: requested,
         costPerResultUsd: 0,
         estimatedCostUsd: 0,
@@ -46,7 +46,7 @@ export async function GET(request) {
       platform,
       seedCount: seeds.length,
       resultsPerSeed: perSeed,
-      resultsCap: DEFAULT_RESULTS_CAP,
+      resultsCap: platformResultsCap(platform),
       requestedResults: requested,
       costPerResultUsd: platformCostPerResult(platform),
       estimatedCostUsd: estimatedScanCost(requested, platformCostPerResult(platform)),

@@ -138,13 +138,17 @@ export default function MusicPlayerDialog({ row, onClose, onShortlist, onSaveSet
   const { panelRef, onOverlayClick } = useTrendsDialog(true, onClose);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState(null);
+  const [view, setView] = useState("song"); // "song" (YouTube) or "reel" (a reel using it)
   const shortlisted = isShortlistedSong(row);
   const reelOnly = isReelOnly(row);
+  const hasReelToShow = Boolean(row.reel_video_id);
+  const showReel = reelOnly || (view === "reel" && hasReelToShow);
   const src = reelOnly ? null : musicEmbedUrl(row.video_id, row);
   const platform = PLATFORM_LABELS[row.reel_platform] || "reel";
 
   useEffect(() => {
     setActionError(null);
+    setView("song");
   }, [row.video_id]);
 
   async function toggle() {
@@ -172,7 +176,7 @@ export default function MusicPlayerDialog({ row, onClose, onShortlist, onSaveSet
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
         ref={panelRef}
-        className={`${TR.modalPanel} tr-music-dialog${reelOnly ? " tr-music-dialog-reel" : ""}`}
+        className={`${TR.modalPanel} tr-music-dialog${showReel ? " tr-music-dialog-reel" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={songLabel(row) || "Song"}
@@ -181,7 +185,7 @@ export default function MusicPlayerDialog({ row, onClose, onShortlist, onSaveSet
         <button type="button" className={TR.modalClose} onClick={onClose} aria-label="Close">
           <X size={18} />
         </button>
-        {reelOnly ? (
+        {showReel ? (
           <ReelStage row={row} />
         ) : (
           <div className="tr-music-stage">
@@ -213,6 +217,20 @@ export default function MusicPlayerDialog({ row, onClose, onShortlist, onSaveSet
             {!reelOnly && row.view_count ? <span className={TR.chip}>{formatCount(row.view_count)} views</span> : null}
             {hasClip(row) ? <span className={TR.chip} data-testid="music-dialog-clip">{clipText(row)}</span> : null}
           </div>
+
+          {!reelOnly && hasReelToShow ? (
+            <div className="tr-music-type" data-testid="music-view-picker">
+              <span className={TR.filterLabel}>WATCH</span>
+              <div className="tr-segmented" role="group" aria-label="What to play">
+                <button type="button" aria-pressed={view === "song"} onClick={() => setView("song")} data-testid="music-view-song">
+                  The song
+                </button>
+                <button type="button" aria-pressed={view === "reel"} onClick={() => setView("reel")} data-testid="music-view-reel">
+                  The {platform} reel using it
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="tr-music-type" data-testid="music-type-picker">
             <span className={TR.filterLabel}>USE AS</span>

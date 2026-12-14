@@ -27,6 +27,12 @@ SUBTITLES_OPTION = "NEVER_DOWNLOAD_SUBTITLES"
 DEFAULT_RESULTS_PER_SEED = 15
 DEFAULT_RESULTS_CAP = 120
 DEFAULT_SPEND_CAP_USD = 1.0
+# Bigger pools for the two platforms whose reels carry the sound they use, so Latest Music
+# finds more named songs. TikTok stays under the $1 spend cap (160 x $0.006 = $0.96);
+# Instagram is about ten times cheaper per reel (240 x $0.00065 = $0.16).
+TIKTOK_RESULTS_PER_SEED = 20
+TIKTOK_RESULTS_CAP = 160
+INSTAGRAM_RESULTS_CAP = 240
 
 # The worker's process-level HardDeadline for ONE Trends job (worker.runner
 # `run_scan_timeout`). A scan killed at this point leaves its trend_runs row
@@ -177,7 +183,7 @@ YOUTUBE_REQUEST_TIMEOUT_SEC = 15
 # reels are ranked on engagement and use a longer window.
 INSTAGRAM_ACTOR_ID = "deepmine/instagram-reels-search"
 FACEBOOK_ACTOR_ID = "apify/facebook-search-scraper"
-INSTAGRAM_RESULTS_PER_SEED = 15
+INSTAGRAM_RESULTS_PER_SEED = 40
 FACEBOOK_RESULTS_PER_SEED = 10
 # Dollars per result, used only for the estimate shown before a scan and the cap.
 INSTAGRAM_COST_PER_RESULT_USD = 0.00065

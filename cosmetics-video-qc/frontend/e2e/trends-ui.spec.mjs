@@ -744,7 +744,7 @@ test.describe("Trends UI", () => {
     await page.getByTestId("trends-scan-button").click();
     const dialog = page.getByRole("dialog", { name: /Confirm Trends scan/ });
     await expect(dialog).toBeVisible();
-    await expect(page.getByTestId("trends-estimate")).toContainText("$0.720");
+    await expect(page.getByTestId("trends-estimate")).toContainText("$0.960");
     await expect(page.getByTestId("trends-estimate")).toContainText("estimate only");
     await page.screenshot({ path: "test-results/screens/trends/scan-confirm.png", animations: "disabled" });
     await page.getByRole("button", { name: "Cancel" }).click();

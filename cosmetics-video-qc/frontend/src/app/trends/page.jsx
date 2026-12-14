@@ -34,7 +34,6 @@ import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
 import {
   DEFAULT_MIN_VIEWS,
-  DEFAULT_RESULTS_CAP,
   FACEBOOK_WINDOW_DAYS,
   ageOptionsFor,
   defaultAgeFor,
@@ -53,6 +52,7 @@ import {
   SCAN_PROGRESS_POLL_MS,
   estimatedScanCost,
   platformCostPerResult,
+  platformResultsCap,
   platformResultsPerSeed,
 } from "@/lib/trends/constants.js";
 import {
@@ -470,7 +470,7 @@ export default function TrendsPage() {
         body: JSON.stringify({
           platform,
           resultsPerSeed: platformResultsPerSeed(platform),
-          resultsCap: DEFAULT_RESULTS_CAP,
+          resultsCap: platformResultsCap(platform),
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -961,7 +961,7 @@ function ScanConfirmDialog({ platform = "tiktok", seedCount, onCancel, onConfirm
   // With no sources the requested result count is 0, so the estimate is $0.000 — never
   // NaN, which is what `Math.min(0, cap) || cap` used to produce by falling back to
   // the full cap for a zero and quoting a price for a scan that cannot run.
-  const requested = Math.min(Number(seedCount || 0) * platformResultsPerSeed(platform), DEFAULT_RESULTS_CAP);
+  const requested = Math.min(Number(seedCount || 0) * platformResultsPerSeed(platform), platformResultsCap(platform));
   const estimate = estimatedScanCost(requested, platformCostPerResult(platform));
   const isYoutube = platform === "youtube";
   const platformLabel = PLATFORM_LABELS[platform] || "TikTok";
