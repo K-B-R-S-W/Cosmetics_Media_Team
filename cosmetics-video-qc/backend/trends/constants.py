@@ -151,6 +151,18 @@ SEED_KINDS_BY_PLATFORM = {
 # video_id index can never clash across platforms.
 VIDEO_ID_SEPARATOR = ":"
 
+# ------------------------------------------------------------------ YouTube ---
+# Official YouTube Data API v3. No Apify spend; the cost is API quota (10,000 free
+# units a day, shared with the competitor channel-stat calls).
+YOUTUBE_SEARCH_QUOTA_UNITS = 100  # search.list
+YOUTUBE_LIST_QUOTA_UNITS = 1  # videos.list / channels.list
+# One scan stops asking for more once it has used this much, and keeps what it has.
+YOUTUBE_SCAN_QUOTA_CAP = 1500
+YOUTUBE_MAX_RESULTS = 50
+# A Short can be up to 3 minutes; the API has no Shorts flag, so duration decides.
+YOUTUBE_SHORTS_MAX_SEC = 180
+YOUTUBE_REQUEST_TIMEOUT_SEC = 15
+
 # ------------------------------------------------------------ relevance + score ---
 # Reels scoring below this are FLAGGED low-relevance (hidden behind a toggle in the
 # grid), never dropped. None means "not scored" (old rows) and is never low.

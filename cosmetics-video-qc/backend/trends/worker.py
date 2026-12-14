@@ -28,10 +28,11 @@ from trends.constants import (
     DEFAULT_WINDOW_DAYS,
     SAVE_BATCH_SIZE,
     SAVING_BUDGET_SEC,
+    VIDEO_ID_SEPARATOR,
     cost_per_result_usd as default_cost_per_result_usd,
 )
 from trends.covers import COVER_TIMEOUT_SEC, cache_cover
-from trends.normalise import normalise_item
+from trends.normalise import normalise_item, normalise_youtube_item
 from trends.progress import (
     PHASE_DONE,
     PHASE_SAVING,
@@ -40,6 +41,7 @@ from trends.progress import (
     ScanProgress,
 )
 from trends.scoring import merge_first_seen, score_scan
+from trends.youtube_scan import YoutubeKeyMissing, run_youtube_scan
 from trends.video_save import (
     delete_video_object,
     download_video,
@@ -68,10 +70,11 @@ def run_scan_job(
     cost_per_result_usd: float | None = None,
     requester: str | None = None,
     caller: Callable[..., list[dict]] | None = None,
+    youtube_getter: Callable[..., Any] | None = None,
     cover_store: Callable[[str, str | None], str | None] | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """One capped scan.
+    """One capped scan of ONE platform (TikTok via Apify, YouTube via the Data API).
 
     Two entry points share this function:
 
@@ -110,10 +113,15 @@ def run_scan_job(
             results_per_seed=results_per_seed,
             results_cap=results_cap,
             spend_cap_usd=spend_cap_usd,
+            # YouTube spends API quota, not dollars.
             cost_per_result_usd=(
-                cost_per_result_usd
-                if cost_per_result_usd is not None
-                else default_cost_per_result_usd()
+                0.0
+                if platform == "youtube"
+                else (
+                    cost_per_result_usd
+                    if cost_per_result_usd is not None
+                    else default_cost_per_result_usd()
+                )
             ),
         )
         if not plan.within_budget():
@@ -158,11 +166,26 @@ def run_scan_job(
     started_at = time.monotonic()
 
     try:
-        result = run_scan(
-            plan,
-            caller=caller,
-            on_phase=progress.update,
-        )
+        if platform == "youtube":
+            normalise = normalise_youtube_item
+            try:
+                result = run_youtube_scan(
+                    plan,
+                    seeds,
+                    getter=youtube_getter,
+                    now=now,
+                    window_days=window_days,
+                    on_phase=progress.update,
+                )
+            except YoutubeKeyMissing as exc:
+                raise TrendsError("YouTube is not configured (YOUTUBE_API_KEY).") from exc
+        else:
+            normalise = normalise_item
+            result = run_scan(
+                plan,
+                caller=caller,
+                on_phase=progress.update,
+            )
         raw_items = result.get("items") or []
         run_meta = result.get("run_meta") or {}
 
@@ -172,7 +195,7 @@ def run_scan_job(
             (
                 row
                 for row in (
-                    normalise_item(item, found_by=_found_by(item, plan.seeds), now=now)
+                    normalise(item, found_by=_found_by(item, plan.seeds), now=now)
                     for item in raw_items
                 )
                 if row
@@ -672,6 +695,10 @@ def save_video_job(
 ) -> dict:
     """Download and store the playable copy, then set ``video_status``."""
     now = now or datetime.now(timezone.utc)
+    if VIDEO_ID_SEPARATOR in video_id:
+        # A namespaced id ("youtube:<id>") is played from the platform's own embed:
+        # there is nothing to download, store or pay for.
+        return {"ok": True, "skipped": "embed", "cost_usd": None}
     result = download_video(
         video_url,
         caller=video_caller,

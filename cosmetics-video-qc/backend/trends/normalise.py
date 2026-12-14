@@ -268,6 +268,93 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
     }
 
 
+_ISO_DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def youtube_duration_sec(value: Any) -> float | None:
+    """ISO-8601 'PT1M5S' -> 65.0. None when it cannot be read (never guessed)."""
+    match = _ISO_DURATION_RE.match(_text(value))
+    if not match or not any(match.groups()):
+        return None
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    return float(hours * 3600 + minutes * 60 + seconds)
+
+
+def _youtube_cover(snippet: dict) -> str | None:
+    thumbs = snippet.get("thumbnails") if isinstance(snippet.get("thumbnails"), dict) else {}
+    for size in ("maxres", "standard", "high", "medium", "default"):
+        url = _text((thumbs.get(size) or {}).get("url")) if isinstance(thumbs.get(size), dict) else ""
+        if url.startswith("http"):
+            return url
+    return None
+
+
+def normalise_youtube_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
+    """One YouTube ``videos.list`` resource (plus ``channelSubscribers``) as a row.
+
+    Returns None for anything that is not a usable Short: no id, a live or upcoming
+    broadcast, an unreadable duration, or longer than YOUTUBE_SHORTS_MAX_SEC. The
+    ``video_id`` is namespaced ("youtube:<id>") so the one unique video_id index can
+    never clash with a TikTok id. YouTube gives no share count, so ``shares`` stays 0
+    and the UI does not show a share rate for it.
+    """
+    from trends.constants import VIDEO_ID_SEPARATOR, YOUTUBE_SHORTS_MAX_SEC
+
+    if not isinstance(item, dict) or _text(item.get(ERROR_CODE_KEY)):
+        return None
+    raw_id = _text(item.get("id"))
+    if not raw_id:
+        return None
+    snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+    stats = item.get("statistics") if isinstance(item.get("statistics"), dict) else {}
+    details = item.get("contentDetails") if isinstance(item.get("contentDetails"), dict) else {}
+
+    if _text(snippet.get("liveBroadcastContent")) not in ("", "none"):
+        return None
+    length = youtube_duration_sec(details.get("duration"))
+    if length is None or length <= 0 or length > YOUTUBE_SHORTS_MAX_SEC:
+        return None
+
+    published = _text(snippet.get("publishedAt"))
+    posted = None
+    if published:
+        try:
+            posted = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(
+                timezone.utc
+            )
+        except ValueError:
+            posted = None
+
+    title = _text(snippet.get("title"))
+    tags = snippet.get("tags") if isinstance(snippet.get("tags"), list) else []
+    hashtags = " ".join(f"#{_text(tag).replace(' ', '')}" for tag in tags[:6] if _text(tag))
+    caption = " ".join(part for part in (title, hashtags) if part) or None
+
+    language = _text(snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")).lower()
+    return {
+        "video_id": f"youtube{VIDEO_ID_SEPARATOR}{raw_id}",
+        "link": f"https://www.youtube.com/shorts/{raw_id}",
+        "creator_name": _text(snippet.get("channelTitle")) or None,
+        "creator_followers": _int(item.get("channelSubscribers")) or None,
+        "views": _int(stats.get("viewCount")),
+        "likes": _int(stats.get("likeCount")),
+        "comments": _int(stats.get("commentCount")),
+        "shares": 0,
+        "saves": 0,
+        "length_sec": length,
+        "posted_at": posted.isoformat() if posted else None,
+        "caption": caption,
+        "language": language.split("-")[0] or None,
+        "country": None,
+        "is_ad": False,
+        "cover_url": _youtube_cover(snippet),
+        "video_url": None,
+        "found_by": [found_by] if found_by else [],
+        "first_seen_at": now.isoformat(),
+        "last_seen_at": now.isoformat(),
+    }
+
+
 def should_keep(row: dict, *, now: datetime, window_days: int, min_views: int) -> tuple[bool, str]:
     """Filter decision plus a short reason used for the run's counters/logs."""
     if row.get("is_ad"):
@@ -297,6 +384,8 @@ __all__ = [
     "is_video_item",
     "language_of",
     "normalise_item",
+    "normalise_youtube_item",
+    "youtube_duration_sec",
     "posted_at",
     "should_keep",
     "video_id_of",
