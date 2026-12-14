@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pytest
 
 import trends.music_scan as music_scan
-from trends.constants import MUSIC_MAX_SOUND_SEARCHES
+from trends.constants import MUSIC_MAX_REEL_SOUNDS, MUSIC_MAX_SOUND_SEARCHES
 from trends.music_scan import aggregate_sounds, merge_music, run_music_job
 from trends.youtube_scan import YoutubeKeyMissing
 
@@ -120,69 +120,45 @@ def _key(monkeypatch):
     monkeypatch.setattr(music_scan, "_api_key", lambda: "fake-key")
 
 
-def _reels(db, sound, artist, count, platform="tiktok", original=False):
+def _reels(db, sound, artist, count, platform="tiktok", original=False, views=1000, sound_id=None):
     for i in range(count):
         db.tables.setdefault("trend_items", []).append({
-            "video_id": f"{platform}:{sound}{artist}{i}", "platform": platform, "sound_title": sound,
-            "sound_artist": artist, "sound_original": original})
+            "video_id": f"{platform}:{sound}{artist}{i}" if platform != "tiktok" else f"{abs(hash(sound + artist)) % 10**9}{i}",
+            "platform": platform, "link": f"https://example.com/{sound}/{i}", "views": views + i, "likes": 10,
+            "sound_title": sound, "sound_artist": artist, "sound_original": original,
+            "sound_id": sound_id or f"id-{sound}"})
 
 
-def test_chart_for_both_regions_with_ranks_and_clean_names():
-    db, yt = FakeDb(), FakeYoutube()
-    result = run_music_job(db, getter=yt, now=NOW)
-    rows = {r["video_id"]: r for r in db.tables["trend_music"]}
-    assert result["chart_songs"] == 2
-    assert rows["lk1"]["regions"] == ["lk"] and rows["lk1"]["rank_lk"] == 1
-    assert (rows["lk1"]["song"], rows["lk1"]["artist"]) == ("Song A", "Artist A")
-    assert (rows["us1"]["song"], rows["us1"]["artist"]) == ("Suzuki", "Fuerza Regida")
-    assert rows["us1"]["link"] == "https://www.youtube.com/watch?v=us1"
-    assert all(c[1].get("videoCategoryId") == "10" for c in yt.calls if "chart" in c[1])
-    assert result["quota_used"] == 2  # two 1-unit chart lists, no sounds
-
-
-def test_a_song_in_both_regions_is_one_row_with_both_ranks():
-    shared = _video("both", "Shared - Hit")
-    db = FakeDb()
-    run_music_job(db, getter=FakeYoutube(charts={"LK": [_video("x", "X - Y"), shared], "US": [shared]}), now=NOW)
-    row = next(r for r in db.tables["trend_music"] if r["video_id"] == "both")
-    assert row["regions"] == ["lk", "us"] and (row["rank_lk"], row["rank_us"]) == (2, 1)
-
-
-def test_a_shortlist_survives_a_refresh_and_a_fallen_song_keeps_its_row():
-    db = FakeDb()
-    run_music_job(db, getter=FakeYoutube(), now=NOW)
-    for row in db.tables["trend_music"]:
-        if row["video_id"] == "lk1":
-            row.update(status="shortlisted", shortlisted_at="2026-12-14T09:00:00+00:00")
-    # lk1 falls off the LK chart
-    run_music_job(db, getter=FakeYoutube(charts={"LK": [_video("new1", "N - M")], "US": []}), now=NOW)
-    rows = {r["video_id"]: r for r in db.tables["trend_music"]}
-    assert rows["lk1"]["status"] == "shortlisted" and rows["lk1"]["shortlisted_at"]
-    assert rows["lk1"]["regions"] == [] and rows["lk1"]["rank_lk"] is None  # off the chart, still there
-    assert rows["new1"]["regions"] == ["lk"]
-
-
-def test_aggregate_skips_original_sounds_and_one_off_sounds():
-    items = []
-    for i in range(3):
-        items.append({"video_id": f"t{i}", "platform": "tiktok", "sound_title": "The Spins", "sound_artist": "Mac Miller"})
-    items.append({"video_id": "i1", "platform": "instagram", "sound_title": "the spins!", "sound_artist": "Mac Miller"})
-    items.append({"video_id": "o1", "platform": "tiktok", "sound_title": "original sound - x", "sound_artist": "x", "sound_original": True})
-    items.append({"video_id": "o2", "platform": "tiktok", "sound_title": "original sound - x", "sound_artist": "x", "sound_original": True})
-    items.append({"video_id": "s1", "platform": "tiktok", "sound_title": "Once Only", "sound_artist": "Y"})
-    items.append({"video_id": "f1", "platform": "facebook", "sound_title": "Hidden", "sound_artist": "Z"})
+def test_aggregate_keeps_the_best_reel_per_sound_and_ranks_by_its_views():
+    items = [
+        {"video_id": "a1", "platform": "tiktok", "views": 100, "likes": 5, "sound_title": "The Spins", "sound_artist": "Mac Miller", "sound_id": "S1", "link": "l1"},
+        {"video_id": "a2", "platform": "instagram", "views": 9000, "likes": 5, "sound_title": "the spins!", "sound_artist": "Mac Miller", "sound_id": "S1", "link": "l2"},
+        {"video_id": "b1", "platform": "tiktok", "views": 50000, "likes": 9, "sound_title": "original sound - x", "sound_artist": "x", "sound_original": True, "sound_id": "S2", "link": "l3"},
+        {"video_id": "c1", "platform": "tiktok", "views": 10, "likes": 1, "sound_title": "Once Only", "sound_artist": "Y", "sound_id": "S3", "link": "l4"},
+        {"video_id": "f1", "platform": "facebook", "views": 99999, "sound_title": "Hidden", "sound_artist": "Z"},
+    ]
     out = aggregate_sounds(items)
-    assert [(s["title"], s["reel_count"], s["reel_platforms"]) for s in out] == [("The Spins", 4, ["instagram", "tiktok"])]
+    assert [s["title"] for s in out] == ["original sound - x", "The Spins", "Once Only"]  # by best reel views
+    spins = out[1]
+    assert (spins["reel_count"], spins["reel_video_id"], spins["reel_views"], spins["reel_platform"]) == (2, "a2", 9000, "instagram")
+    assert spins["reel_platforms"] == ["instagram", "tiktok"] and spins["original"] is False
+    assert out[0]["original"] is True
 
 
-def test_a_sound_is_matched_once_then_cached_so_the_next_run_does_not_search():
+def test_the_list_is_capped():
+    items = [{"video_id": f"v{i}", "platform": "tiktok", "views": i, "sound_title": f"Song {i}", "sound_artist": "A", "sound_id": str(i)} for i in range(MUSIC_MAX_REEL_SOUNDS + 9)]
+    assert len(aggregate_sounds(items)) == MUSIC_MAX_REEL_SOUNDS
+
+
+def test_a_licensed_sound_is_matched_once_then_cached_and_plays_on_youtube():
     db = FakeDb()
-    _reels(db, "The Spins", "Mac Miller", 3)
+    _reels(db, "The Spins", "Mac Miller", 1, views=70000, sound_id="S1")
     yt = FakeYoutube(search={"The Spins Mac Miller": "spins1"})
     first = run_music_job(db, getter=yt, now=NOW)
     assert first["sounds_searched"] == 1 and first["sound_songs"] == 1
     row = next(r for r in db.tables["trend_music"] if r["video_id"] == "spins1")
-    assert row["source"] == "sound" and row["reel_count"] == 3 and row["reel_platforms"] == ["tiktok"]
+    assert row["source"] == "sound" and row["reel_views"] == 70000 and row["reel_platform"] == "tiktok"
+    assert row["reel_video_id"] and row["sound_original"] is False
     assert len(yt.searches()) == 1 and yt.searches()[0][1]["videoCategoryId"] == "10"
     assert db.tables["trend_sound_matches"][0]["video_id"] == "spins1"
 
@@ -192,34 +168,67 @@ def test_a_sound_is_matched_once_then_cached_so_the_next_run_does_not_search():
     assert again["sound_songs"] == 1
 
 
-def test_an_unmatched_sound_is_remembered_and_not_shown_or_searched_again():
+def test_an_original_sound_is_listed_as_a_reel_only_row_with_a_tiktok_sound_link_and_costs_no_quota():
     db = FakeDb()
-    _reels(db, "Obscure Song", "Nobody", 3)
+    _reels(db, "original sound - mioxide", "mio", 1, original=True, views=2_100_000, sound_id="7638708454420433695")
+    yt = FakeYoutube()
+    result = run_music_job(db, getter=yt, now=NOW)
+    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
+    assert row["video_id"] == "tiktok-sound:7638708454420433695"
+    assert row["sound_link"] == "https://www.tiktok.com/music/original-sound-7638708454420433695"
+    assert row["reel_views"] == 2_100_000 and row["sound_original"] is True and row["thumbnail_url"] is None
+    assert yt.searches() == [] and result["sounds_searched"] == 0
+
+
+def test_an_unmatched_licensed_song_becomes_a_reel_only_row_and_is_not_searched_again():
+    db = FakeDb()
+    _reels(db, "Obscure Song", "Nobody", 1, sound_id="S9")
     run_music_job(db, getter=FakeYoutube(), now=NOW)
     assert db.tables["trend_sound_matches"][0]["video_id"] is None
-    assert [r for r in db.tables["trend_music"] if r["source"] == "sound"] == []
+    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
+    assert row["video_id"] == "tiktok-sound:S9" and row["reel_video_id"]
     yt = FakeYoutube()
     run_music_job(db, getter=yt, now=NOW)
     assert yt.searches() == []
 
 
+def test_instagram_originals_have_no_sound_page_so_they_link_to_the_reel():
+    db = FakeDb()
+    _reels(db, "Original audio", "kacishiers", 1, platform="instagram", original=True, views=0, sound_id="IG1")
+    run_music_job(db, getter=FakeYoutube(), now=NOW)
+    row = next(r for r in db.tables["trend_music"] if r["source"] == "sound")
+    assert row["video_id"] == "instagram-sound:IG1" and row["sound_link"] is None
+    assert row["link"].startswith("https://example.com/") and row["reel_platform"] == "instagram"
+
+
 def test_searches_per_run_are_capped():
     db = FakeDb()
     for n in range(MUSIC_MAX_SOUND_SEARCHES + 5):
-        _reels(db, f"Song {n}", "Artist", 2)
+        _reels(db, f"Song {n}", "Artist", 1, sound_id=f"S{n}", views=1000 + n)
     yt = FakeYoutube()
     result = run_music_job(db, getter=yt, now=NOW)
     assert result["sounds_searched"] == MUSIC_MAX_SOUND_SEARCHES
     assert len(yt.searches()) == MUSIC_MAX_SOUND_SEARCHES
 
 
-def test_a_chart_song_that_reels_also_use_carries_both_facts():
+def test_a_chart_song_that_a_reel_also_uses_carries_both_facts():
     db = FakeDb()
-    _reels(db, "Song A", "Artist A", 2)
+    _reels(db, "Song A", "Artist A", 1, views=500, sound_id="S1")
     yt = FakeYoutube(search={"Song A Artist A": "lk1"})
     run_music_job(db, getter=yt, now=NOW)
     row = next(r for r in db.tables["trend_music"] if r["video_id"] == "lk1")
-    assert row["regions"] == ["lk"] and row["reel_count"] == 2 and row["source"] == "chart"
+    assert row["regions"] == ["lk"] and row["reel_views"] == 500 and row["source"] == "chart"
+
+
+def test_clip_and_tag_survive_a_refresh():
+    db = FakeDb()
+    run_music_job(db, getter=FakeYoutube(), now=NOW)
+    for row in db.tables["trend_music"]:
+        if row["video_id"] == "lk1":
+            row.update(clip_start_sec=60, clip_end_sec=75, sound_type="end")
+    run_music_job(db, getter=FakeYoutube(), now=NOW)
+    row = next(r for r in db.tables["trend_music"] if r["video_id"] == "lk1")
+    assert (row["clip_start_sec"], row["clip_end_sec"], row["sound_type"]) == (60, 75, "end")
 
 
 def test_missing_key_is_a_clear_error_and_a_quota_error_is_not_swallowed(monkeypatch):

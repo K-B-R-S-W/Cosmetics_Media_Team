@@ -218,7 +218,7 @@ def video_url_of(item: dict) -> str | None:
     return None
 
 
-def _sound(title: Any, artist: Any, original: Any) -> dict:
+def _sound(title: Any, artist: Any, original: Any, sound_id: Any = None) -> dict:
     """The sound a reel uses, as row columns. Empty when the actor gave none, so a
     re-scan that lacks it never overwrites a sound already stored."""
     title_text = decode_unicode_escapes(_text(title))
@@ -229,6 +229,7 @@ def _sound(title: Any, artist: Any, original: Any) -> dict:
         "sound_title": title_text or None,
         "sound_artist": artist_text or None,
         "sound_original": bool(original) if original is not None else None,
+        "sound_id": _text(sound_id) or None,
     }
 
 
@@ -280,7 +281,12 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
         "found_by": [found_by] if found_by else [],
         "first_seen_at": now.isoformat(),
         "last_seen_at": now.isoformat(),
-        **_sound(music.get("musicName"), music.get("musicAuthor"), music.get("musicOriginal")),
+        **_sound(
+            music.get("musicName"),
+            music.get("musicAuthor"),
+            music.get("musicOriginal"),
+            music.get("musicId"),
+        ),
     }
 
 
@@ -429,7 +435,12 @@ def normalise_instagram_item(item: dict, *, found_by: str, now: datetime) -> dic
         "found_by": [found_by] if found_by else [],
         "first_seen_at": now.isoformat(),
         "last_seen_at": now.isoformat(),
-        **_sound(item.get("audioTitle"), item.get("audioArtist"), item.get("isOriginalAudio")),
+        **_sound(
+            item.get("audioTitle"),
+            item.get("audioArtist"),
+            item.get("isOriginalAudio"),
+            item.get("audioId"),
+        ),
     }
 
 

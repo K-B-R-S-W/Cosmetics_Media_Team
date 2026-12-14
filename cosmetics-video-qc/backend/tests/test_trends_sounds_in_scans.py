@@ -27,6 +27,18 @@ def test_tiktok_keeps_a_licensed_sound():
     assert (row["sound_title"], row["sound_artist"], row["sound_original"]) == ("The Spins", "Mac Miller", False)
 
 
+def test_the_sound_id_is_kept_for_both_platforms():
+    tiktok = normalise_item(
+        _tiktok(musicMeta={"musicName": "x", "musicAuthor": "y", "musicOriginal": False, "musicId": "7081765378220623874"}),
+        found_by="a", now=NOW,
+    )
+    assert tiktok["sound_id"] == "7081765378220623874"
+    ig = normalise_instagram_item(
+        {"shortCode": "DF0wi6jTsdJ", "audioTitle": "t", "audioArtist": "a", "audioId": "999"}, found_by="a", now=NOW,
+    )
+    assert ig["sound_id"] == "999"
+
+
 def test_tiktok_flags_an_original_sound():
     row = normalise_item(
         _tiktok(musicMeta={"musicName": "original sound - mioxide", "musicAuthor": "mio", "musicOriginal": True}),

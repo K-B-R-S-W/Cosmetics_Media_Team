@@ -23,6 +23,14 @@ export const MUSIC_REGIONS = [
   { id: "lk", label: "Sri Lanka" },
   { id: "us", label: "USA" },
 ];
+// A clip is at most this long (seconds); mirrors MUSIC_MAX_CLIP_SEC in trends/constants.py.
+export const MUSIC_MAX_CLIP_SEC = 60;
+// How the team plans to use a sound; mirrors MUSIC_SOUND_TYPES in trends/constants.py.
+export const MUSIC_SOUND_TYPES = [
+  { id: "background", label: "Background" },
+  { id: "start", label: "Start" },
+  { id: "end", label: "End" },
+];
 export const MUSIC_SOURCE_CHART = "chart";
 export const MUSIC_SOURCE_REELS = "reels";
 

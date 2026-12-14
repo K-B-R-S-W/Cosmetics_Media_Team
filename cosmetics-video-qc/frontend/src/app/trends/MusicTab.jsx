@@ -20,9 +20,10 @@ import {
   refreshedText,
 } from "@/lib/trends/music.js";
 
+// Sounds from our reels come first: they are what the team's own audience is watching.
 const SOURCES = [
+  { id: MUSIC_SOURCE_REELS, label: "From our reels" },
   { id: MUSIC_SOURCE_CHART, label: "Chart" },
-  { id: MUSIC_SOURCE_REELS, label: "Used in our reels" },
 ];
 
 /** A refresh that failed or stopped, in one calm sentence. */
@@ -38,7 +39,7 @@ function runProblem(run) {
  * stale data asks the worker for one refresh (free YouTube quota, no money).
  */
 export default function MusicTab({ music, workerEnabled = true }) {
-  const [source, setSource] = useState(MUSIC_SOURCE_CHART);
+  const [pickedSource, setSource] = useState(null);
   const [region, setRegion] = useState("lk");
   const [playing, setPlaying] = useState(null);
   const autoRefreshed = useRef(false);
@@ -55,8 +56,10 @@ export default function MusicTab({ music, workerEnabled = true }) {
     if (isMusicStale(rows) && !recentFailure) refresh();
   }, [loaded, rows, run, refreshing, workerEnabled, refresh]);
 
-  const view = useMemo(() => buildMusicView(rows, { source, region }), [rows, source, region]);
   const counts = useMemo(() => musicCounts(rows), [rows]);
+  // Open on the reel sounds when there are some, on the chart otherwise; a click wins.
+  const source = pickedSource || (counts.reels > 0 ? MUSIC_SOURCE_REELS : MUSIC_SOURCE_CHART);
+  const view = useMemo(() => buildMusicView(rows, { source, region }), [rows, source, region]);
   const refreshed = lastRefreshedAt(rows);
   const problem = runProblem(run);
   const playingRow = playing ? rows.find((row) => row.video_id === playing.video_id) || playing : null;
@@ -122,9 +125,9 @@ export default function MusicTab({ music, workerEnabled = true }) {
       ) : null}
 
       {loading && !loaded ? (
-        <div className={TR.grid} data-testid="music-loading">
+        <div className="tr-music-list" data-testid="music-loading">
           {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className={TR.skeleton} />
+            <div key={index} className="tr-music-row-skeleton" />
           ))}
         </div>
       ) : error && !loaded ? (
@@ -139,11 +142,11 @@ export default function MusicTab({ music, workerEnabled = true }) {
           {refreshing
             ? "Loading the latest songs from YouTube..."
             : source === MUSIC_SOURCE_REELS
-              ? "No sounds from our scanned reels yet. They appear after reels that use the same song are scanned."
+              ? "No sounds from our reels yet. They appear after the next TikTok or Instagram scan."
               : "No songs yet. Press Refresh music to load the chart."}
         </div>
       ) : (
-        <div className={TR.grid} role="list" data-testid="music-grid">
+        <div className="tr-music-list" role="list" data-testid="music-grid">
           {view.map((row) => (
             <MusicCard
               key={row.video_id}
@@ -162,6 +165,7 @@ export default function MusicTab({ music, workerEnabled = true }) {
           row={playingRow}
           busy={music.busyIds.has(playingRow.video_id)}
           onShortlist={music.shortlist}
+          onSaveSettings={music.saveSettings}
           onClose={() => setPlaying(null)}
         />
       ) : null}

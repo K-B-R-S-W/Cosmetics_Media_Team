@@ -6,8 +6,17 @@ import { Bookmark, Check, Copy, ExternalLink, Loader2, Music2, Play } from "luci
 import { TR } from "./theme";
 import TrendCover from "./TrendCover";
 import { formatCount } from "@/lib/trends/format.js";
-import { isShortlistedSong, rankIn, reelCount, songLabel } from "@/lib/trends/music.js";
-import { MUSIC_REGIONS } from "@/lib/trends/constants.js";
+import {
+  clipText,
+  hasReel,
+  isReelOnly,
+  isShortlistedSong,
+  rankIn,
+  reelViews,
+  songLabel,
+  soundTypeLabel,
+} from "@/lib/trends/music.js";
+import { MUSIC_REGIONS, PLATFORM_LABELS } from "@/lib/trends/constants.js";
 
 /** Put text on the clipboard. Returns whether it worked; never throws. */
 export async function copyText(text) {
@@ -48,10 +57,19 @@ export function CopyNameButton({ row, testId = "music-copy" }) {
   );
 }
 
+/** What the second line of a row says about where the sound comes from. */
+export function sourceLine(row) {
+  if (isReelOnly(row) || row.sound_original) {
+    const platform = PLATFORM_LABELS[row.reel_platform] || "reel";
+    return row.sound_original ? `Original sound on ${platform}` : `Sound on ${platform}`;
+  }
+  return row.title_raw;
+}
+
 /**
- * One song: thumbnail (opens the player), clean "Song - Artist", the raw YouTube title
- * under it so the team can judge the match, chips, and the actions. View-only: there is
- * no download anywhere on this card.
+ * One sound as a slim row: a small cover (opens the player), the clean "Song - Artist",
+ * where it comes from, chips (rank, reel views, clip, type) and the actions. View-only:
+ * there is no download anywhere on this row.
  */
 export default function MusicCard({
   row,
@@ -64,36 +82,45 @@ export default function MusicCard({
 }) {
   const shortlisted = isShortlistedSong(row);
   const rank = rankIn(row, region);
-  const reels = reelCount(row);
   const regionLabel = MUSIC_REGIONS.find((entry) => entry.id === region)?.label;
+  const reel = hasReel(row);
+  const clip = clipText(row);
+  const type = soundTypeLabel(row.sound_type);
+  const platform = PLATFORM_LABELS[row.reel_platform] || "reel";
   return (
-    <article className={`${TR.card} tr-music-card`} role="listitem" data-testid={`music-card-${row.video_id}`}>
+    <article className="tr-music-row" role="listitem" data-testid={`music-card-${row.video_id}`}>
       <button
         type="button"
-        className={`${TR.coverWrap} tr-music-cover`}
+        className="tr-music-thumb"
         onClick={() => onPlay?.(row)}
         aria-label={`Play ${songLabel(row)}`}
         data-testid={`music-play-${row.video_id}`}
       >
-        <TrendCover url={row.thumbnail_url} alt="" className={TR.cover} testId="music-cover" />
-        <span className="tr-play tr-music-play" aria-hidden="true"><Play size={22} /></span>
+        {row.thumbnail_url ? (
+          <TrendCover url={row.thumbnail_url} alt="" className="tr-music-thumb-img" testId="music-cover" />
+        ) : (
+          <span className="tr-music-thumb-blank" aria-hidden="true"><Music2 size={20} /></span>
+        )}
+        <span className="tr-music-thumb-play" aria-hidden="true"><Play size={16} /></span>
       </button>
       <div className="tr-music-text">
         <p className="tr-music-name" title={songLabel(row)}>{songLabel(row) || "Untitled"}</p>
-        <p className="tr-music-raw" title={row.title_raw}>{row.title_raw}</p>
+        <p className="tr-music-raw" title={sourceLine(row)}>{sourceLine(row)}</p>
+        <div className="tr-music-chips">
+          {rank !== null ? (
+            <span className={TR.chipStrong} data-testid="music-rank">#{rank} {regionLabel}</span>
+          ) : null}
+          {reel && reelViews(row) > 0 ? (
+            <span className="tr-chip tr-chip-category" data-testid="music-reels">
+              {formatCount(reelViews(row))} views on {platform}
+            </span>
+          ) : null}
+          {!reel && row.view_count ? <span className={TR.chip}>{formatCount(row.view_count)} views</span> : null}
+          {type ? <span className={TR.chip} data-testid="music-type">{type}</span> : null}
+          {clip ? <span className={TR.chip} data-testid="music-clip">{clip}</span> : null}
+        </div>
       </div>
-      <div className={TR.chipRow}>
-        {rank !== null ? (
-          <span className={TR.chipStrong} data-testid="music-rank">#{rank} {regionLabel}</span>
-        ) : null}
-        {reels > 0 ? (
-          <span className="tr-chip tr-chip-category" data-testid="music-reels">
-            Used in {reels} {reels === 1 ? "reel" : "reels"}
-          </span>
-        ) : null}
-        {row.view_count ? <span className={TR.chip}>{formatCount(row.view_count)} views</span> : null}
-      </div>
-      <div className="tr-actions">
+      <div className="tr-music-actions">
         {mode === "shortlist" ? (
           <button
             type="button"
@@ -121,8 +148,14 @@ export default function MusicCard({
         )}
         <CopyNameButton row={row} />
         {row.link ? (
-          <a className={TR.smallButton} href={row.link} target="_blank" rel="noreferrer noopener">
-            <ExternalLink size={13} /> YouTube
+          <a
+            className={TR.smallButton}
+            href={row.sound_link || row.link}
+            target="_blank"
+            rel="noreferrer noopener"
+            aria-label={row.sound_link ? "Open the sound on TikTok" : isReelOnly(row) ? "Open the reel" : "Open on YouTube"}
+          >
+            <ExternalLink size={13} /> {row.sound_link ? "TikTok" : isReelOnly(row) ? "Reel" : "YouTube"}
           </a>
         ) : null}
       </div>

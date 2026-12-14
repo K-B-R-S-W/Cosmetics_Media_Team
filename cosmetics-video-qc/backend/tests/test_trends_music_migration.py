@@ -38,3 +38,29 @@ def test_new_tables_are_locked_to_the_service_role():
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in code
         assert f"REVOKE ALL ON public.{table} FROM PUBLIC, anon, authenticated" in code
         assert f"ON public.{table} TO service_role" in code
+
+
+# ---------------------------------------------------------------- migration 071 ---
+NAME_071 = "migration_071_trends_music_clips.sql"
+
+
+def _code_071() -> str:
+    sql = (DB_DIR / NAME_071).read_text(encoding="utf-8")
+    return "\n".join(line for line in sql.splitlines() if not line.strip().startswith("--"))
+
+
+def test_071_is_additive_and_passes_the_runner_scans():
+    code = _code_071()
+    assert NAME_071 in [m.name for m in discover(DB_DIR)]
+    assert destructive_reasons(code) == []
+    assert non_idempotent_reasons(code) == []
+    assert not re.search(r"\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b", code)
+    for statement in re.findall(r"ALTER TABLE[^;]*;", code):
+        assert "ADD COLUMN IF NOT EXISTS" in statement
+
+
+def test_071_adds_the_columns_the_code_uses():
+    code = _code_071()
+    for column in ("sound_id", "clip_start_sec", "clip_end_sec", "sound_type", "reel_video_id",
+                   "reel_platform", "reel_views", "sound_original", "sound_link"):
+        assert f"ADD COLUMN IF NOT EXISTS {column} " in code, column
