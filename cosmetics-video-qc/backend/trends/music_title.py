@@ -23,8 +23,8 @@ _NOISE_WORDS = (
 # (...) or [...] that holds only noise words, e.g. "(Official Video)", "[HD]".
 _BRACKET_NOISE = re.compile(rf"\s*[\(\[][^()\[\]]*\b(?:{_NOISE_WORDS})\b[^()\[\]]*[\)\]]", re.I)
 _TRAILING_NOISE = re.compile(
-    rf"\s*[-–—:]?\s*\b(?:official\s+)?(?:music\s+|lyric(?:al)?\s+|8k\s+|4k\s+|hd\s+)?"
-    rf"(?:video\s+song|video|audio|song|m/v|mv|lyrical)\b\s*$",
+    r"\s*[-–—:]?\s*\b(?:official\s+)?(?:music\s+|lyric(?:al)?\s+|8k\s+|4k\s+|hd\s+)?"
+    r"(?:video\s+song|video|audio|song|m/v|mv|lyrical)\b\s*$",
     re.I,
 )
 _HASHTAG_PREFIX = re.compile(r"^\s*(?:#\w+\s*[-|:]?\s*)+")
