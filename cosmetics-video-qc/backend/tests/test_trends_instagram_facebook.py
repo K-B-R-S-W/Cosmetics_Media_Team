@@ -292,3 +292,24 @@ def test_youtube_is_still_never_downloaded():
     db = _shortlisted_db("youtube:abc")
     out = save_video_job(db, video_id="youtube:abc", video_url="x", now=NOW)
     assert out["skipped"] == "embed"
+
+
+def test_instagram_tries_the_official_reel_scraper_when_the_search_actor_has_no_video(monkeypatch):
+    import competitors.apify_client as apify_client
+
+    seen = []
+
+    def fake(workload, actor, payload, meta):
+        seen.append((actor, payload))
+        if actor == "deepmine/instagram-reels-search":
+            return [{"shortCode": "X1234"}]  # a hit with no video link
+        return [{"videoUrl": "https://scontent.cdninstagram.com/o1/v.mp4"}]
+
+    monkeypatch.setattr(apify_client, "_call_actor_with_failover", fake)
+    out = download_social_video(
+        "instagram", "https://www.instagram.com/reel/X1234/", video_id="instagram:X1234",
+        fetch=lambda platform, url: (b"v", "video/mp4"), store_bytes=lambda d, k, c: k,
+    )
+    assert out["ok"]
+    assert [actor for actor, _ in seen] == ["deepmine/instagram-reels-search", "apify/instagram-reel-scraper"]
+    assert seen[1][1] == {"username": ["https://www.instagram.com/reel/X1234/"], "resultsLimit": 1}

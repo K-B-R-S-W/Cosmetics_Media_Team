@@ -30,6 +30,8 @@ from trends.video_save import VIDEO_CONTENT_TYPES, _default_store, video_key
 logger = logging.getLogger("trends.social_video")
 
 FACEBOOK_REELS_ACTOR_ID = "apify/facebook-reels-scraper"
+# Second try for Instagram when the search actor gives no video link for a reel.
+INSTAGRAM_REEL_ACTOR_ID = "apify/instagram-reel-scraper"
 ALLOWED_HOST_SUFFIXES = {
     "instagram": (".cdninstagram.com", ".fbcdn.net"),
     "facebook": (".fbcdn.net", ".fbcdn.com"),
@@ -40,8 +42,10 @@ USER_AGENT = (
 )
 
 
-def build_input(platform: str, link: str) -> dict:
+def build_input(platform: str, link: str, *, actor: str | None = None) -> dict:
     """The one-reel lookup. Pinned by a unit test."""
+    if actor == INSTAGRAM_REEL_ACTOR_ID:
+        return {"username": [link], "resultsLimit": 1}
     if platform == "instagram":
         return {
             "reelUrls": [link],
@@ -141,29 +145,42 @@ def download_social_video(
     store_bytes: Callable[[bytes, str, str], str | None] | None = None,
 ) -> dict:
     run_meta: dict[str, Any] = {}
-    payload = build_input(platform, link)
-    try:
-        if caller is None:
-            from competitors.apify_client import _call_actor_with_failover
-
-            actor = INSTAGRAM_ACTOR_ID if platform == "instagram" else FACEBOOK_REELS_ACTOR_ID
-            items = _call_actor_with_failover(WORKLOAD, actor, payload, run_meta)
-        else:
-            items = caller(payload, run_meta)
-    except Exception as exc:  # noqa: BLE001 - a shortlist must never raise
-        logger.warning("Social video lookup failed: %s", type(exc).__name__)
-        return {"ok": False, "reason": "actor_failed", "cost_usd": run_meta.get("cost_usd")}
-    if not items:
-        return {"ok": False, "reason": "no_item", "cost_usd": run_meta.get("cost_usd")}
-
     fetcher = fetch or _fetch
+    if caller is not None:
+        attempts = [(None, caller)]
+    else:
+        from competitors.apify_client import _call_actor_with_failover
+
+        def live(actor: str):
+            return lambda payload, meta: _call_actor_with_failover(WORKLOAD, actor, payload, meta)
+
+        actors = {
+            "instagram": [INSTAGRAM_ACTOR_ID, INSTAGRAM_REEL_ACTOR_ID],
+            "facebook": [FACEBOOK_REELS_ACTOR_ID],
+        }[platform]
+        attempts = [(actor, live(actor)) for actor in actors]
+
+    reason = "no_item"
     fetched = None
-    for url in media_urls(platform, items):
-        fetched = fetcher(platform, url)
+    for actor, call in attempts:
+        try:
+            items = call(build_input(platform, link, actor=actor), run_meta)
+        except Exception as exc:  # noqa: BLE001 - a shortlist must never raise
+            logger.warning("Social video lookup failed: %s", type(exc).__name__)
+            reason = "actor_failed"
+            continue
+        if not items:
+            reason = "no_item"
+            continue
+        reason = "no_media"
+        for url in media_urls(platform, items):
+            fetched = fetcher(platform, url)
+            if fetched:
+                break
         if fetched:
             break
     if not fetched:
-        return {"ok": False, "reason": "no_media", "cost_usd": run_meta.get("cost_usd")}
+        return {"ok": False, "reason": reason, "cost_usd": run_meta.get("cost_usd")}
     data, content_type = fetched
     key = (store_bytes or _default_store)(data, video_key(video_id), content_type)
     if not key:
