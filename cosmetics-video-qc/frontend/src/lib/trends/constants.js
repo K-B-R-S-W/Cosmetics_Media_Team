@@ -7,7 +7,24 @@
  */
 
 export const TRENDS_TAB_LATEST = "latest";
+export const TRENDS_TAB_MUSIC = "music";
 export const TRENDS_TAB_SHORTLIST = "shortlist";
+
+/** The two lists inside the Shortlist tab. */
+export const SHORTLIST_KIND_REELS = "reels";
+export const SHORTLIST_KIND_MUSIC = "music";
+
+// --- Latest Music (mirrors backend/trends/constants.py; tests/trendsMusic.test.mjs) ---
+export const MUSIC_STALE_HOURS = 12;
+export const MUSIC_STATUS_NEW = "new";
+export const MUSIC_STATUS_SHORTLISTED = "shortlisted";
+/** Region keys the chart covers; "Global" is the US list in YouTube's API, so it is USA. */
+export const MUSIC_REGIONS = [
+  { id: "lk", label: "Sri Lanka" },
+  { id: "us", label: "USA" },
+];
+export const MUSIC_SOURCE_CHART = "chart";
+export const MUSIC_SOURCE_REELS = "reels";
 
 export const DEFAULT_RESULTS_PER_SEED = 15;
 export const DEFAULT_RESULTS_CAP = 120;
