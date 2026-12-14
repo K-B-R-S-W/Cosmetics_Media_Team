@@ -210,6 +210,7 @@ def run_scan_job(
                 plan,
                 caller=caller,
                 on_phase=progress.update,
+                window_days=window_days,
             )
         else:
             normalise = normalise_item

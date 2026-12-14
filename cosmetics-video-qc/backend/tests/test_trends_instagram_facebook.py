@@ -73,6 +73,28 @@ def test_instagram_keywords_are_single_clean_words():
     }
 
 
+def test_instagram_asks_the_actor_for_only_recent_reels():
+    payload = build_instagram_input(["skincare"], results_per_seed=15, results_cap=60, window_days=30)
+    assert payload["maxAgeDays"] == 30
+    assert "maxAgeDays" not in build_instagram_input(["skincare"], results_per_seed=15, results_cap=60)
+
+
+def test_facebook_runs_one_search_per_term_because_the_limit_covers_the_whole_run():
+    plan = ScanPlan(["skincare skit", "retail worker skit", "sri lanka skincare"], 5, 120, 1.0, 0.006)
+    payloads = []
+
+    def caller(payload, meta):
+        payloads.append(payload)
+        meta["cost_usd"] = 0.03
+        return [_fb(reel_id=f"11111111{len(payloads)}")]
+
+    out = run_social_scan("facebook", plan, caller=caller)
+    assert [p["categories"] for p in payloads] == [["skincare skit"], ["retail worker skit"], ["sri lanka skincare"]]
+    assert all(p["searchType"] == "reels" and p["resultsLimit"] == 5 for p in payloads)
+    assert len(out["items"]) == 3
+    assert out["run_meta"]["cost_usd"] == pytest.approx(0.09)
+
+
 def test_facebook_input_is_reels_search():
     assert build_facebook_input(["skincare skit"], results_per_seed=10) == {
         "categories": ["skincare skit"], "searchType": "reels", "resultsLimit": 10,
