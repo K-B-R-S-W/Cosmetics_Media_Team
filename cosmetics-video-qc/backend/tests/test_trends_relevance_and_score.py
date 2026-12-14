@@ -36,13 +36,22 @@ def test_exclude_keyword_demotes():
     assert out["score"] == 0.15  # 0.5 * 0.3
 
 
-def test_seed_category_bonus_and_unmatched_is_not_categorised():
-    row = {"caption": "random text", "found_by": ["Funny Counter"]}
-    out = score_relevance(row, CATEGORIES, seed_categories={"funny counter": "skincare"})
-    assert out["category"] == "skincare"
-    assert out["score"] == 0.3
-    none = score_relevance({"caption": "x", "found_by": []}, CATEGORIES)
-    assert none["category"] is None
+def test_seed_bonus_needs_a_caption_hit_and_the_seed_term_never_matches_itself():
+    seeds = {"funny counter": "skincare"}
+    # The seed alone never makes a reel relevant: no caption hit -> score 0, no category.
+    alone = score_relevance(
+        {"caption": "random text", "found_by": ["Funny Counter"]}, CATEGORIES, seed_categories=seeds
+    )
+    assert alone["category"] is None and alone["score"] == 0
+    assert is_low_relevance(alone["score"]) is True
+    # A seed named like a keyword does not match itself either.
+    own_term = score_relevance({"caption": "hello", "found_by": ["skincare"]}, CATEGORIES)
+    assert own_term["category"] is None
+    # One caption hit = 0.5; the seed's category adds 0.3 on top.
+    hit = {"caption": "my skincare routine", "found_by": ["Funny Counter"]}
+    assert score_relevance(hit, CATEGORIES)["score"] == 0.5
+    assert score_relevance(hit, CATEGORIES, seed_categories=seeds)["score"] == 0.8
+    assert score_relevance({"caption": "x", "found_by": []}, CATEGORIES)["category"] is None
 
 
 def test_no_categories_means_unscored_never_low():
