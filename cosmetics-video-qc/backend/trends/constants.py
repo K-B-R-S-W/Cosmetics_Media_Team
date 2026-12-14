@@ -223,6 +223,31 @@ SHORTLIST_WINDOW_DAYS = 30
 PLAY_RESET_DAYS = 30
 HARD_CAP_DAYS = 60
 
+# --------------------------------------------------------------------- music ---
+# Latest Music: the YouTube Music chart (category 10) for two regions, plus sounds the
+# scanned reels use, each matched once to a playable YouTube video. View-only: the
+# app lists and embeds songs, it never downloads or extracts audio.
+MUSIC_RUN_TYPE = "trends_music"
+MUSIC_SCOPE_KEY = f"{MUSIC_RUN_TYPE}:youtube:all"
+MUSIC_CATEGORY_ID = "10"  # YouTube "Music"
+MUSIC_SOURCE_CHART = "chart"
+MUSIC_SOURCE_SOUND = "sound"
+MUSIC_SOURCES = (MUSIC_SOURCE_CHART, MUSIC_SOURCE_SOUND)
+# region key -> YouTube regionCode. "Global" is the US list in the API, so it is "usa".
+MUSIC_REGIONS = {"lk": "LK", "us": "US"}
+MUSIC_RESULTS_PER_REGION = 25
+# search.list costs 100 units, so each run matches at most this many NEW sounds; the
+# match cache means a sound is never searched twice.
+MUSIC_MAX_SOUND_SEARCHES = 10
+MUSIC_MIN_SOUND_REELS = 2  # a sound counts once at least this many reels use it
+# Latest Music refreshes itself when its data is older than this (hours).
+MUSIC_STALE_HOURS = 12
+# Per-run ceiling: 2 chart lists + 10 searches (+ their detail lookups) with headroom.
+MUSIC_QUOTA_CAP = 1300
+MUSIC_STATUS_NEW = "new"
+MUSIC_STATUS_SHORTLISTED = "shortlisted"
+
+
 # ---------------------------------------------------------------- run scope ---
 # A second manual scan while one is queued/running is refused. The video-save job
 # uses one scope key per video instead (see repository.video_scope_key).
