@@ -28,11 +28,11 @@ import TrendPlayer from "./TrendPlayer";
 import { useTrendsDialog } from "./useTrendsDialog";
 import { TR } from "./theme";
 import {
-  DEFAULT_COST_PER_RESULT_USD,
   DEFAULT_MIN_VIEWS,
   DEFAULT_RESULTS_CAP,
-  DEFAULT_RESULTS_PER_SEED,
-  AGE_OPTIONS,
+  FACEBOOK_WINDOW_DAYS,
+  ageOptionsFor,
+  defaultAgeFor,
   DEFAULT_WINDOW_DAYS,
   DEFAULT_SORT,
   LANGUAGE_OPTIONS,
@@ -44,6 +44,8 @@ import {
   TRENDS_TAB_SHORTLIST,
   SCAN_PROGRESS_POLL_MS,
   estimatedScanCost,
+  platformCostPerResult,
+  platformResultsPerSeed,
 } from "@/lib/trends/constants.js";
 import {
   buildLatestView,
@@ -89,11 +91,14 @@ export default function TrendsPage() {
   const [seedCount, setSeedCount] = useState(0);
   const [language, setLanguage] = useState("all");
   const [minViews, setMinViews] = useState(DEFAULT_MIN_VIEWS);
-  const [maxAgeDays, setMaxAgeDays] = useState(DEFAULT_WINDOW_DAYS);
   const [sort, setSort] = useState(DEFAULT_SORT);
   // Latest Trends shows ONE platform at a time (the scan is per platform); the
   // Shortlist keeps every platform together by default, filterable by platform.
   const [platform, setPlatform] = useState("tiktok");
+  // The age limit is remembered per platform: Facebook's reels are months old.
+  const [ageByPlatform, setAgeByPlatform] = useState({});
+  const maxAgeDays = ageByPlatform[platform] ?? defaultAgeFor(platform);
+  const setMaxAgeDays = (days) => setAgeByPlatform((prev) => ({ ...prev, [platform]: days }));
   const [shortlistPlatform, setShortlistPlatform] = useState("all");
   const [category, setCategory] = useState("all");
   const [region, setRegion] = useState("both");
@@ -439,7 +444,7 @@ export default function TrendsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           platform,
-          resultsPerSeed: DEFAULT_RESULTS_PER_SEED,
+          resultsPerSeed: platformResultsPerSeed(platform),
           resultsCap: DEFAULT_RESULTS_CAP,
         }),
       });
@@ -660,6 +665,8 @@ export default function TrendsPage() {
             ))}
           </select>
         </div>
+        {/* Facebook gives no view count, so a views floor means nothing there. */}
+        {platform !== "facebook" ? (
         <div className={TR.filterGroup}>
           <span className={TR.filterLabel}>MIN VIEWS</span>
           <input
@@ -673,16 +680,17 @@ export default function TrendsPage() {
             data-testid="trends-min-views"
           />
         </div>
+        ) : null}
         <div className={TR.filterGroup}>
           <span className={TR.filterLabel}>AGE</span>
           <select
             className={TR.select}
             value={maxAgeDays}
-            onChange={(event) => setMaxAgeDays(Number(event.target.value) || DEFAULT_WINDOW_DAYS)}
+            onChange={(event) => setMaxAgeDays(Number(event.target.value) || defaultAgeFor(platform))}
             aria-label="Maximum age"
             data-testid="trends-max-age"
           >
-            {AGE_OPTIONS.map((option) => (
+            {ageOptionsFor(platform).map((option) => (
               <option key={option.days} value={option.days}>{option.label}</option>
             ))}
           </select>
@@ -903,9 +911,12 @@ function ScanConfirmDialog({ platform = "tiktok", seedCount, onCancel, onConfirm
   // With no sources the requested result count is 0, so the estimate is $0.000 — never
   // NaN, which is what `Math.min(0, cap) || cap` used to produce by falling back to
   // the full cap for a zero and quoting a price for a scan that cannot run.
-  const requested = Math.min(Number(seedCount || 0) * DEFAULT_RESULTS_PER_SEED, DEFAULT_RESULTS_CAP);
-  const estimate = estimatedScanCost(requested, DEFAULT_COST_PER_RESULT_USD);
+  const requested = Math.min(Number(seedCount || 0) * platformResultsPerSeed(platform), DEFAULT_RESULTS_CAP);
+  const estimate = estimatedScanCost(requested, platformCostPerResult(platform));
   const isYoutube = platform === "youtube";
+  const platformLabel = PLATFORM_LABELS[platform] || "TikTok";
+  // Facebook search is not date-sorted, so its scan keeps reels up to a year old.
+  const windowDays = platform === "facebook" ? FACEBOOK_WINDOW_DAYS : DEFAULT_WINDOW_DAYS;
   return (
     <div className={TR.modalOverlay} role="presentation" onClick={onOverlayClick}>
       <div
@@ -916,12 +927,12 @@ function ScanConfirmDialog({ platform = "tiktok", seedCount, onCancel, onConfirm
         aria-label="Confirm Trends scan"
         tabIndex={-1}
       >
-        <h2>{isYoutube ? "Scan YouTube for new Shorts?" : "Scan TikTok for new reels?"}</h2>
+        <h2>{isYoutube ? "Scan YouTube for new Shorts?" : `Scan ${platformLabel} for new reels?`}</h2>
         <p>
           {isYoutube
             ? "This runs the YouTube searches and trending charts across every active source"
-            : "This runs the TikTok search across every active source"}
-          {" "}and keeps reels from the last {DEFAULT_WINDOW_DAYS} days.
+            : `This runs the ${platformLabel} search across every active source`}
+          {" "}and keeps reels from the last {windowDays} days.
         </p>
         {isYoutube ? (
           <p className="tr-confirm-estimate" data-testid="trends-estimate-free">

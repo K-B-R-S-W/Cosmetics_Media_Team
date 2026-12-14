@@ -192,7 +192,9 @@ def test_runner_platform_falls_back_to_tiktok():
     assert _trends_scan_platform("youtube") == "youtube"
     assert _trends_scan_platform(" YouTube ") == "youtube"
     assert _trends_scan_platform(None) == "tiktok"
-    assert _trends_scan_platform("instagram") == "tiktok"  # not scannable yet
+    assert _trends_scan_platform("instagram") == "instagram"
+    assert _trends_scan_platform("facebook") == "facebook"
+    assert _trends_scan_platform("snapchat") == "tiktok"  # not a Trends platform
     assert _trends_scan_platform("nonsense") == "tiktok"
 
 

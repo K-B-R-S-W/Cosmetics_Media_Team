@@ -36,8 +36,15 @@ test("displaySeedTerm puts the # back for a hashtag and only for a hashtag", () 
   assert.equal(displaySeedTerm("funnyretail", "search"), "funnyretail");
 });
 
-test("the accepted kinds are TikTok search/hashtag and the two YouTube kinds", () => {
-  assert.deepEqual([...SEED_KINDS], ["search", "hashtag", "youtube_search", "youtube_chart"]);
+test("the accepted kinds cover TikTok, YouTube, Instagram and Facebook", () => {
+  assert.deepEqual([...SEED_KINDS], [
+    "search",
+    "hashtag",
+    "youtube_search",
+    "youtube_chart",
+    "instagram_search",
+    "facebook_search",
+  ]);
 });
 
 test("validateSeed explains itself instead of throwing", () => {

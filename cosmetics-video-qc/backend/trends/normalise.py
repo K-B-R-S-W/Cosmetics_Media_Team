@@ -355,11 +355,131 @@ def normalise_youtube_item(item: dict, *, found_by: str, now: datetime) -> dict 
     }
 
 
-def should_keep(row: dict, *, now: datetime, window_days: int, min_views: int) -> tuple[bool, str]:
-    """Filter decision plus a short reason used for the run's counters/logs."""
+_IG_SHORTCODE = re.compile(r"^[A-Za-z0-9_-]{5,20}$")
+_FB_REEL_ID = re.compile(r"/reel/(\d{6,25})")
+
+
+def _iso_from_any(value: Any) -> str | None:
+    """An ISO string or an epoch (seconds) as a UTC ISO string; None if unreadable."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        if isinstance(value, (int, float)) or str(value).strip().isdigit():
+            return datetime.fromtimestamp(float(value), tz=timezone.utc).isoformat()
+        text = str(value).strip().replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def normalise_instagram_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
+    """One deepmine/instagram-reels-search item as a row.
+
+    ``views`` is the play count, or 0 when Instagram hides it (0 = unknown, never an
+    invented number). Likes are 0 when the creator hides them. The ``video_id`` is
+    namespaced ("instagram:<shortCode>").
+    """
+    if not isinstance(item, dict) or _text(item.get(ERROR_CODE_KEY)):
+        return None
+    code = _text(item.get("shortCode"))
+    if not _IG_SHORTCODE.match(code):
+        return None
+    if _text(item.get("mediaType")).lower() not in ("", "reel", "video", "clips"):
+        return None
+    from trends.constants import VIDEO_ID_SEPARATOR
+
+    link = _text(item.get("reelUrl")) or f"https://www.instagram.com/reel/{code}/"
+    return {
+        "video_id": f"instagram{VIDEO_ID_SEPARATOR}{code}",
+        "link": link,
+        "creator_name": _text(item.get("authorUsername")) or _text(item.get("authorFullName")) or None,
+        "creator_followers": _int(item.get("authorFollowers")) or None,
+        "views": _int(item.get("plays")) or _int(item.get("views")),
+        "likes": _int(item.get("likes")),
+        "comments": _int(item.get("comments")),
+        "shares": 0,
+        "saves": 0,
+        "length_sec": _int(item.get("durationSeconds")) or None,
+        "posted_at": _iso_from_any(item.get("postedAt")),
+        "caption": _text(item.get("caption")) or None,
+        "language": None,
+        "country": None,
+        "is_ad": bool(item.get("isPaidPartnership")),
+        "cover_url": _text(item.get("cover")) or None,
+        "video_url": _text(item.get("videoUrl")) or None,
+        "found_by": [found_by] if found_by else [],
+        "first_seen_at": now.isoformat(),
+        "last_seen_at": now.isoformat(),
+    }
+
+
+def facebook_reel_id(url: Any) -> str | None:
+    match = _FB_REEL_ID.search(_text(url))
+    return match.group(1) if match else None
+
+
+def normalise_facebook_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
+    """One apify/facebook-search-scraper reel as a row.
+
+    Facebook gives no view count here, so ``views`` is 0 (unknown) and the reel is
+    ranked on likes (reactions) + comments + shares. No follower count either.
+    """
+    if not isinstance(item, dict) or _text(item.get(ERROR_CODE_KEY)):
+        return None
+    reel_id = facebook_reel_id(item.get("url"))
+    if not reel_id:
+        return None
+    from trends.constants import VIDEO_ID_SEPARATOR
+
+    duration_ms = _int(item.get("durationMs"))
+    return {
+        "video_id": f"facebook{VIDEO_ID_SEPARATOR}{reel_id}",
+        "link": f"https://www.facebook.com/reel/{reel_id}/",
+        "creator_name": _text(item.get("authorName")) or None,
+        "creator_followers": None,
+        "views": _int(item.get("viewCount")),
+        "likes": _int(item.get("reactionCount")),
+        "comments": _int(item.get("commentCount")),
+        "shares": _int(item.get("shareCount")),
+        "saves": 0,
+        "length_sec": round(duration_ms / 1000) if duration_ms else None,
+        "posted_at": _iso_from_any(item.get("createdAt")),
+        "caption": _text(item.get("caption")) or None,
+        "language": None,
+        "country": None,
+        "is_ad": False,
+        "cover_url": _text(item.get("thumbnailUrl")) or None,
+        "video_url": None,
+        "found_by": [found_by] if found_by else [],
+        "first_seen_at": now.isoformat(),
+        "last_seen_at": now.isoformat(),
+    }
+
+
+def should_keep(
+    row: dict,
+    *,
+    now: datetime,
+    window_days: int,
+    min_views: int,
+    min_engagement: int | None = None,
+) -> tuple[bool, str]:
+    """Filter decision plus a short reason used for the run's counters/logs.
+
+    ``min_engagement`` is set for Instagram/Facebook scans: a reel with no view count
+    (0 = unknown) is judged on likes + comments + shares instead of being dropped.
+    """
     if row.get("is_ad"):
         return False, "ad"
-    if int(row.get("views") or 0) < int(min_views):
+    views = int(row.get("views") or 0)
+    if views <= 0 and min_engagement is not None:
+        engagement = sum(int(row.get(key) or 0) for key in ("likes", "comments", "shares"))
+        if engagement < int(min_engagement):
+            return False, "engagement"
+    elif views < int(min_views):
         return False, "views"
     posted = row.get("posted_at")
     if not posted:
@@ -383,6 +503,8 @@ __all__ = [
     "decode_unicode_escapes",
     "is_video_item",
     "language_of",
+    "normalise_facebook_item",
+    "normalise_instagram_item",
     "normalise_item",
     "normalise_youtube_item",
     "youtube_duration_sec",

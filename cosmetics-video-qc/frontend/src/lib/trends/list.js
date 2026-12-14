@@ -91,7 +91,10 @@ export function filterItems(
     if (language && language !== "all" && String(item?.language || "") !== language) {
       return false;
     }
-    if (floor > 0 && toNumber(item?.views) < floor) return false;
+    // 0 views means "the platform did not say" (Facebook always, Instagram sometimes),
+    // so the view floor never hides it; it is ranked on engagement instead.
+    const viewCount = toNumber(item?.views);
+    if (floor > 0 && viewCount > 0 && viewCount < floor) return false;
     if (ageLimitMs > 0) {
       const posted = Date.parse(item?.posted_at || "");
       // An unparseable date is not silently kept when an age limit is set.

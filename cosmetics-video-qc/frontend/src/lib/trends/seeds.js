@@ -14,13 +14,22 @@ import {
   SEED_KINDS_BY_PLATFORM,
 } from "./constants.js";
 
-export const SEED_KINDS = ["search", "hashtag", "youtube_search", "youtube_chart"];
+export const SEED_KINDS = [
+  "search",
+  "hashtag",
+  "youtube_search",
+  "youtube_chart",
+  "instagram_search",
+  "facebook_search",
+];
 
 export const SEED_KIND_LABELS = {
   search: "Search",
   hashtag: "Hashtag",
   youtube_search: "Search",
   youtube_chart: "Trending chart",
+  instagram_search: "Keyword",
+  facebook_search: "Search",
 };
 
 /** YouTube video category ids a chart source can use (term holds the id). */
@@ -35,7 +44,11 @@ export const YOUTUBE_CHART_CATEGORIES = [
 export function seedPlatform(seed) {
   const stored = String(seed?.platform || "").toLowerCase();
   if (SCANNABLE_PLATFORMS.includes(stored)) return stored;
-  return String(seed?.kind || "").startsWith("youtube") ? "youtube" : DEFAULT_PLATFORM;
+  const kind = String(seed?.kind || "");
+  if (kind.startsWith("youtube")) return "youtube";
+  if (kind.startsWith("instagram")) return "instagram";
+  if (kind.startsWith("facebook")) return "facebook";
+  return DEFAULT_PLATFORM;
 }
 
 /** The kinds a platform can use ("hashtag" stays valid for TikTok rows already stored). */
@@ -66,6 +79,14 @@ export const SEED_TERM_MAX = 80;
  * A hashtag is stored without its leading "#" because the actor takes the tag,
  * not the URL fragment; the UI puts the "#" back for display.
  */
+/**
+ * An Instagram source is ONE word (the Instagram actor answers nothing else), written
+ * the way a hashtag is: no spaces, no "#".
+ */
+export function isSingleWordTerm(term) {
+  return /^[\p{L}\p{N}_]+$/u.test(String(term || ""));
+}
+
 export function normalizeSeedTerm(value) {
   const text = String(value ?? "")
     .replace(/\s+/g, " ")
@@ -93,6 +114,9 @@ export function validateSeed({ term, kind, platform }) {
   }
   if (platform !== undefined && kind !== undefined && !kindsForPlatform(platform).includes(kind)) {
     return { ok: false, error: "That source type does not belong to this platform" };
+  }
+  if (kind === "instagram_search" && !isSingleWordTerm(normalised)) {
+    return { ok: false, error: "Instagram sources are one word, like skincare or grwm" };
   }
   if (kind === "youtube_chart" && !YOUTUBE_CHART_CATEGORIES.some((cat) => cat.id === normalised)) {
     return { ok: false, error: "Choose a YouTube category" };

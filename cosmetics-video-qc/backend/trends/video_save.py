@@ -32,7 +32,10 @@ VIDEO_CONTENT_TYPES = ("video/mp4", "video/quicktime", "video/webm")
 
 
 def video_key(video_id: str) -> str:
-    return f"{VIDEO_PREFIX}{video_id}.mp4"
+    # "instagram:ABC" -> "instagram_ABC": a colon is legal in an S3 key but awkward in
+    # URLs and tools, and the id's namespace is still readable.
+    safe = "".join(ch if (ch.isalnum() or ch in "-_.") else "_" for ch in str(video_id))
+    return f"{VIDEO_PREFIX}{safe}.mp4"
 
 
 def build_input(video_url: str) -> dict:

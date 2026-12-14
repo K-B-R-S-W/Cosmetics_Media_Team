@@ -474,7 +474,7 @@ export default function TrendsSourcesCard() {
                 value={newSeed.term}
                 onChange={(event) => setNewSeed((prev) => ({ ...prev, term: event.target.value }))}
                 onKeyDown={(event) => { if (event.key === "Enter") addSeed(); }}
-                placeholder="e.g. makeup counter skit"
+                placeholder={platform === "instagram" ? "One word, e.g. skincare" : "e.g. makeup counter skit"}
                 maxLength={80}
                 data-testid="trends-seed-new-term"
                 style={FIELD}

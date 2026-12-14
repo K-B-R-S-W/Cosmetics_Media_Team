@@ -56,8 +56,9 @@ export async function POST(request) {
     const expiresAt = expires < hardCap ? expires : hardCap;
 
     // A YouTube reel plays from YouTube's own embed: nothing to download, store or
-    // pay for, so it is shortlisted without a save job.
-    if (platformOf(existing) !== "tiktok") {
+    // pay for, so it is shortlisted without a save job. TikTok, Instagram and Facebook
+    // reels are saved to storage by the worker (30-day expiry).
+    if (platformOf(existing) === "youtube") {
       const embedRow = await updateItem(supabase, videoId, {
         status: "shortlisted",
         shortlisted_at: shortlistedAt.toISOString(),

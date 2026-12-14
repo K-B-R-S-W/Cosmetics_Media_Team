@@ -155,6 +155,16 @@ async function mock(page, { items = ITEMS } = {}) {
     contentType: "text/html",
     body: "<!doctype html><title>yt</title><body style='margin:0;background:#111;color:#fff'>YouTube embed</body>",
   }));
+  await page.route("https://www.instagram.com/reel/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: "<!doctype html><title>ig</title><body style='margin:0;background:#111;color:#fff'>Instagram embed</body>",
+  }));
+  await page.route("https://www.facebook.com/plugins/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: "<!doctype html><title>fb</title><body style='margin:0;background:#111;color:#fff'>Facebook embed</body>",
+  }));
   await page.route("https://www.tiktok.com/embed/**", (route) => route.fulfill({
     status: 200,
     contentType: "text/html",
@@ -175,7 +185,7 @@ async function mock(page, { items = ITEMS } = {}) {
       return route.fulfill(json({ run: { id: "run-1", status: "queued" }, estimate: 0, isEstimate: true }, 201));
     }
     return route.fulfill(json({
-      runs: [], active: null, seedCount: 12, seedCountByPlatform: { tiktok: 8, youtube: 4 },
+      runs: [], active: null, seedCount: 23, seedCountByPlatform: { tiktok: 8, youtube: 4, instagram: 6, facebook: 5 },
     }));
   });
   return { failures, scanPosts };
@@ -207,7 +217,7 @@ async function noHorizontalOverflow(page, label) {
 }
 
 test.describe("Trends platforms", () => {
-  test("platform tabs: TikTok and YouTube work, Instagram and Facebook are 'Soon'", async ({ page }) => {
+  test("platform tabs: all four platforms are active, none says 'Soon'", async ({ page }) => {
     const { failures } = await mock(page);
     await open(page);
 
@@ -217,8 +227,8 @@ test.describe("Trends platforms", () => {
     await expect(page.getByTestId("trends-platform-count-youtube")).toHaveText("3");
     for (const id of ["instagram", "facebook"]) {
       const tab = page.getByTestId(`trends-platform-tab-${id}`);
-      await expect(tab).toBeDisabled();
-      await expect(tab).toContainText("Soon");
+      await expect(tab).toBeEnabled();
+      await expect(tab).not.toContainText("Soon");
     }
 
     // TikTok tab: only TikTok reels, each tagged TikTok.
@@ -407,6 +417,168 @@ test.describe("Trends platforms", () => {
       await noHorizontalOverflow(page, "shortlist");
       await shot(page, `shortlist-${viewport.name}`);
 
+      expect(failures, failures.join("\n")).toEqual([]);
+    });
+  }
+});
+
+
+// ------------------------------------------------------------ Instagram + Facebook ---
+const SOCIAL_ITEMS = [
+  // The page opens on the TikTok tab, so it needs one reel for the grid to exist.
+  row(),
+  row({
+    video_id: "instagram:DZc4kmLu2YN", platform: "instagram",
+    link: "https://www.instagram.com/reel/DZc4kmLu2YN/", creator_name: "jocelyn", creator_followers: 68747,
+    views: 120000, likes: 4000, comments: 39, shares: 0, share_rate: null, outlier: 1.7,
+    caption: "my skincare routine #skincare", category: "skincare", trend_score: 0.8,
+  }),
+  row({
+    video_id: "instagram:HIDDEN1abc", platform: "instagram",
+    link: "https://www.instagram.com/reel/HIDDEN1abc/", creator_name: "glow.lk", creator_followers: null,
+    views: 0, likes: 900, comments: 12, shares: 0, share_rate: null, outlier: null,
+    caption: "grwm skincare at the counter", category: "skincare", trend_score: 0.4,
+  }),
+  row({
+    video_id: "instagram:SAVED5abcd", platform: "instagram",
+    link: "https://www.instagram.com/reel/SAVED5abcd/", creator_name: "saved.one", views: 90000,
+    caption: "skincare skit saved", status: "shortlisted", video_status: "saved",
+    video_key: "trends/videos/instagram_SAVED5abcd.mp4", shortlisted_at: iso(0), expires_at: iso(-30),
+  }),
+  row({
+    video_id: "facebook:1485223003254149", platform: "facebook",
+    link: "https://www.facebook.com/reel/1485223003254149/", creator_name: "Gabi's Vintage",
+    creator_followers: null, views: 0, likes: 18467, comments: 92, shares: 236, share_rate: null, outlier: null,
+    caption: "The century may change, but the impossible standards don't: my skincare routine",
+    category: "skincare", trend_score: 0.7,
+  }),
+  row({
+    video_id: "facebook:812004117775568", platform: "facebook",
+    link: "https://www.facebook.com/reel/812004117775568/", creator_name: "The Awesome Lawsons",
+    creator_followers: null, views: 0, likes: 6713, comments: 53, shares: 193, share_rate: null, outlier: null,
+    caption: "Skincare Routine, Who can relate? #comedy", category: "skits", trend_score: 0.5,
+  }),
+  row({
+    video_id: "facebook:555000111222", platform: "facebook",
+    link: "https://www.facebook.com/reel/555000111222/", creator_name: "Fallback Page",
+    views: 0, likes: 3000, comments: 10, shares: 20, share_rate: null, outlier: null,
+    caption: "skincare skit shortlisted but the download failed", status: "shortlisted",
+    video_status: "link", shortlisted_at: iso(0), expires_at: null,
+  }),
+];
+
+test.describe("Trends Instagram and Facebook", () => {
+  test("tabs show counts and each platform only its own reels, badged", async ({ page }) => {
+    const { failures } = await mock(page, { items: SOCIAL_ITEMS });
+    await open(page);
+    await expect(page.getByTestId("trends-platform-count-instagram")).toHaveText("3");
+    await expect(page.getByTestId("trends-platform-count-facebook")).toHaveText("3");
+
+    await page.getByTestId("trends-platform-tab-instagram").click();
+    await expect(page.locator("[data-testid^='trend-card-']")).toHaveCount(3);
+    for (const badge of await page.getByTestId("trend-platform-badge").all()) {
+      await expect(badge).toHaveText("Instagram");
+    }
+    // A hidden play count is said, never printed as "0 views".
+    await expect(page.getByTestId("trend-views-unknown")).toHaveCount(1);
+    await expect(page.getByText("0 views")).toHaveCount(0);
+
+    await page.getByTestId("trends-platform-tab-facebook").click();
+    for (const badge of await page.getByTestId("trend-platform-badge").all()) {
+      await expect(badge).toHaveText("Facebook");
+    }
+    // Facebook never shows views: every card says so, and no made-up share rate.
+    await expect(page.getByTestId("trend-views-unknown")).toHaveCount(3);
+    await expect(page.getByText(/share rate/)).toHaveCount(0);
+    // ...and a views floor means nothing there, so the box is not offered.
+    await expect(page.getByTestId("trends-min-views")).toHaveCount(0);
+    await page.getByTestId("trend-card-facebook:1485223003254149").click();
+    await expect(page.getByTestId("popup-views-unknown")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("0 views")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("trends-platform-tab-instagram").click();
+    await expect(page.getByTestId("trends-min-views")).toBeVisible();
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  test("an Instagram reel previews in Instagram's embed; a Facebook reel in Facebook's", async ({ page }) => {
+    const { failures } = await mock(page, { items: SOCIAL_ITEMS });
+    await open(page);
+    await page.getByTestId("trends-platform-tab-instagram").click();
+    await page.getByTestId("trend-card-instagram:DZc4kmLu2YN").click();
+    const dialog = page.getByRole("dialog");
+    await expect(page.getByTestId("trends-embed")).toHaveAttribute(
+      "src", "https://www.instagram.com/reel/DZc4kmLu2YN/embed",
+    );
+    await expect(dialog.getByRole("link", { name: /Open on Instagram/ })).toHaveAttribute(
+      "href", "https://www.instagram.com/reel/DZc4kmLu2YN/",
+    );
+    await page.keyboard.press("Escape");
+
+    await page.getByTestId("trends-platform-tab-facebook").click();
+    await page.getByTestId("trend-card-facebook:1485223003254149").click();
+    await expect(page.getByTestId("trends-embed")).toHaveAttribute(
+      "src", /^https:\/\/www\.facebook\.com\/plugins\/video\.php\?href=https%3A%2F%2Fwww\.facebook\.com%2Freel%2F1485223003254149%2F/,
+    );
+    await expect(page.getByRole("dialog").getByRole("link", { name: /Open on Facebook/ })).toBeVisible();
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  test("Shortlist: a saved Instagram reel plays, a Facebook fallback links out", async ({ page }) => {
+    const { failures } = await mock(page, { items: SOCIAL_ITEMS });
+    await open(page);
+    await page.getByRole("tab", { name: /Shortlist/ }).click();
+    await expect(page.getByTestId("trends-platform-count-all")).toHaveText("2");
+    // Instagram saved to storage: Play saved, with the 30-day expiry line.
+    await expect(page.getByTestId("shortlist-play")).toHaveCount(1);
+    // Facebook whose download failed: no dead player, a plain "open it there" state.
+    await expect(page.getByTestId("shortlist-video-status").filter({ hasText: "Open on Facebook to watch" })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: /Open on Facebook/ })).toHaveAttribute(
+      "href", "https://www.facebook.com/reel/555000111222/",
+    );
+    await expect(page.getByTestId("trends-retry-button")).toHaveCount(0);
+    await page.getByTestId("trends-platform-tab-instagram").click();
+    await expect(page.getByTestId("trend-platform-badge")).toHaveCount(1);
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  test("scanning Facebook quotes its own estimate and posts its own platform and size", async ({ page }) => {
+    const { failures, scanPosts } = await mock(page, { items: SOCIAL_ITEMS });
+    await open(page);
+    await page.getByTestId("trends-platform-tab-facebook").click();
+    await page.getByTestId("trends-scan-button").click();
+    const dialog = page.getByRole("dialog", { name: "Confirm Trends scan" });
+    await expect(dialog.getByRole("heading")).toHaveText("Scan Facebook for new reels?");
+    await expect(dialog).toContainText("last 365 days");
+    // 5 sources x 10 reels x $0.006
+    await expect(page.getByTestId("trends-estimate")).toContainText("$0.300");
+    await page.getByTestId("trends-confirm-scan").click();
+    await expect.poll(() => scanPosts.length).toBe(1);
+    expect(scanPosts[0]).toMatchObject({ platform: "facebook", resultsPerSeed: 10 });
+    expect(failures, failures.join("\n")).toEqual([]);
+  });
+
+  for (const viewport of WIDTHS) {
+    test(`layout at ${viewport.name}: Instagram/Facebook cards, popup and shortlist fit`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const { failures } = await mock(page, { items: SOCIAL_ITEMS });
+      await open(page);
+      for (const id of ["instagram", "facebook"]) {
+        await page.getByTestId(`trends-platform-tab-${id}`).click();
+        await page.evaluate(() => document.querySelector(".tr-shell")?.scrollIntoView({ block: "start" }));
+        await noHorizontalOverflow(page, `latest/${id}`);
+        await shot(page, `latest-${id}-${viewport.name}`);
+      }
+      await page.getByTestId("trend-card-facebook:1485223003254149").click();
+      await expect(page.getByTestId("trends-embed")).toBeVisible();
+      const hide = await page.getByTestId("trends-popup-hide").boundingBox();
+      expect(hide.y + hide.height, "Not relevant stays inside the viewport").toBeLessThanOrEqual(viewport.height);
+      await shot(page, `popup-facebook-${viewport.name}`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("tab", { name: /Shortlist/ }).click();
+      await page.evaluate(() => document.querySelector(".tr-shell")?.scrollIntoView({ block: "start" }));
+      await noHorizontalOverflow(page, "shortlist/social");
+      await shot(page, `shortlist-social-${viewport.name}`);
       expect(failures, failures.join("\n")).toEqual([]);
     });
   }

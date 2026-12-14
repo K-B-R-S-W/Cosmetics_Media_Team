@@ -26,13 +26,24 @@ from trends.constants import (
     DEFAULT_RESULTS_PER_SEED,
     DEFAULT_SPEND_CAP_USD,
     DEFAULT_WINDOW_DAYS,
+    FACEBOOK_COST_PER_RESULT_USD,
+    FACEBOOK_RESULTS_PER_SEED,
+    FACEBOOK_WINDOW_DAYS,
+    INSTAGRAM_COST_PER_RESULT_USD,
+    INSTAGRAM_RESULTS_PER_SEED,
+    MIN_ENGAGEMENT,
     SAVE_BATCH_SIZE,
     SAVING_BUDGET_SEC,
     VIDEO_ID_SEPARATOR,
     cost_per_result_usd as default_cost_per_result_usd,
 )
 from trends.covers import COVER_TIMEOUT_SEC, cache_cover
-from trends.normalise import normalise_item, normalise_youtube_item
+from trends.normalise import (
+    normalise_facebook_item,
+    normalise_instagram_item,
+    normalise_item,
+    normalise_youtube_item,
+)
 from trends.progress import (
     PHASE_DONE,
     PHASE_SAVING,
@@ -41,6 +52,8 @@ from trends.progress import (
     ScanProgress,
 )
 from trends.scoring import merge_first_seen, score_scan
+from trends.social_scan import run_social_scan
+from trends.social_video import download_social_video
 from trends.youtube_scan import YoutubeKeyMissing, run_youtube_scan
 from trends.video_save import (
     delete_video_object,
@@ -108,21 +121,30 @@ def run_scan_job(
         if not seeds:
             raise TrendsError("No active Trend sources. Turn at least one on in Settings.")
 
+        # Per-platform defaults apply only when the caller kept the generic default.
+        if platform == "instagram" and results_per_seed == DEFAULT_RESULTS_PER_SEED:
+            results_per_seed = INSTAGRAM_RESULTS_PER_SEED
+        if platform == "facebook":
+            if results_per_seed == DEFAULT_RESULTS_PER_SEED:
+                results_per_seed = FACEBOOK_RESULTS_PER_SEED
+            # Facebook search is evergreen, not date-sorted: keep up to a year.
+            window_days = max(int(window_days), FACEBOOK_WINDOW_DAYS)
+        if platform == "youtube":
+            unit_cost = 0.0  # YouTube spends API quota, not dollars.
+        elif platform == "instagram":
+            unit_cost = INSTAGRAM_COST_PER_RESULT_USD
+        elif platform == "facebook":
+            unit_cost = FACEBOOK_COST_PER_RESULT_USD
+        elif cost_per_result_usd is not None:
+            unit_cost = cost_per_result_usd
+        else:
+            unit_cost = default_cost_per_result_usd()
         plan = build_plan(
             [str(seed["term"]) for seed in seeds],
             results_per_seed=results_per_seed,
             results_cap=results_cap,
             spend_cap_usd=spend_cap_usd,
-            # YouTube spends API quota, not dollars.
-            cost_per_result_usd=(
-                0.0
-                if platform == "youtube"
-                else (
-                    cost_per_result_usd
-                    if cost_per_result_usd is not None
-                    else default_cost_per_result_usd()
-                )
-            ),
+            cost_per_result_usd=unit_cost,
         )
         if not plan.within_budget():
             raise TrendsError(
@@ -179,6 +201,16 @@ def run_scan_job(
                 )
             except YoutubeKeyMissing as exc:
                 raise TrendsError("YouTube is not configured (YOUTUBE_API_KEY).") from exc
+        elif platform in ("instagram", "facebook"):
+            normalise = (
+                normalise_instagram_item if platform == "instagram" else normalise_facebook_item
+            )
+            result = run_social_scan(
+                platform,
+                plan,
+                caller=caller,
+                on_phase=progress.update,
+            )
         else:
             normalise = normalise_item
             result = run_scan(
@@ -203,6 +235,8 @@ def run_scan_job(
             now=now,
             window_days=window_days,
             min_views=min_views,
+            # Reels with no view count are judged on engagement (Instagram, Facebook).
+            min_engagement=MIN_ENGAGEMENT if platform in ("instagram", "facebook") else None,
         )
 
         progress.update(PHASE_SAVING)
@@ -655,7 +689,12 @@ def replay_dataset_job(
 
 
 def _found_by(item: dict, seeds: list[str]) -> str:
-    query = str(item.get("searchQuery") or "").strip()
+    query = str(item.get("searchQuery") or item.get("keyword") or "").strip()
+    if not query:
+        # Facebook search items carry the term in their search URL (?q=...).
+        from urllib.parse import parse_qs, urlparse
+
+        query = (parse_qs(urlparse(str(item.get("facebookUrl") or "")).query).get("q") or [""])[0].strip()
     if query and query.lower() in {seed.lower() for seed in seeds}:
         return query.lower()
     return seeds[0] if seeds else ""
@@ -695,16 +734,30 @@ def save_video_job(
 ) -> dict:
     """Download and store the playable copy, then set ``video_status``."""
     now = now or datetime.now(timezone.utc)
-    if VIDEO_ID_SEPARATOR in video_id:
-        # A namespaced id ("youtube:<id>") is played from the platform's own embed:
-        # there is nothing to download, store or pay for.
+    platform = video_id.split(VIDEO_ID_SEPARATOR, 1)[0] if VIDEO_ID_SEPARATOR in video_id else "tiktok"
+    if platform == "youtube":
+        # YouTube plays from its own embed: nothing to download, store or pay for.
         return {"ok": True, "skipped": "embed", "cost_usd": None}
-    result = download_video(
-        video_url,
-        caller=video_caller,
-        store_bytes=store_bytes,
-        video_id=video_id,
-    )
+    if platform in ("instagram", "facebook"):
+        result = download_social_video(
+            platform, video_url, video_id=video_id, caller=video_caller, store_bytes=store_bytes
+        )
+        if not result.get("ok") and platform == "facebook":
+            # Facebook's links are the least reliable. The shortlist must still work,
+            # so a failed save falls back to "open on Facebook" instead of a dead card.
+            repository.update_item(db, video_id, {
+                "video_status": "link",
+                "expires_at": None,
+                "updated_at": now.isoformat(),
+            })
+            return {**result, "fallback": "link"}
+    else:
+        result = download_video(
+            video_url,
+            caller=video_caller,
+            store_bytes=store_bytes,
+            video_id=video_id,
+        )
     if not result.get("ok"):
         repository.update_item(db, video_id, {
             "video_status": "failed",
