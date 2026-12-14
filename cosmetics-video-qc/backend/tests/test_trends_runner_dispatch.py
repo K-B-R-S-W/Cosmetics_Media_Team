@@ -12,7 +12,8 @@ import inspect
 from worker import runner
 
 
-def test_the_three_trends_types_are_recognised():
+def test_the_trends_types_are_recognised():
+    assert runner.trends_run_kind("trends_music") == "trends_music"
     assert runner.trends_run_kind("trends_scan") == "trends_scan"
     assert runner.trends_run_kind("trends_video_save") == "trends_video_save"
     assert runner.trends_run_kind("trends_cleanup") == "trends_cleanup"
@@ -108,3 +109,26 @@ def test_startup_recovery_closes_stale_queued_trends_scans(monkeypatch):
     source = inspect.getsource(runner.WorkerService._startup_recovery)
     assert "stale trends scans" in source
     assert "_recover_stale_trend_runs" in source
+
+
+def test_a_music_run_calls_the_music_job_and_records_it_as_a_trends_run(monkeypatch):
+    import trends.music_scan as music_scan
+
+    monkeypatch.setattr(music_scan, "run_music_job", lambda db: {"ok": True, "chart_songs": 3})
+    worker = runner.WorkerService.__new__(runner.WorkerService)
+    payload = worker._run_trend_job(object(), "run-1", "trends_music", {"details": {}}, 30.0)
+    assert payload["status"] == "success"
+    assert payload["details"]["trends"] == "trends_music"
+    assert payload["details"]["result"]["chart_songs"] == 3
+
+
+def test_a_music_failure_is_contained_in_its_own_run(monkeypatch):
+    import trends.music_scan as music_scan
+
+    def boom(db):
+        raise RuntimeError("YouTube is not configured")
+
+    monkeypatch.setattr(music_scan, "run_music_job", boom)
+    worker = runner.WorkerService.__new__(runner.WorkerService)
+    payload = worker._run_trend_job(object(), "run-1", "trends_music", {"details": {}}, 30.0)
+    assert payload["status"] == "error" and "not configured" in payload["error_msg"]

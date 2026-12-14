@@ -249,8 +249,9 @@ def _sanitize_paths_recursive(data: Any) -> Any:
 TRENDS_SCAN = "trends_scan"
 TRENDS_VIDEO_SAVE = "trends_video_save"
 TRENDS_CLEANUP = "trends_cleanup"
+TRENDS_MUSIC = "trends_music"
 
-TRENDS_RUN_TYPES = (TRENDS_SCAN, TRENDS_VIDEO_SAVE, TRENDS_CLEANUP)
+TRENDS_RUN_TYPES = (TRENDS_SCAN, TRENDS_VIDEO_SAVE, TRENDS_CLEANUP, TRENDS_MUSIC)
 
 
 def trends_run_kind(run_type: Any) -> str | None:
@@ -1399,6 +1400,11 @@ class WorkerService:
                         video_id=str(details.get("video_id") or ""),
                         video_url=str(details.get("video_url") or ""),
                     )
+                elif kind == TRENDS_MUSIC:
+                    # View-only music chart refresh (YouTube free quota, no Apify).
+                    from trends import music_scan
+
+                    result = music_scan.run_music_job(db)
                 else:
                     result = trends_worker.cleanup_expired(db)
             ok = not (kind == TRENDS_VIDEO_SAVE and not result.get("ok"))
