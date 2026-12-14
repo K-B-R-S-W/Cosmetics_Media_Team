@@ -16,6 +16,7 @@ A shortlist is never lost: a song seen again keeps ``status``, ``shortlisted_at`
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -24,7 +25,7 @@ from trends import repository
 from trends.constants import (
     MUSIC_CATEGORY_ID,
     MUSIC_MAX_SOUND_SEARCHES,
-    MUSIC_MIN_SOUND_REELS,
+    MUSIC_MAX_REEL_SOUNDS,
     MUSIC_QUOTA_CAP,
     MUSIC_REGIONS,
     MUSIC_RESULTS_PER_REGION,
@@ -127,42 +128,74 @@ def chart_rows(client: _Client, *, now: datetime, notes: list[str]) -> dict[str,
     return rows
 
 
-def aggregate_sounds(items: list[dict]) -> list[dict]:
-    """Sounds used by at least MUSIC_MIN_SOUND_REELS reels, most used first.
+def _reel_strength(item: dict) -> tuple[int, int]:
+    """Views first, likes second (Instagram hides plays), so the best reel wins."""
+    return (_int(item.get("views")) or 0, _int(item.get("likes")) or 0)
 
-    Original sounds are skipped: they are one creator's own audio, not a song to find.
+
+def _is_original(item: dict) -> bool:
+    title = str(item.get("sound_title") or "").strip().lower()
+    return item.get("sound_original") is True or title.startswith(_ORIGINAL_PREFIXES)
+
+
+def tiktok_sound_link(sound_id: str | None) -> str | None:
+    """The public TikTok page of a sound. The slug is ignored by TikTok; the id decides."""
+    clean = "".join(ch for ch in str(sound_id or "") if ch.isdigit())
+    return f"https://www.tiktok.com/music/original-sound-{clean}" if clean else None
+
+
+def aggregate_sounds(items: list[dict]) -> list[dict]:
+    """One entry per sound, best reel first (by the reel's views).
+
+    The reel with the most views is the evidence the sound works, so it is kept with the
+    sound (its id, platform, views and link). Sounds rarely repeat across niche scans, so
+    there is no minimum number of reels; the list is the top MUSIC_MAX_REEL_SOUNDS.
     """
     groups: dict[str, dict] = {}
     for item in items:
         title = str(item.get("sound_title") or "").strip()
         artist = str(item.get("sound_artist") or "").strip()
-        if not title or item.get("sound_original") is True:
-            continue
-        if title.lower().startswith(_ORIGINAL_PREFIXES):
-            continue
         platform = str(item.get("platform") or "tiktok")
-        if platform not in SOUND_PLATFORMS:
+        if not title or platform not in SOUND_PLATFORMS:
             continue
         key = sound_key(title, artist)
-        group = groups.setdefault(
-            key,
-            {"sound_key": key, "title": title, "artist": artist, "reels": set(), "platforms": set()},
-        )
+        group = groups.get(key)
+        if group is None:
+            group = groups[key] = {
+                "sound_key": key,
+                "title": title,
+                "artist": artist,
+                "sound_id": str(item.get("sound_id") or "") or None,
+                "original": _is_original(item),
+                "reels": set(),
+                "platforms": set(),
+                "best": item,
+            }
         group["reels"].add(str(item.get("video_id")))
         group["platforms"].add(platform)
-    result = [
-        {
-            "sound_key": group["sound_key"],
-            "title": group["title"],
-            "artist": group["artist"],
-            "reel_count": len(group["reels"]),
-            "reel_platforms": sorted(group["platforms"]),
-        }
-        for group in groups.values()
-        if len(group["reels"]) >= MUSIC_MIN_SOUND_REELS
-    ]
-    result.sort(key=lambda group: (-group["reel_count"], group["sound_key"]))
-    return result
+        if _reel_strength(item) > _reel_strength(group["best"]):
+            group["best"] = item
+    result = []
+    for group in groups.values():
+        best = group["best"]
+        result.append(
+            {
+                "sound_key": group["sound_key"],
+                "title": group["title"],
+                "artist": group["artist"],
+                "sound_id": group["sound_id"],
+                "original": group["original"],
+                "reel_count": len(group["reels"]),
+                "reel_platforms": sorted(group["platforms"]),
+                "reel_video_id": str(best.get("video_id")),
+                "reel_platform": str(best.get("platform") or "tiktok"),
+                "reel_views": _int(best.get("views")) or None,
+                "reel_link": best.get("link"),
+                "strength": _reel_strength(best),
+            }
+        )
+    result.sort(key=lambda entry: (entry["strength"][0], entry["strength"][1], entry["sound_key"]), reverse=True)
+    return result[:MUSIC_MAX_REEL_SOUNDS]
 
 
 def _search_match(client: _Client, title: str, artist: str) -> str | None:
@@ -185,16 +218,66 @@ def _search_match(client: _Client, title: str, artist: str) -> str | None:
     return None
 
 
+def _reel_fields(sound: dict) -> dict:
+    return {
+        "reel_count": sound["reel_count"],
+        "reel_platforms": sound["reel_platforms"],
+        "sound_key": sound["sound_key"],
+        "reel_video_id": sound["reel_video_id"],
+        "reel_platform": sound["reel_platform"],
+        "reel_views": sound["reel_views"],
+        "sound_original": sound["original"],
+    }
+
+
+def reel_only_row(sound: dict, *, now: datetime) -> dict:
+    """A sound with no YouTube video (an original sound, or a song we could not match).
+
+    It plays as the reel that uses it, in TikTok's or Instagram's own embed, and links to
+    the sound's TikTok page. No audio is fetched or stored.
+    """
+    platform = sound["reel_platform"]
+    raw_id = sound["sound_id"] or hashlib.md5(sound["sound_key"].encode("utf-8")).hexdigest()[:12]
+    link = tiktok_sound_link(sound["sound_id"]) if platform == "tiktok" else None
+    title = sound["title"]
+    row = {
+        "video_id": f"{platform}-sound:{raw_id}",
+        "source": MUSIC_SOURCE_SOUND,
+        "title_raw": title,
+        "song": title,
+        "artist": sound["artist"],
+        "channel": None,
+        "thumbnail_url": None,
+        "link": link or sound.get("reel_link"),
+        "sound_link": link,
+        "published_at": None,
+        "view_count": None,
+        "regions": [],
+        "rank_lk": None,
+        "rank_us": None,
+        "status": MUSIC_STATUS_NEW,
+        "first_seen_at": now.isoformat(),
+        "last_seen_at": now.isoformat(),
+    }
+    row.update(_reel_fields(sound))
+    return row
+
+
 def sound_rows(
     db: Any, client: _Client, items: list[dict], *, now: datetime, notes: list[str]
 ) -> tuple[list[dict], int]:
-    """``(rows, searches_made)``: matched sounds as music rows with their reel counts."""
+    """``(rows, searches_made)``: one row per top reel sound.
+
+    Licensed songs are matched once to a YouTube Music video (cached) and play in our
+    YouTube player; originals and unmatched songs become reel-only rows.
+    """
     sounds = aggregate_sounds(items)
     if not sounds:
         return [], 0
-    cache = repository.get_sound_matches(db, [sound["sound_key"] for sound in sounds])
+    licensed = [sound for sound in sounds if not sound["original"]]
+    cache = repository.get_sound_matches(db, [sound["sound_key"] for sound in licensed])
     searches = 0
-    for sound in sounds:
+    for sound in licensed:
         if sound["sound_key"] in cache:
             continue
         if searches >= MUSIC_MAX_SOUND_SEARCHES:
@@ -214,11 +297,7 @@ def sound_rows(
         except Exception as exc:  # noqa: BLE001 - a cache write must never fail the run
             logger.warning("Sound match cache write failed: %s", type(exc).__name__)
 
-    matched = [
-        (sound, cache[sound["sound_key"]]) for sound in sounds if cache.get(sound["sound_key"])
-    ]
-    if not matched:
-        return [], searches
+    matched = [(sound, cache[sound["sound_key"]]) for sound in licensed if cache.get(sound["sound_key"])]
     details: dict[str, dict] = {}
     ids = sorted({video_id for _, video_id in matched})
     try:
@@ -234,19 +313,17 @@ def sound_rows(
         notes.append(f"Sound details unavailable: {exc}")
 
     rows: list[dict] = []
+    played_on_youtube: set[str] = set()
     for sound, video_id in matched:
         row = music_row_from_video(details.get(video_id) or {}, now=now)
         if not row:
             continue
-        row.update(
-            {
-                "source": MUSIC_SOURCE_SOUND,
-                "reel_count": sound["reel_count"],
-                "reel_platforms": sound["reel_platforms"],
-                "sound_key": sound["sound_key"],
-            }
-        )
+        row.update({"source": MUSIC_SOURCE_SOUND, **_reel_fields(sound)})
         rows.append(row)
+        played_on_youtube.add(sound["sound_key"])
+    for sound in sounds:
+        if sound["sound_key"] not in played_on_youtube:
+            rows.append(reel_only_row(sound, now=now))
     return rows, searches
 
 
@@ -256,7 +333,7 @@ def merge_music(existing: dict | None, incoming: dict, *, now: datetime) -> dict
     if not existing:
         return incoming
     merged = {**existing, **{k: v for k, v in incoming.items() if v is not None}}
-    for key in ("status", "shortlisted_at", "first_seen_at"):
+    for key in ("status", "shortlisted_at", "first_seen_at", "clip_start_sec", "clip_end_sec", "sound_type"):
         if existing.get(key) is not None:
             merged[key] = existing[key]
     # Fields that only one source knows must not be wiped by the other source.
@@ -264,9 +341,9 @@ def merge_music(existing: dict | None, incoming: dict, *, now: datetime) -> dict
         merged["regions"] = existing["regions"]
         merged["rank_lk"], merged["rank_us"] = existing.get("rank_lk"), existing.get("rank_us")
     if not incoming.get("reel_count") and existing.get("reel_count"):
-        merged["reel_count"] = existing["reel_count"]
-        merged["reel_platforms"] = existing.get("reel_platforms") or []
-        merged["sound_key"] = existing.get("sound_key")
+        for key in ("reel_count", "reel_platforms", "sound_key", "reel_video_id", "reel_platform",
+                    "reel_views", "sound_original"):
+            merged[key] = existing.get(key)
     if incoming.get("source") == MUSIC_SOURCE_SOUND and existing.get("source") == MUSIC_SOURCE_CHART:
         merged["source"] = MUSIC_SOURCE_CHART
     merged.pop("id", None)  # the upsert is keyed on video_id
@@ -296,7 +373,7 @@ def run_music_job(
     try:
         items = (
             db.table(repository.ITEMS_TABLE)
-            .select("video_id,platform,sound_title,sound_artist,sound_original")
+            .select("video_id,platform,link,views,likes,sound_title,sound_artist,sound_original,sound_id")
             .not_.is_("sound_title", "null")
             .limit(5000)
             .execute()
@@ -315,11 +392,9 @@ def run_music_job(
     for row in sounds:
         current = incoming.get(row["video_id"])
         if current:
-            current.update(
-                reel_count=row["reel_count"],
-                reel_platforms=row["reel_platforms"],
-                sound_key=row["sound_key"],
-            )
+            current.update({key: row.get(key) for key in (
+                "reel_count", "reel_platforms", "sound_key", "reel_video_id", "reel_platform",
+                "reel_views", "sound_original")})
         else:
             incoming[row["video_id"]] = row
 

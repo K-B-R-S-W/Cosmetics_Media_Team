@@ -239,7 +239,14 @@ MUSIC_RESULTS_PER_REGION = 25
 # search.list costs 100 units, so each run matches at most this many NEW sounds; the
 # match cache means a sound is never searched twice.
 MUSIC_MAX_SOUND_SEARCHES = 10
-MUSIC_MIN_SOUND_REELS = 2  # a sound counts once at least this many reels use it
+# Sounds from scanned reels: the best reels' sounds, ranked by the reel's views. Sounds
+# almost never repeat across niche scans (48 reels gave 47 sounds), so there is no
+# "used by at least N reels" rule.
+MUSIC_MAX_REEL_SOUNDS = 40
+# A clip is at most this long (seconds); reels use short sounds.
+MUSIC_MAX_CLIP_SEC = 60
+# How the team plans to use a sound (set on the shortlist).
+MUSIC_SOUND_TYPES = ("background", "start", "end")
 # Latest Music refreshes itself when its data is older than this (hours).
 MUSIC_STALE_HOURS = 12
 # Per-run ceiling: 2 chart lists + 10 searches (+ their detail lookups) with headroom.
