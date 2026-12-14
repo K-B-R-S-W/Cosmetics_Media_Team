@@ -27,6 +27,12 @@ SUBTITLES_OPTION = "NEVER_DOWNLOAD_SUBTITLES"
 DEFAULT_RESULTS_PER_SEED = 15
 DEFAULT_RESULTS_CAP = 120
 DEFAULT_SPEND_CAP_USD = 1.0
+# Bigger pools for the two platforms whose reels carry the sound they use, so Latest Music
+# finds more named songs. TikTok stays under the $1 spend cap (160 x $0.006 = $0.96);
+# Instagram is about ten times cheaper per reel (240 x $0.00065 = $0.16).
+TIKTOK_RESULTS_PER_SEED = 20
+TIKTOK_RESULTS_CAP = 160
+INSTAGRAM_RESULTS_CAP = 240
 
 # The worker's process-level HardDeadline for ONE Trends job (worker.runner
 # `run_scan_timeout`). A scan killed at this point leaves its trend_runs row
@@ -177,7 +183,7 @@ YOUTUBE_REQUEST_TIMEOUT_SEC = 15
 # reels are ranked on engagement and use a longer window.
 INSTAGRAM_ACTOR_ID = "deepmine/instagram-reels-search"
 FACEBOOK_ACTOR_ID = "apify/facebook-search-scraper"
-INSTAGRAM_RESULTS_PER_SEED = 15
+INSTAGRAM_RESULTS_PER_SEED = 40
 FACEBOOK_RESULTS_PER_SEED = 10
 # Dollars per result, used only for the estimate shown before a scan and the cap.
 INSTAGRAM_COST_PER_RESULT_USD = 0.00065
@@ -235,6 +241,9 @@ MUSIC_SOURCE_SOUND = "sound"
 MUSIC_SOURCES = (MUSIC_SOURCE_CHART, MUSIC_SOURCE_SOUND)
 # region key -> YouTube regionCode. "Global" is the US list in the API, so it is "usa".
 MUSIC_REGIONS = {"lk": "LK", "us": "US"}
+# The official YouTube chart is not shown in the app (the team wants sounds from the reels
+# they scan, not a copy of the public chart), so the job skips it and saves the quota.
+MUSIC_INCLUDE_CHART = False
 MUSIC_RESULTS_PER_REGION = 25
 # search.list costs 100 units, so each run matches at most this many NEW sounds; the
 # match cache means a sound is never searched twice.
@@ -243,6 +252,9 @@ MUSIC_MAX_SOUND_SEARCHES = 10
 # almost never repeat across niche scans (48 reels gave 47 sounds), so there is no
 # "used by at least N reels" rule.
 MUSIC_MAX_REEL_SOUNDS = 40
+# Only songs from reels at least this relevant to the shop are listed (0..1, the same
+# relevance score the Latest Trends grid uses). Off-topic viral reels are not our sounds.
+MUSIC_MIN_RELEVANCE = 0.5
 # A clip is at most this long (seconds); reels use short sounds.
 MUSIC_MAX_CLIP_SEC = 60
 # How the team plans to use a sound (set on the shortlist).

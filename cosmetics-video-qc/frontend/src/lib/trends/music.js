@@ -64,13 +64,15 @@ export function hasReel(row) {
 /**
  * The songs one list shows, in order.
  *   chart: songs on the chosen region's chart, best rank first;
- *   reels: the sounds of our scanned reels, best reel (most views) first.
+ *   reels: the songs of our relevant scanned reels, best reel (most views) first.
  */
 export function buildMusicView(rows, { source = MUSIC_SOURCE_CHART, region = "lk" } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   if (source === MUSIC_SOURCE_REELS) {
+    // Named songs only: a sound with no YouTube video (an old "original sound" row) has
+    // nothing to hear or search, so it is not listed.
     return list
-      .filter(hasReel)
+      .filter((row) => hasReel(row) && !isReelOnly(row))
       .sort((a, b) => reelViews(b) - reelViews(a) || String(a.video_id).localeCompare(String(b.video_id)));
   }
   return list

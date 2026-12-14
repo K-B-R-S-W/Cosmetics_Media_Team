@@ -7,7 +7,6 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { activeScanRun, listRuns, listSeeds } from "@/lib/trends/items.js";
 import { rewakeStaleTrendScan } from "@/lib/trends/staleWake.js";
 import {
-  DEFAULT_RESULTS_CAP,
   DEFAULT_SPEND_CAP_USD,
   DEFAULT_WINDOW_DAYS,
   DEFAULT_MIN_VIEWS,
@@ -18,6 +17,7 @@ import { trendsWorkerEnabled } from "@/lib/trends/jobs.js";
 import {
   SCANNABLE_PLATFORMS,
   platformCostPerResult,
+  platformResultsCap,
   platformResultsPerSeed,
 } from "@/lib/trends/constants.js";
 import { seedPlatform } from "@/lib/trends/seeds.js";
@@ -96,7 +96,7 @@ export async function POST(request) {
     }
 
     const resultsPerSeed = positiveInt(body.resultsPerSeed, platformResultsPerSeed(platform));
-    const resultsCap = positiveInt(body.resultsCap, DEFAULT_RESULTS_CAP);
+    const resultsCap = positiveInt(body.resultsCap, platformResultsCap(platform));
     const spendCap = positiveNumber(body.spendCapUsd, DEFAULT_SPEND_CAP_USD);
     const requested = Math.min(seeds.length * resultsPerSeed, resultsCap);
     // YouTube spends API quota (free); every Apify platform has its own price per result.

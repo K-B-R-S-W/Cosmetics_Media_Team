@@ -30,7 +30,10 @@ from trends.constants import (
     FACEBOOK_RESULTS_PER_SEED,
     FACEBOOK_WINDOW_DAYS,
     INSTAGRAM_COST_PER_RESULT_USD,
+    INSTAGRAM_RESULTS_CAP,
     INSTAGRAM_RESULTS_PER_SEED,
+    TIKTOK_RESULTS_CAP,
+    TIKTOK_RESULTS_PER_SEED,
     MIN_ENGAGEMENT,
     SAVE_BATCH_SIZE,
     SAVING_BUDGET_SEC,
@@ -124,6 +127,13 @@ def run_scan_job(
         # Per-platform defaults apply only when the caller kept the generic default.
         if platform == "instagram" and results_per_seed == DEFAULT_RESULTS_PER_SEED:
             results_per_seed = INSTAGRAM_RESULTS_PER_SEED
+        if platform == "tiktok" and results_per_seed == DEFAULT_RESULTS_PER_SEED:
+            results_per_seed = TIKTOK_RESULTS_PER_SEED
+        if results_cap == DEFAULT_RESULTS_CAP:
+            results_cap = {
+                "tiktok": TIKTOK_RESULTS_CAP,
+                "instagram": INSTAGRAM_RESULTS_CAP,
+            }.get(platform, results_cap)
         if platform == "facebook":
             if results_per_seed == DEFAULT_RESULTS_PER_SEED:
                 results_per_seed = FACEBOOK_RESULTS_PER_SEED

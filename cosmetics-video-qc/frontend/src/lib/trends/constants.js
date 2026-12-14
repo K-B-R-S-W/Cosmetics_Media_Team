@@ -16,6 +16,8 @@ export const SHORTLIST_KIND_MUSIC = "music";
 
 // --- Latest Music (mirrors backend/trends/constants.py; tests/trendsMusic.test.mjs) ---
 export const MUSIC_STALE_HOURS = 12;
+// Opening Latest Music refreshes the sounds unless the last refresh was this recent.
+export const MUSIC_AUTO_REFRESH_MINUTES = 10;
 export const MUSIC_STATUS_NEW = "new";
 export const MUSIC_STATUS_SHORTLISTED = "shortlisted";
 /** Region keys the chart covers; "Global" is the US list in YouTube's API, so it is USA. */
@@ -213,7 +215,9 @@ export const PLATFORM_COST_PER_RESULT_USD = {
   facebook: 0.006,
 };
 /** Results asked for per source on each Apify-run social platform. */
-export const PLATFORM_RESULTS_PER_SEED = { instagram: 15, facebook: 10 };
+export const PLATFORM_RESULTS_PER_SEED = { tiktok: 20, instagram: 40, facebook: 10 };
+/** The most results one scan asks for, per platform (mirrors the Python caps). */
+export const PLATFORM_RESULTS_CAP = { tiktok: 160, instagram: 240 };
 /** Facebook search is not date-sorted, so its scan keeps reels up to a year old. */
 export const FACEBOOK_WINDOW_DAYS = 365;
 /** A reel with no view count must show this much engagement to be kept. */
@@ -265,6 +269,11 @@ export function estimatedScanCost(results, perResult = DEFAULT_COST_PER_RESULT_U
 export function platformCostPerResult(platform) {
   if (platform === "youtube") return 0;
   return PLATFORM_COST_PER_RESULT_USD[platform] ?? DEFAULT_COST_PER_RESULT_USD;
+}
+
+/** The most results one scan of a platform asks for. */
+export function platformResultsCap(platform) {
+  return PLATFORM_RESULTS_CAP[platform] ?? DEFAULT_RESULTS_CAP;
 }
 
 /** Results asked per source on a platform. */

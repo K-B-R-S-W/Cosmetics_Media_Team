@@ -19,10 +19,10 @@ import {
   TREND_WEIGHT_VELOCITY,
   VIDEO_ID_SEPARATOR,
   DEFAULT_COST_PER_RESULT_USD,
-  DEFAULT_RESULTS_PER_SEED,
   FACEBOOK_WINDOW_DAYS,
   MIN_ENGAGEMENT,
   PLATFORM_COST_PER_RESULT_USD,
+  PLATFORM_RESULTS_CAP,
   PLATFORM_RESULTS_PER_SEED,
   TREND_ENGAGEMENT_FULL,
   platformCostPerResult,
@@ -203,6 +203,9 @@ test("Instagram/Facebook numbers match the Python constants", () => {
   assert.equal(PLATFORM_COST_PER_RESULT_USD.facebook, pyNumber("FACEBOOK_COST_PER_RESULT_USD"));
   assert.equal(PLATFORM_RESULTS_PER_SEED.instagram, pyNumber("INSTAGRAM_RESULTS_PER_SEED"));
   assert.equal(PLATFORM_RESULTS_PER_SEED.facebook, pyNumber("FACEBOOK_RESULTS_PER_SEED"));
+  assert.equal(PLATFORM_RESULTS_PER_SEED.tiktok, pyNumber("TIKTOK_RESULTS_PER_SEED"));
+  assert.equal(PLATFORM_RESULTS_CAP.tiktok, pyNumber("TIKTOK_RESULTS_CAP"));
+  assert.equal(PLATFORM_RESULTS_CAP.instagram, pyNumber("INSTAGRAM_RESULTS_CAP"));
   assert.equal(FACEBOOK_WINDOW_DAYS, pyNumber("FACEBOOK_WINDOW_DAYS"));
   assert.equal(MIN_ENGAGEMENT, pyNumber("MIN_ENGAGEMENT"));
   assert.equal(TREND_ENGAGEMENT_FULL, pyNumber("TREND_ENGAGEMENT_FULL"));
@@ -213,7 +216,9 @@ test("estimates: YouTube free, Apify platforms priced, TikTok on the default", (
   assert.equal(platformCostPerResult("facebook"), 0.006);
   assert.equal(platformCostPerResult("tiktok"), DEFAULT_COST_PER_RESULT_USD);
   assert.equal(platformResultsPerSeed("facebook"), 10);
-  assert.equal(platformResultsPerSeed("tiktok"), DEFAULT_RESULTS_PER_SEED);
+  assert.equal(platformResultsPerSeed("tiktok"), 20);
+  // a TikTok scan at its cap stays under the $1 spend cap
+  assert.ok(PLATFORM_RESULTS_CAP.tiktok * DEFAULT_COST_PER_RESULT_USD < 1);
 });
 
 test("every platform has its own source kind and platform detection", () => {
