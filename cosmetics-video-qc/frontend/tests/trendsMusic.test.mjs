@@ -6,7 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  MUSIC_MAX_CLIP_SEC,
   MUSIC_REGIONS,
+  MUSIC_SOUND_TYPES,
   MUSIC_STALE_HOURS,
   SHORTLIST_KIND_MUSIC,
   SHORTLIST_KIND_REELS,
@@ -18,7 +20,13 @@ import { TRENDS_MUSIC_RUN_TYPE, TRENDS_MUSIC_SCOPE_KEY } from "../src/lib/trends
 import {
   buildMusicShortlist,
   buildMusicView,
+  clipText,
+  formatClock,
   isMusicStale,
+  isReelOnly,
+  parseClock,
+  shortlistTypeCounts,
+  validateClip,
   lastRefreshedAt,
   musicCounts,
   musicEmbedUrl,
@@ -46,6 +54,9 @@ test("the numbers and names match the Python constants", () => {
   );
   const regions = PY.match(/^MUSIC_REGIONS = \{([^}]*)\}/m)[1];
   assert.deepEqual([...regions.matchAll(/"([a-z]+)":/g)].map((m) => m[1]), MUSIC_REGIONS.map((r) => r.id));
+  assert.equal(PY.match(/^MUSIC_MAX_CLIP_SEC = (\d+)/m)[1], String(MUSIC_MAX_CLIP_SEC));
+  const types = PY.match(/^MUSIC_SOUND_TYPES = \(([^)]*)\)/m)[1];
+  assert.deepEqual([...types.matchAll(/"([a-z]+)"/g)].map((m) => m[1]), MUSIC_SOUND_TYPES.map((t) => t.id));
 });
 
 test("tab and sub-tab ids", () => {
@@ -71,19 +82,56 @@ test("the chart view is one region, best rank first", () => {
   assert.equal(rankIn(rows[0], "us"), null);
 });
 
-test("the reels view is songs used by scanned reels, most used first", () => {
-  const rows = [song("a", { reel_count: 2 }), song("b", { reel_count: 7 }), song("c")];
-  assert.deepEqual(buildMusicView(rows, { source: "reels" }).map((r) => r.video_id), ["b", "a"]);
+test("the reels view is the sounds of our reels, best reel (most views) first", () => {
+  const rows = [
+    song("a", { reel_video_id: "1", reel_views: 500 }),
+    song("tiktok-sound:9", { reel_video_id: "2", reel_views: 2_000_000 }),
+    song("c"),
+    song("d", { reel_count: 1, reel_views: 90_000 }),
+  ];
+  assert.deepEqual(buildMusicView(rows, { source: "reels" }).map((r) => r.video_id), ["tiktok-sound:9", "d", "a"]);
+  assert.equal(isReelOnly(rows[1]), true);
+  assert.equal(isReelOnly(rows[0]), false);
 });
 
-test("the shortlist is the shortlisted songs, newest first, and counts add up", () => {
+test("the shortlist is the shortlisted songs, newest first, filterable by type, and counts add up", () => {
   const rows = [
-    song("old", { status: "shortlisted", shortlisted_at: "2026-12-01T00:00:00Z" }),
-    song("new", { status: "shortlisted", shortlisted_at: "2026-12-10T00:00:00Z" }),
-    song("x", { regions: ["lk"], rank_lk: 1, reel_count: 3 }),
+    song("old", { status: "shortlisted", shortlisted_at: "2026-12-01T00:00:00Z", sound_type: "end" }),
+    song("new", { status: "shortlisted", shortlisted_at: "2026-12-10T00:00:00Z", sound_type: "background" }),
+    song("x", { regions: ["lk"], rank_lk: 1, reel_video_id: "7" }),
   ];
   assert.deepEqual(buildMusicShortlist(rows).map((r) => r.video_id), ["new", "old"]);
+  assert.deepEqual(buildMusicShortlist(rows, "end").map((r) => r.video_id), ["old"]);
+  assert.deepEqual(buildMusicShortlist(rows, "start"), []);
+  assert.deepEqual(shortlistTypeCounts(rows), { all: 2, background: 1, start: 0, end: 1 });
   assert.deepEqual(musicCounts(rows), { chartLk: 1, chartUs: 0, reels: 1, shortlisted: 2 });
+});
+
+test("clock text and clip validation", () => {
+  assert.equal(parseClock("1:05"), 65);
+  assert.equal(parseClock("65"), 65);
+  assert.equal(parseClock(" 0:05 "), 5);
+  assert.equal(parseClock("abc"), null);
+  assert.equal(parseClock("1:2:3:4"), null);
+  assert.equal(parseClock(""), null);
+  assert.equal(formatClock(65), "1:05");
+  assert.deepEqual(validateClip(60, 80), { ok: true, startSec: 60, endSec: 80 });
+  assert.deepEqual(validateClip(null, null), { ok: true, startSec: null, endSec: null });
+  assert.equal(validateClip(60, null).ok, false);
+  assert.equal(validateClip(80, 60).ok, false);
+  assert.equal(validateClip(60, 60).ok, false);
+  assert.equal(validateClip(0, MUSIC_MAX_CLIP_SEC).ok, true);
+  assert.equal(validateClip(0, MUSIC_MAX_CLIP_SEC + 1).ok, false);
+  assert.equal(validateClip(-1, 10).ok, false);
+  assert.equal(validateClip(1.5, 10).ok, false);
+  assert.equal(clipText({ clip_start_sec: 65, clip_end_sec: 85 }), "1:05 - 1:25 (20 s)");
+  assert.equal(clipText({}), "");
+});
+
+test("a saved clip goes into the YouTube embed; no clip plays from the start", () => {
+  assert.match(musicEmbedUrl("abc", { clip_start_sec: 60, clip_end_sec: 70 }), /&start=60&end=70$/);
+  assert.doesNotMatch(musicEmbedUrl("abc", {}), /start=/);
+  assert.doesNotMatch(musicEmbedUrl("abc"), /start=/);
 });
 
 test("music is stale when empty or older than the stale window", () => {
@@ -109,6 +157,7 @@ test("the music routes never delete a row or touch storage", () => {
     "src/app/api/trends/music/route.js",
     "src/app/api/trends/music/shortlist/route.js",
     "src/app/api/trends/music/refresh/route.js",
+    "src/app/api/trends/music/settings/route.js",
     "src/lib/trends/musicDb.js",
   ]) {
     const source = read(file);

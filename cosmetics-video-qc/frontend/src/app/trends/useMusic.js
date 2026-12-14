@@ -83,6 +83,34 @@ export default function useMusic() {
       return next;
     });
 
+  const patchRow = useCallback((videoId, updated) => {
+    setRows((prev) => prev.map((entry) => (entry.video_id === videoId ? { ...entry, ...updated } : entry)));
+  }, []);
+
+  // Save the clip (seconds) and/or type of a song. Throws with a readable message.
+  const saveSettings = useCallback(async (row, payload) => {
+    setBusy(row.video_id, true);
+    try {
+      const response = await fetch("/api/trends/music/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: row.video_id, ...payload }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not save");
+      const updated = body.item || {
+        ...(("startSec" in payload || "endSec" in payload)
+          ? { clip_start_sec: payload.startSec ?? null, clip_end_sec: payload.endSec ?? null }
+          : {}),
+        ...("soundType" in payload ? { sound_type: payload.soundType } : {}),
+      };
+      patchRow(row.video_id, updated);
+      return updated;
+    } finally {
+      setBusy(row.video_id, false);
+    }
+  }, [patchRow]);
+
   const changeShortlist = useCallback(async (row, shortlisted) => {
     setBusy(row.video_id, true);
     try {
@@ -116,6 +144,7 @@ export default function useMusic() {
     refreshing: runIsActive(run),
     load,
     refresh,
+    saveSettings,
     shortlist: (row) => changeShortlist(row, true),
     unshortlist: (row) => changeShortlist(row, false),
   };

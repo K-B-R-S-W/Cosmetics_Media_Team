@@ -30,9 +30,9 @@ export async function getSong(supabase, videoId) {
   return data || null;
 }
 
-export async function setSongShortlisted(supabase, videoId, shortlisted, now = new Date()) {
+export async function setSongShortlisted(supabase, videoId, shortlisted, now = new Date(), extra = {}) {
   const patch = shortlisted
-    ? { status: MUSIC_STATUS_SHORTLISTED, shortlisted_at: now.toISOString() }
+    ? { status: MUSIC_STATUS_SHORTLISTED, shortlisted_at: now.toISOString(), ...extra }
     : { status: MUSIC_STATUS_NEW, shortlisted_at: null };
   const { data, error } = await supabase
     .from(MUSIC_TABLE)
@@ -40,6 +40,22 @@ export async function setSongShortlisted(supabase, videoId, shortlisted, now = n
     .eq("video_id", videoId)
     .select("*");
   if (error) throw new Error(error.message || "Failed to update the song");
+  return (data || [])[0] || null;
+}
+
+/**
+ * Save how the team uses a song: the clip (seconds, or null to clear) and/or the type.
+ * Only the keys passed are changed. Never deletes a row.
+ */
+export async function updateSongSettings(supabase, videoId, settings, now = new Date()) {
+  const patch = { updated_at: now.toISOString() };
+  if ("clipStartSec" in settings) {
+    patch.clip_start_sec = settings.clipStartSec;
+    patch.clip_end_sec = settings.clipEndSec;
+  }
+  if ("soundType" in settings) patch.sound_type = settings.soundType;
+  const { data, error } = await supabase.from(MUSIC_TABLE).update(patch).eq("video_id", videoId).select("*");
+  if (error) throw new Error(error.message || "Failed to save the song");
   return (data || [])[0] || null;
 }
 
