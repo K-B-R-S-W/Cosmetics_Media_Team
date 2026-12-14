@@ -218,6 +218,20 @@ def video_url_of(item: dict) -> str | None:
     return None
 
 
+def _sound(title: Any, artist: Any, original: Any) -> dict:
+    """The sound a reel uses, as row columns. Empty when the actor gave none, so a
+    re-scan that lacks it never overwrites a sound already stored."""
+    title_text = decode_unicode_escapes(_text(title))
+    artist_text = decode_unicode_escapes(_text(artist))
+    if not title_text and not artist_text:
+        return {}
+    return {
+        "sound_title": title_text or None,
+        "sound_artist": artist_text or None,
+        "sound_original": bool(original) if original is not None else None,
+    }
+
+
 def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
     """One item, or None when it is not a usable video row.
 
@@ -233,6 +247,7 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
 
     author = item.get("authorMeta") if isinstance(item.get("authorMeta"), dict) else {}
     meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
+    music = item.get("musicMeta") if isinstance(item.get("musicMeta"), dict) else {}
 
     # Captions and display names arrive with literal \uXXXX escapes from the actor;
     # decoding here fixes new rows, and the frontend decoder fixes the old ones.
@@ -265,6 +280,7 @@ def normalise_item(item: dict, *, found_by: str, now: datetime) -> dict | None:
         "found_by": [found_by] if found_by else [],
         "first_seen_at": now.isoformat(),
         "last_seen_at": now.isoformat(),
+        **_sound(music.get("musicName"), music.get("musicAuthor"), music.get("musicOriginal")),
     }
 
 
@@ -413,6 +429,7 @@ def normalise_instagram_item(item: dict, *, found_by: str, now: datetime) -> dic
         "found_by": [found_by] if found_by else [],
         "first_seen_at": now.isoformat(),
         "last_seen_at": now.isoformat(),
+        **_sound(item.get("audioTitle"), item.get("audioArtist"), item.get("isOriginalAudio")),
     }
 
 

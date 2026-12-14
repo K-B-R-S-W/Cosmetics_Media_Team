@@ -5,6 +5,7 @@ import { onDemandWorkerActive } from "@/lib/onDemandWorker";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { listCategories, listItems, updateItem } from "@/lib/trends/items.js";
+import { countShortlistedSongs } from "@/lib/trends/musicDb.js";
 import { withCoverUrls, withCoverUrl } from "@/lib/trends/covers.js";
 import { normalizeNote } from "@/lib/trends/format.js";
 import { FORMAT_TAGS } from "@/lib/trends/constants.js";
@@ -55,7 +56,14 @@ export async function GET(request) {
     const categories = await listCategories(supabase).catch(() => []);
     // The page reads workerEnabled to disable scan/shortlist/retry with a plain
     // message instead of offering an action this deployment cannot run yet.
-    return NextResponse.json({ items, categories, workerEnabled: trendsWorkerEnabled() });
+    // Songs live in their own table; the Shortlist badge needs only their count.
+    const musicShortlisted = await countShortlistedSongs(supabase).catch(() => 0);
+    return NextResponse.json({
+      items,
+      categories,
+      workerEnabled: trendsWorkerEnabled(),
+      musicShortlisted,
+    });
   } catch (error) {
     return internalError(error, { route: "trends/items" });
   }

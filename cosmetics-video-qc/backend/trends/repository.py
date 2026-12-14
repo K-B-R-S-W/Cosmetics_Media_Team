@@ -28,6 +28,8 @@ RUNS_TABLE = "trend_runs"
 ITEMS_TABLE = "trend_items"
 CATEGORIES_TABLE = "trend_categories"
 SNAPSHOTS_TABLE = "trend_item_snapshots"
+MUSIC_TABLE = "trend_music"
+SOUND_MATCHES_TABLE = "trend_sound_matches"
 
 SEED_COLUMNS = "id,term,kind,is_active,platform,category,region"
 
@@ -619,3 +621,48 @@ __all__ = [
     "update_item",
     "update_run",
 ]
+
+
+# ------------------------------------------------------------------ music ---
+def existing_music_by_video_id(db: Any, video_ids: list[str]) -> dict[str, dict]:
+    if not video_ids:
+        return {}
+    rows = (
+        db.table(MUSIC_TABLE).select("*").in_("video_id", list(video_ids)).execute().data or []
+    )
+    return {str(row.get("video_id")): row for row in rows}
+
+
+def upsert_music(db: Any, rows: list[dict]) -> None:
+    """Insert new songs and update seen ones. Callers merge first, so a shortlist is kept."""
+    if rows:
+        db.table(MUSIC_TABLE).upsert(rows, on_conflict="video_id").execute()
+
+
+def list_music(db: Any, *, status: str | None = None, limit: int = 500) -> list[dict]:
+    query = db.table(MUSIC_TABLE).select("*")
+    if status:
+        query = query.eq("status", status)
+    return query.order("last_seen_at", desc=True).limit(int(limit)).execute().data or []
+
+
+def get_sound_matches(db: Any, keys: list[str]) -> dict[str, str | None]:
+    """sound_key -> video_id (None = searched, nothing found) for sounds already looked up."""
+    if not keys:
+        return {}
+    rows = (
+        db.table(SOUND_MATCHES_TABLE)
+        .select("sound_key,video_id")
+        .in_("sound_key", list(keys))
+        .execute()
+        .data
+        or []
+    )
+    return {str(row.get("sound_key")): row.get("video_id") for row in rows}
+
+
+def save_sound_match(db: Any, key: str, video_id: str | None) -> None:
+    db.table(SOUND_MATCHES_TABLE).upsert(
+        {"sound_key": key, "video_id": video_id, "searched_at": _now_iso()},
+        on_conflict="sound_key",
+    ).execute()

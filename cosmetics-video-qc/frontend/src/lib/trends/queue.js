@@ -24,6 +24,10 @@ export const SCRAPER_RUNS_TABLE = "scraper_runs";
 export const TRENDS_SCAN_RUN_TYPE = "trends_scan";
 export const TRENDS_VIDEO_SAVE_RUN_TYPE = "trends_video_save";
 export const TRENDS_CLEANUP_RUN_TYPE = "trends_cleanup";
+export const TRENDS_MUSIC_RUN_TYPE = "trends_music";
+
+/** One music refresh at a time: a second click while one is queued/running is a duplicate. */
+export const TRENDS_MUSIC_SCOPE_KEY = scopeKey(TRENDS_MUSIC_RUN_TYPE, "youtube", "all");
 
 /** The one fixed scan scope: a second scan is refused by the partial unique index. */
 export const TRENDS_SCAN_SCOPE_KEY = scopeKey(TRENDS_SCAN_RUN_TYPE, "tiktok", "all");
