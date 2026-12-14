@@ -58,7 +58,9 @@ class YoutubeKeyMissing(RuntimeError):
 def _api_key() -> str:
     from config.provider_settings import resolve_provider_value
 
-    return resolve_provider_value("YOUTUBE_API_KEY").strip()
+    # force=True: one cheap read per scan, so a key saved in Settings seconds ago is seen
+    # instead of a stale 60 s cache.
+    return resolve_provider_value("YOUTUBE_API_KEY", force=True).strip()
 
 
 def _default_getter(url: str, params: dict) -> tuple[int, dict]:
