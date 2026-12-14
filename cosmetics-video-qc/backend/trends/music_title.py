@@ -44,12 +44,23 @@ def clean_channel(channel: str | None) -> str:
 def clean_music_title(title: str | None, channel: str | None = None) -> tuple[str, str]:
     """``(song, artist)``. Both are strings; the artist may be empty."""
     text = _HASHTAG_PREFIX.sub("", str(title or ""))
-    # The first "|" segment is the title; later ones are labels and credits.
-    text = text.split("|")[0]
+    channel_artist = clean_channel(channel)
+    segments = [segment.strip() for segment in text.split("|")]
+    # The first "|" segment is the title; later ones are labels and credits. Exception:
+    # "Artist | Song | Official Video" on the artist's own channel, where the first
+    # segment IS the channel and the song is the second.
+    if (
+        len(segments) > 1
+        and channel_artist
+        and _squash(segments[0]).casefold() == channel_artist.casefold()
+    ):
+        second = _squash(_TRAILING_NOISE.sub("", _BRACKET_NOISE.sub("", segments[1])))
+        if second and not re.fullmatch(rf"(?:{_NOISE_WORDS})(?:\s+(?:{_NOISE_WORDS}))*", second, re.I):
+            return second, channel_artist
+    text = segments[0]
     text = _BRACKET_NOISE.sub("", text)
     text = _TRAILING_NOISE.sub("", text)
     text = _squash(text)
-    channel_artist = clean_channel(channel)
 
     if " - " in text:
         left, right = text.split(" - ", 1)

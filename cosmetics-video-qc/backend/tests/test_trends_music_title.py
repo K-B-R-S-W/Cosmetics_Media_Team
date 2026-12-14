@@ -24,6 +24,10 @@ from trends.music_title import clean_channel, clean_music_title, song_artist_lab
         ("60 Lakh (Official Video) | Masoom Sharma | Manjeet Mor", "Bajewala Records", "60 Lakh", "Bajewala Records"),
         ("SMOKIO - ASAWEN | Official M/V", "Smokio", "ASAWEN", "SMOKIO"),
         ("Sansare | සංසාරේ | swapnaflash", "sudam chamara", "Sansare", "sudam chamara"),
+        # the first segment IS the channel: the song is the second segment
+        ("Dinuli Damsandi | Angara Natum (අඟර නැටුම්) | Official Video", "Dinuli Damsandi", "Angara Natum (අඟර නැටුම්)", "Dinuli Damsandi"),
+        # ...unless the second segment is only noise
+        ("Dinuli Damsandi | Official Video", "Dinuli Damsandi", "Dinuli Damsandi", "Dinuli Damsandi"),
     ],
 )
 def test_real_titles(title, channel, song, artist):
