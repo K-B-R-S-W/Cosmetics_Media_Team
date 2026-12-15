@@ -278,9 +278,10 @@ fly machine run registry.fly.io/<fly-app>:worker \
   --restart no \
   --vm-size performance-2x \
   --vm-memory 4096 \
-  --entrypoint "python -m worker.runner" \
   --env WORKER_IDLE_EXIT_SEC=60
 ```
+
+The start command comes from the image (`CMD ["python", "-m", "worker.runner"]` in `Dockerfile.worker`). Do not pass `--entrypoint`: Fly would append the image CMD to it and the worker exits with `unrecognized arguments: python -m worker.runner`.
 
 `--vm-size performance-2x --vm-memory 4096` is the owner's decision (2
 performance CPUs, 4 GB), **decided, pending: applied by the owner after all
