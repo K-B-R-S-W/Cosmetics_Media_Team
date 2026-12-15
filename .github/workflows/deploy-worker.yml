@@ -37,28 +37,57 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    name: Deploy worker image
+    name: Deploy worker image (${{ matrix.environment }})
     needs: ci
     if: always() && (needs.ci.result == 'success' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: production
-    # Deploys queue; they never overlap. cancel-in-progress must stay false.
+    # One job per company. Each company is a GitHub Environment with its OWN
+    # FLY_API_TOKEN secret and FLY_APP variable, so a deploy can only reach the app
+    # its own token belongs to. A company whose FLY_APP is not set is skipped.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: production
+            default_app: cosmetics-media-worker
+          - environment: supplement-vault
+            default_app: ""
+    environment: ${{ matrix.environment }}
+    # Deploys queue per company; they never overlap. cancel-in-progress must stay false.
     concurrency:
-      group: deploy-worker
+      group: deploy-worker-${{ matrix.environment }}
       cancel-in-progress: false
     env:
-      FLY_APP: ${{ vars.FLY_APP || 'cosmetics-media-worker' }}
+      FLY_APP: ${{ vars.FLY_APP || matrix.default_app }}
       IMAGE_TAG: ${{ inputs.image_tag || '' }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
     steps:
+      - name: Is this company configured?
+        id: cfg
+        run: |
+          set -euo pipefail
+          if [[ -z "${FLY_APP:-}" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping ${{ matrix.environment }}: the environment variable FLY_APP is not set."
+            exit 0
+          fi
+          # A company may never deploy to another company's app.
+          if [[ "${{ matrix.environment }}" != "production" && "${FLY_APP}" == "cosmetics-media-worker" ]]; then
+            echo "::error title=Wrong app::${{ matrix.environment }} must not deploy to cosmetics-media-worker."
+            exit 1
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
       - name: Check out
+        if: steps.cfg.outputs.configured == 'true'
         uses: actions/checkout@v4.4.0
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
           fetch-depth: 1
 
       - name: Install flyctl
+        if: steps.cfg.outputs.configured == 'true'
         env:
           FLY_NO_UPDATE_CHECK: "1"
         run: |
@@ -68,6 +97,7 @@ jobs:
           "${HOME}/.fly/bin/flyctl" version
 
       - name: Check the deploy token is configured
+        if: steps.cfg.outputs.configured == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
@@ -77,6 +107,7 @@ jobs:
           fi
 
       - name: Deploy
+        if: steps.cfg.outputs.configured == 'true'
         working-directory: cosmetics-video-qc
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
