@@ -75,7 +75,7 @@ const GENERIC_BRAND_WORDS = new Set([
 // for the handful of rows shown on the current page (see hydrateMatchDetailByIds).
 export const COLS = {
   stores:
-    "id,domain,display_name,is_own,platform,extraction_route,base_url,brand_source,barcode_source,stock_source,brand_scope_available,background_job,is_enabled,apify_fallback_enabled",
+    "id,domain,display_name,is_own,platform,extraction_route,base_url,brand_source,barcode_source,stock_source,brand_scope_available,background_job,is_enabled,apify_fallback_enabled,notes",
   storeScans:
     "id,scan_id,store_id,status,scope,started_at,finished_at,records_read,expected_records,price_parse_rate,duration_sec,request_count,cost_usd,http_status,error_class,errors,note,updated_at,created_at",
   // The job row carries the worker's own progress and rate-limit facts. There
@@ -225,10 +225,38 @@ export async function fetchAll(
 }
 
 export async function loadStores(supabase) {
-  return fetchAll(supabase, "product_intel_stores", {
-    select: COLS.stores,
-    order: { column: "domain" },
-  });
+  const read = (select) => fetchAll(supabase, "product_intel_stores", { select, order: { column: "domain" } });
+  try {
+    return await read(`${COLS.stores},counts_in_analysis`);
+  } catch (error) {
+    // Before migration 072 the column does not exist: every store counts, as it always did.
+    if (!/counts_in_analysis/i.test(String(error?.message || error))) throw error;
+    return read(COLS.stores);
+  }
+}
+
+/**
+ * The stores that may take part in a calculation: our own store, and any store that is
+ * switched on (brand Active and its Product Intel switch) AND direct. A switched-off or
+ * non-direct ("reference only") store is still listed on Stores & Scans, but its offers,
+ * matches and events never reach a price position, brand matrix, change count or KPI.
+ */
+export function inAnalysis(store) {
+  if (!store) return false;
+  if (store.is_own) return true;
+  return store.is_enabled !== false && store.counts_in_analysis !== false;
+}
+
+/** Keep only the rows of stores that count. Each list is filtered by its `store_id`. */
+export function restrictToAnalysisStores(data) {
+  const stores = (data.stores || []).filter(inAnalysis);
+  const ids = new Set(stores.map((store) => String(store.id)));
+  const keep = (rows) => (rows ? rows.filter((row) => ids.has(String(row.store_id))) : rows);
+  const out = { ...data, stores };
+  for (const key of ["storeScans", "matches", "offers", "events", "eventOffers", "listings"]) {
+    if (key in data) out[key] = keep(data[key]);
+  }
+  return out;
 }
 
 export async function loadStoreScans(supabase) {
@@ -1518,6 +1546,11 @@ export function buildStoresView({
       // own". Without this field the count could not tell a disabled store from an
       // enabled one, and would silently count every row.
       is_enabled: store.is_enabled !== false,
+      // Non-direct: still scanned and listed, never part of a calculation ("Reference only").
+      counts_in_analysis: store.counts_in_analysis !== false,
+      // A store added from Settings that could not be read yet; the note says why.
+      needs_setup: /^(Needs setup|Pending)/i.test(String(store.notes || "")),
+      setup_note: /^(Needs setup|Pending)/i.test(String(store.notes || "")) ? String(store.notes) : null,
       platform: store.platform,
       extraction_route: store.extraction_route,
       brand_source: store.brand_source,

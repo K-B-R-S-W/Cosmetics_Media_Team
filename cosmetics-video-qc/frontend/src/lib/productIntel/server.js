@@ -14,6 +14,7 @@ import {
   loadProductMatches,
   loadStoreScans,
   loadStores,
+  restrictToAnalysisStores,
 } from "./data.js";
 import { normaliseTrustMode } from "./kpi.js";
 
@@ -128,14 +129,12 @@ async function coreAndOffers(supabase) {
     supabase,
     matches.map((match) => match.offer_id).filter(Boolean),
   );
+  const scoped = restrictToAnalysisStores({ stores, storeScans, matches, offers });
   return {
-    stores,
-    storeScans,
+    ...scoped,
     ownProducts,
     ownVariants,
-    matches,
-    offers,
-    storeHealth: buildStoreHealth(stores, storeScans),
+    storeHealth: buildStoreHealth(scoped.stores, scoped.storeScans),
     exclusionReasons: exclusionMap(ownProducts, ownVariants, rules),
   };
 }
@@ -167,14 +166,12 @@ export async function loadBrandData(supabase) {
     loadOffers(supabase),
     loadBrandListings(supabase),
   ]);
+  const scoped = restrictToAnalysisStores({ stores, storeScans, offers, listings });
   return {
-    stores,
-    storeScans,
+    ...scoped,
     ownProducts,
     ownVariants,
-    offers,
-    listings,
-    storeHealth: buildStoreHealth(stores, storeScans),
+    storeHealth: buildStoreHealth(scoped.stores, scoped.storeScans),
   };
 }
 
@@ -196,12 +193,14 @@ export async function loadBrandData(supabase) {
  *     database rather than by scanning the whole table here.
  */
 export async function loadReviewData(supabase, { view = "pending" } = {}) {
-  const [stores, ownProducts, ownVariants, matches] = await Promise.all([
+  const [allStores, ownProducts, ownVariants, allMatches] = await Promise.all([
     loadStores(supabase),
     loadOwnProducts(supabase),
     loadOwnVariants(supabase),
     view === "decided" ? loadDecidedMatches(supabase) : loadMatches(supabase),
   ]);
+  // Stores switched off or non-direct are not reviewed: their matches never count.
+  const { stores, matches } = restrictToAnalysisStores({ stores: allStores, matches: allMatches });
   // A pair whose rule decision a person undid must never resurface as decided,
   // and must never be decided again by the rules. The stamp lives on the audit
   // rows, so it is read here rather than trusted from the match row.
@@ -348,7 +347,7 @@ export async function loadChangesData(supabase) {
   // and the `matched` flag. That is the accepted set, which `loadMatches`
   // returns without the 55,548 rejected rows this view never inspects.
   const matches = await loadMatches(supabase);
-  return { stores, storeScans, matches, events, offers };
+  return restrictToAnalysisStores({ stores, storeScans, matches, events, offers });
 }
 
 /** One match and the rows it points at, for reviewing it on its own. */

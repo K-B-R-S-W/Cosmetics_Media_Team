@@ -15,6 +15,7 @@ import {
   loadOwnVariants,
   loadStoreScans,
   loadStores,
+  restrictToAnalysisStores,
 } from "./data.js";
 import { loadPriorityBrands } from "./server.js";
 // acceptsMatch is defined in kpi.js (the module that owns the decision test) and
@@ -34,7 +35,7 @@ export const DASHBOARD_MIN_STORE_SAMPLE = 5;
 const EVENT_LIMIT = 200;
 
 export async function loadDashboardData(supabase) {
-  const [stores, storeScans, ownVariants, priorityBrands] = await Promise.all([
+  const [allStores, allStoreScans, ownVariants, priorityBrands] = await Promise.all([
     loadStores(supabase),
     loadStoreScans(supabase),
     loadOwnVariants(supabase),
@@ -42,14 +43,17 @@ export async function loadDashboardData(supabase) {
       ? loadPriorityBrands(supabase)
       : Promise.resolve([]),
   ]);
+  // Switched-off and non-direct stores never reach a dashboard number.
+  const { stores, storeScans } = restrictToAnalysisStores({ stores: allStores, storeScans: allStoreScans });
   const storeHealth = buildStoreHealth(stores, storeScans);
-  const matches = await loadMatches(supabase);
+  const allowed = new Set(stores.map((store) => String(store.id)));
+  const matches = (await loadMatches(supabase)).filter((match) => allowed.has(String(match.store_id)));
   const accepted = matches.filter((match) => acceptsMatch(match));
   const offers = await loadOffersByIds(
     supabase,
     accepted.map((match) => match.offer_id).filter(Boolean),
   );
-  const events = await loadEvents(supabase, { limit: EVENT_LIMIT });
+  const events = (await loadEvents(supabase, { limit: EVENT_LIMIT })).filter((event) => allowed.has(String(event.store_id)));
   const eventOffers = await loadOffersByIds(
     supabase,
     events.map((event) => event.offer_id).filter(Boolean),
