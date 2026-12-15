@@ -544,6 +544,16 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         run_rows[0].get("ads_per_competitor"), default=DEFAULT_ADS_PER_COMPETITOR
     )
     brands = load_competitors(db, competitor_ids)
+    # A brand switched off in Settings (Active off, or its Ads switch off) is not captured
+    # or reported. Best effort: a scope that cannot be read changes nothing.
+    scope = None
+    try:
+        from competitors.scope import SECTION_ADS, load_scope
+
+        scope = load_scope(db)
+        brands = [brand for brand in brands if not scope.is_hidden(brand.get("name"), SECTION_ADS)]
+    except Exception:  # noqa: BLE001
+        logger.warning("could not read the competitor scope; reporting every brand", exc_info=True)
     if not brands:
         db.table("competitor_check_runs").update({
             "status": "failed",
@@ -602,6 +612,14 @@ def run_check(db, run_id: str, *, allow_ai: bool = True) -> dict:
         facts = build_facts(
             brands, profile_snapshots, ad_snapshots, ads_by_id, check_run_id=run_id
         )
+        if scope is not None:
+            # Non-direct brands stay in the report as reference only: never ranked, never
+            # part of the verdict. Our own brands are always counted.
+            from competitors.scope import SECTION_ADS as _ADS
+
+            for row in facts.get("competitors") or []:
+                if not row.get("is_own") and scope.is_reference_only(row.get("name"), _ADS):
+                    row["reference_only"] = True
         facts["ranking"] = rank_competitors(facts, _previous_facts(db))
         hash_value = facts_hash(facts)
 

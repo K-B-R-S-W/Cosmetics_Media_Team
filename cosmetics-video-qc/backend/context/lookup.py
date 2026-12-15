@@ -1,4 +1,5 @@
 from typing import Optional
+from competitors.scope import drop_excluded, excluded_social_names
 from db.client import get_db
 
 def get_competitor_context(db_path: Optional[str] = None, content_type: str = "", platform: str = "", limit: int = 5) -> dict:
@@ -7,8 +8,10 @@ def get_competitor_context(db_path: Optional[str] = None, content_type: str = ""
         query = db.table("competitor_posts").select("competitor_name, views, likes, shares, caption, post_date")
         if platform:
             query = query.eq("platform", platform.lower())
-        res = query.order("views", desc=True).limit(limit).execute()
-        rows = res.data or []
+        excluded = excluded_social_names(db)
+        # Switched-off and non-direct brands are not benchmarks: read wider, then trim.
+        res = query.order("views", desc=True).limit(limit * 10 if excluded else limit).execute()
+        rows = drop_excluded(res.data or [], excluded)[:limit]
     except Exception:
         rows = []
 

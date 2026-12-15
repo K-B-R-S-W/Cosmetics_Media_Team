@@ -60,6 +60,16 @@ class CompetitorScope:
     def is_counted(self, name: Any, section: str = SECTION_SOCIAL) -> bool:
         return name_key(name) in self.counted.get(section, frozenset())
 
+    def is_hidden(self, name: Any, section: str = SECTION_SOCIAL) -> bool:
+        """A KNOWN brand that is switched off. A name with no row is not hidden."""
+        key = name_key(name)
+        return key in self.known and key not in self.visible.get(section, frozenset())
+
+    def is_reference_only(self, name: Any, section: str = SECTION_SOCIAL) -> bool:
+        """Known and visible but non-direct: shown, never counted."""
+        key = name_key(name)
+        return key in self.visible.get(section, frozenset()) and key not in self.counted.get(section, frozenset())
+
     def visible_names(self, section: str = SECTION_SOCIAL) -> list[str]:
         return sorted(self.visible.get(section, frozenset()))
 
@@ -120,3 +130,25 @@ def load_scope(db: Any) -> CompetitorScope:
     except Exception:  # noqa: BLE001 - columns missing before migration 072
         rows = db.table("competitors").select("name,is_active,is_own").execute().data or []
     return build_scope(rows)
+
+
+def excluded_social_names(db: Any) -> frozenset[str]:
+    """Lower-cased names of KNOWN brands kept out of every calculation: switched off
+    (Active off, or the Social switch off) or non-direct. A name with no competitors row
+    is not listed, so an old alias is never silently dropped. Best effort: a scope that
+    cannot be read excludes nothing, exactly as before the switches existed."""
+    try:
+        scope = load_scope(db)
+    except Exception:  # noqa: BLE001
+        return frozenset()
+    return frozenset(
+        key for key in scope.known
+        if key not in scope.counted.get(SECTION_SOCIAL, frozenset())
+    )
+
+
+def drop_excluded(rows: Iterable[dict[str, Any]], excluded: frozenset[str], key: str = "competitor_name") -> list[dict[str, Any]]:
+    """Rows whose brand is not in ``excluded`` (all rows when nothing is excluded)."""
+    if not excluded:
+        return list(rows)
+    return [row for row in rows if name_key(row.get(key)) not in excluded]

@@ -73,3 +73,15 @@ def test_filters_keep_row_order():
 
 def test_name_key_normalises():
     assert name_key("  Spa Ceylon ") == "spa ceylon"
+
+
+def test_hidden_and_reference_only_helpers():
+    scope = build_scope([
+        {"name": "Alpha", "is_active": True},
+        {"name": "Beta", "is_active": True, "show_ads": False},
+        {"name": "Gamma", "is_active": True, "is_direct": False},
+    ])
+    assert scope.is_hidden("Beta", "ads") and not scope.is_hidden("Beta", "social")
+    assert not scope.is_hidden("Unknown name", "ads")  # no row: left as it was
+    assert scope.is_reference_only("Gamma", "ads") and not scope.is_reference_only("Alpha", "ads")
+    assert not scope.is_reference_only("Beta", "ads")  # hidden is not reference-only

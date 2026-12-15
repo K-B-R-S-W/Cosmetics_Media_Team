@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from competitors.scope import drop_excluded, excluded_social_names
 from db.client import get_db
 from agents.content_types import apply_content_type_filter
 from prediction.limits import MIN_SAMPLE
@@ -42,27 +43,32 @@ class ComparablePoolsResult:
     competitor_match_tier: str = "no_data"
 
 
-def _tier_rows(db: Any, table: str, platform: str, *, content_type: str | None, product_category: str | None) -> list[dict[str, Any]]:
+def _tier_rows(db: Any, table: str, platform: str, *, content_type: str | None, product_category: str | None, excluded: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+    columns = "id, views, posted_at, content_type, product_category"
+    if excluded:
+        columns += ", competitor_name"
     query = (
         db.table(table)
-        .select("id, views, posted_at, content_type, product_category")
+        .select(columns)
         .eq("platform", platform)
     )
     if content_type:
         query = apply_content_type_filter(query, content_type)
     if product_category:
         query = query.eq("product_category", product_category)
-    return (
+    # Excluded brands are dropped after the read, so read wider and trim back to 100.
+    rows = (
         query.gt("views", 0)
         .order("posted_at", desc=True)
-        .limit(100)
+        .limit(400 if excluded else 100)
         .execute()
         .data
         or []
     )
+    return drop_excluded(rows, excluded)[:100]
 
 
-def _cascade(db: Any, table: str, platform: str, content_type: str, product_category: str) -> tuple[list[dict[str, Any]], str]:
+def _cascade(db: Any, table: str, platform: str, content_type: str, product_category: str, excluded: frozenset[str] = frozenset()) -> tuple[list[dict[str, Any]], str]:
     tiers = [
         ("product_category+content_type", content_type, product_category),
         ("content_type", content_type, None),
@@ -76,6 +82,7 @@ def _cascade(db: Any, table: str, platform: str, content_type: str, product_cate
             platform,
             content_type=tier_content,
             product_category=tier_category,
+            excluded=excluded,
         )
         if len(rows) > len(best_rows):
             best_rows = rows
@@ -106,7 +113,10 @@ def fetch_comparable_pools(
 
     try:
         own_rows, own_tier = _cascade(db, "own_posts", norm_plat, c_type, p_cat)
-        comp_rows, comp_tier = _cascade(db, "competitor_posts", norm_plat, c_type, p_cat)
+        # Switched-off and non-direct brands never enter a benchmark.
+        comp_rows, comp_tier = _cascade(
+            db, "competitor_posts", norm_plat, c_type, p_cat, excluded_social_names(db)
+        )
     except Exception as e:
         logger.warning("Error fetching comparable pools: %s", e)
         return ComparablePoolsResult()

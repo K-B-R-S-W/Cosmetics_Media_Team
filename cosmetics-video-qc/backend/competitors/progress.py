@@ -457,7 +457,8 @@ def rank_competitors(facts: dict, previous_facts: dict | None = None) -> dict:
     A competitor with no data on a metric is excluded from that metric (never ranked
     last). Movement is versus the previous report's overall rank, when there is one.
     """
-    competitors = facts.get("competitors") or []
+    # A reference-only (non-direct) brand is never ranked and never moves anyone else's rank.
+    competitors = [row for row in (facts.get("competitors") or []) if not row.get("reference_only")]
     per_metric: dict[str, dict[str, int]] = {}
     values: dict[str, dict[str, object]] = {}
     for metric in RANK_METRICS:

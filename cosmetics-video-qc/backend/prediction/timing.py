@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from competitors.scope import drop_excluded, excluded_social_names
 from db.client import get_db
 from prediction.retrieval import normalize_platform
 from prediction.limits import MIN_TIMING_SAMPLE
@@ -134,11 +135,12 @@ def get_timing_fit(
 
         comp_res = (
             db.table("competitor_posts")
-            .select("likes, comments, shares, views, posted_at")
+            .select("likes, comments, shares, views, posted_at, competitor_name")
             .eq("platform", norm_plat)
             .or_(content_type_predicate(c_type))
             .execute()
         )
+        comp_data = drop_excluded(comp_res.data or [], excluded_social_names(db))
         comp_rows = [
             {
                 "likes": r.get("likes"),
@@ -147,7 +149,7 @@ def get_timing_fit(
                 "views": r.get("views"),
                 "ts": r.get("posted_at"),
             }
-            for r in (comp_res.data or [])
+            for r in comp_data
         ]
     except Exception as e:
         return {
@@ -260,13 +262,14 @@ def get_top_timing_windows(
         )
         comp_res = (
             db.table("competitor_posts")
-            .select("likes, comments, shares, views, posted_at")
+            .select("likes, comments, shares, views, posted_at, competitor_name")
             .eq("platform", norm_plat)
             .or_(content_type_predicate(c_type))
             .execute()
         )
+        comp_data = drop_excluded(comp_res.data or [], excluded_social_names(db))
 
-        all_rows = (own_res.data or []) + (comp_res.data or [])
+        all_rows = (own_res.data or []) + comp_data
         bucket_rates = defaultdict(list)
 
         for r in all_rows:

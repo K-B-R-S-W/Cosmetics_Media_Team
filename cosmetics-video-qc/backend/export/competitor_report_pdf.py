@@ -1514,6 +1514,11 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     ranked_rows, meta_by_key, ordered_competitors = _rank_meta(competitors, ranking)
+    # A non-direct brand is listed for reference and says so; it holds no rank.
+    ordered_competitors = [
+        {**row, "name": f"{row.get('name')} (reference only)"} if row.get("reference_only") else row
+        for row in ordered_competitors
+    ]
 
     pdf = _new_report_pdf()
     pdf.set_title("Cosmetics.lk Competitor Intelligence Report")

@@ -241,9 +241,11 @@ def test_fetch_comparable_pools_cascades():
     comp_empty_1 = MagicMock(data=[])
     comp_empty_2 = MagicMock(data=[])
     comp_resp = MagicMock(data=[{"views": 5000}, {"views": 8000}, {"views": 12000}])
+    competitors_scope_resp = MagicMock(data=[])
 
     mock_builder.execute.side_effect = [
         tier1_resp, tier2_resp, own_platform_resp,
+        competitors_scope_resp,  # the competitor scope read before the competitor pool
         comp_empty_1, comp_empty_2, comp_resp,
     ]
 

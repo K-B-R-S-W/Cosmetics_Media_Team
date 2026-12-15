@@ -3,6 +3,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 from agents.base import call_gemini
+from competitors.scope import drop_excluded, excluded_social_names
 from db.client import get_db
 
 PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "competitor_analysis_prompt.txt"
@@ -29,6 +30,8 @@ def _latest_competitor_snapshots() -> list[dict]:
     try:
         db = get_db()
         rows = db.table("competitor_account_snapshots").select("*").order("analyzed_at", desc=True).execute().data or []
+        # Switched-off and non-direct brands are not analysed against.
+        rows = drop_excluded(rows, excluded_social_names(db))
         seen = set()
         unique_latest = []
         for r in rows:
