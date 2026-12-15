@@ -20,6 +20,7 @@ import {
   rankRows,
 } from "@/lib/leaderboard";
 import RankSelect from "@/app/components/RankSelect";
+import ReferenceOnlyTag from "@/app/components/ReferenceOnlyTag";
 
 /**
  * P16 — Presenter & Talent leaderboard, ranked by ACCOUNT.
@@ -308,7 +309,10 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow
         <span style={{ fontSize: "11px", fontWeight: "800", color: row.rank ? "#fff" : "var(--text-muted)" }}>{row.rank ?? "--"}</span>
         <span style={{ minWidth: 0 }}>
           <span data-testid="leaderboard-row-account" style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {row.account}{row.isOwn ? " (us)" : ""}
+            <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{row.account}{row.isOwn ? " (us)" : ""}</span>
+              <ReferenceOnlyTag show={row.referenceOnly} compact />
+            </span>
           </span>
           <RowPlatformLine row={row} />
         </span>
@@ -459,7 +463,10 @@ function AllRowsDialog({ rows, platformRows, metric, metricLabel, platform, stat
                               title={row.account}
                               style={{ display: "block", minWidth: 0, width: "100%", textAlign: "left", background: "transparent", border: "none", color: "#fff", fontWeight: "700", cursor: "pointer", padding: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px" }}
                             >
-                              {row.account}{row.isOwn ? " (us)" : ""}
+                              <span style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{row.account}{row.isOwn ? " (us)" : ""}</span>
+                                <ReferenceOnlyTag show={row.referenceOnly} compact />
+                              </span>
                             </button>
                           );
                         }

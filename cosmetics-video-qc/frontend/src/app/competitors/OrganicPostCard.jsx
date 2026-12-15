@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, Eye, Heart, MessageCircle } from "lucide-react";
+import ReferenceOnlyTag from "@/app/components/ReferenceOnlyTag";
 
 import {
   engagementRateLabel,
@@ -111,7 +112,7 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
       </div>
 
       <h4 style={{ fontSize: "15px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
-        {post.competitor}
+        {post.competitor}<ReferenceOnlyTag show={post.referenceOnly} />
       </h4>
 
       {/* Reserve 3 caption lines + 1 hashtag line, so the block above the footer matches. */}

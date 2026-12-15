@@ -28,6 +28,7 @@ import { perSourceCountLabel, slugifyCompetitor } from "@/lib/adVisibility";
 import SocialKpi from "./SocialKpi";
 import { googleLastShownLabel, sriLankaDateKey } from "@/lib/adStatus";
 import { buildAdDetails } from "@/lib/adDetails";
+import ReferenceOnlyTag from "@/app/components/ReferenceOnlyTag";
 import DismissibleNotice from "./DismissibleNotice";
 import { dismissKeyFor } from "@/lib/bannerDismissal";
 // RUN 11 / F-06: an expired session signs out, shared with the other pages.
@@ -1734,7 +1735,7 @@ export default function CompetitorIntelligencePage() {
 
                       {/* Brand name */}
                       <h4 style={{ fontSize: "16px", fontWeight: "700", color: "#fff", marginBottom: "8px" }}>
-                        {ad.competitor}
+                        {ad.competitor}<ReferenceOnlyTag show={ad.referenceOnly} />
                       </h4>
 
                       {/* P4.2 STEP 2: media by kind (image, video poster, placeholder) */}
