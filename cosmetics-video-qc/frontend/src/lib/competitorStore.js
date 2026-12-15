@@ -10,6 +10,8 @@
  * one row's id.
  */
 
+import { bumpEpoch } from "./productIntel/epoch.js";
+
 export const COMPETITOR_TABLE = "competitors";
 export const FACEBOOK_SETTINGS_KEY = "facebook_urls";
 /** P5 STEP 1: at most this many alternate domains per competitor. */
@@ -459,6 +461,62 @@ export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKey
  * The route's write path: upsert the posted rows, keep the facebook URL
  * side-tables in step, and never delete anything.
  */
+/** The note a store carries until the worker has read its platform (the Python twin is
+ *  PENDING_NOTE in backend/product_intel/store_sync.py). */
+export const PENDING_STORE_NOTE = "Pending: waiting for platform detection.";
+
+/**
+ * Give every saved competitor website a Product Intel store row right away, so it shows as
+ * "Needs setup" at once instead of when the worker next starts. The row is the same
+ * disabled "pending detection" placeholder the worker's store_sync would add; the worker
+ * fills in the platform later. Existing stores are never touched. Best effort: a failure
+ * here never fails the competitor save.
+ */
+export async function ensurePendingStores(supabase, records) {
+  try {
+    const wanted = new Map();
+    for (const record of records || []) {
+      const domain = normalizeDomain(record?.website_domain);
+      if (!domain) continue;
+      const entry = wanted.get(domain) || { name: record.name, isOwn: false };
+      entry.isOwn = entry.isOwn || record.is_own === true;
+      wanted.set(domain, entry);
+    }
+    if (!wanted.size) return { added: 0 };
+    const domains = [...wanted.keys()];
+    const { data: existing, error } = await supabase
+      .from("product_intel_stores")
+      .select("domain")
+      .in("domain", domains);
+    if (error) return { added: 0 };
+    const have = new Set((existing || []).map((row) => String(row.domain || "").toLowerCase()));
+    const rows = domains
+      .filter((domain) => !have.has(domain))
+      .map((domain) => ({
+        domain,
+        display_name: wanted.get(domain).name,
+        is_own: wanted.get(domain).isOwn,
+        platform: "custom",
+        extraction_route: "custom_generic",
+        base_url: `https://${domain}`,
+        feed_origin: null,
+        brand_source: "title_derived",
+        barcode_source: "none",
+        stock_source: "page",
+        default_scope: "full_catalogue",
+        notes: PENDING_STORE_NOTE,
+        is_enabled: false,
+      }));
+    if (!rows.length) return { added: 0 };
+    const inserted = await supabase.from("product_intel_stores").insert(rows);
+    if (inserted.error) return { added: 0 };
+    await bumpEpoch(supabase, "competitor_store_pending");
+    return { added: rows.length };
+  } catch (_) {
+    return { added: 0 };
+  }
+}
+
 export function createSupabaseCompetitorStore(supabase) {
   return {
     async save(competitors, { isOwn = false, inactiveKeys = new Set() } = {}) {
@@ -482,6 +540,8 @@ export function createSupabaseCompetitorStore(supabase) {
         }
         if (error) throw new Error(`Failed to upsert competitors: ${error.message}`);
       }
+
+      await ensurePendingStores(supabase, built.records);
 
       // P20: own brands are not part of the legacy competitor env lists; writing them
       // there would feed them to the old scheduler.
