@@ -408,7 +408,9 @@ export default function SettingsPage() {
         });
         setIsKeysUnlocked(true);
         setDirtyKeys(new Set());
-        setAdminPassword("");
+        // The key just verified is kept in memory for this unlocked session only, so a
+        // save does not ask for it again. Lock, sign-out or leaving the page clears it.
+        setAdminPassword(passwordInput.trim());
         setPasswordInput("");
         setPasswordError(null);
         setFailedAttempts(0);
@@ -683,7 +685,7 @@ export default function SettingsPage() {
 
   const testYoutubeKey = async () => {
     if (!adminPassword.trim()) {
-      setYoutubeKeyTest({ ok: false, message: "Enter the admin authorization key (field at the bottom) to test the key." });
+      setYoutubeKeyTest({ ok: false, message: "Unlock API Keys first to test the key." });
       return;
     }
     setYoutubeKeyTesting(true);
@@ -734,10 +736,6 @@ export default function SettingsPage() {
       setSaveError("Reload the settings before saving.");
       return;
     }
-    if (isKeysUnlocked && dirtyKeys.size > 0 && !adminPassword.trim()) {
-      setSaveError("Re-enter the admin key to save provider key changes");
-      return;
-    }
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -784,7 +782,6 @@ export default function SettingsPage() {
       setSaveError(err.message || "Failed to save changes");
       setTimeout(() => setSaveError(null), 5000);
     } finally {
-      setAdminPassword("");
       setIsSaving(false);
     }
   };
@@ -1956,24 +1953,6 @@ export default function SettingsPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
-                  <div style={{ padding: "14px", borderRadius: "8px", background: "rgba(244,63,94,0.08)", border: "1px solid rgba(244,63,94,0.25)" }}>
-                    <label htmlFor="settings-admin-key" style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#fff", marginBottom: "6px" }}>
-                      ADMIN KEY REQUIRED TO SAVE PROVIDER CHANGES
-                    </label>
-                    <input
-                      id="settings-admin-key"
-                      type="password"
-                      autoComplete="off"
-                      value={adminPassword}
-                      onChange={(event) => setAdminPassword(event.target.value)}
-                      placeholder="Re-enter the admin authorization key"
-                      style={{
-                        width: "100%", padding: "10px 12px", borderRadius: "8px",
-                        background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
-                        color: "#fff", fontSize: "12px", boxSizing: "border-box",
-                      }}
-                    />
                   </div>
                 </div>
               </div>

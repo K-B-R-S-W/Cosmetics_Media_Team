@@ -62,3 +62,27 @@ test("a rate-limited key says to wait, and the right key unlocks", async ({ page
   await submit(page, "the-right-password-1");
   await expect(page.getByText("Admin (Unlocked)")).toBeVisible();
 });
+
+test("saving provider keys reuses the unlock key: no second admin-key field", async ({ page }) => {
+  let savedHeaders = null;
+  await open(page, (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      savedHeaders = request.headers();
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    }
+    return route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ unlocked: true, gemini: { GEMINI_API_KEY_VIDEO: "" }, acrcloud: {}, rapidapi: { RAPIDAPI_KEY: "" }, youtube: { YOUTUBE_API_KEY: "" }, apify: {} }),
+    });
+  });
+  await submit(page, "the-right-password-1");
+  await expect(page.getByText("Admin (Unlocked)")).toBeVisible();
+  await expect(page.getByText("ADMIN KEY REQUIRED TO SAVE PROVIDER CHANGES")).toHaveCount(0);
+  await expect(page.locator("#settings-admin-key")).toHaveCount(0);
+  await page.locator("#settings-key-youtube").fill("AIza-typed-key");
+  await page.getByRole("button", { name: /Save Changes/i }).click();
+  await expect.poll(() => savedHeaders && savedHeaders["x-admin-key"]).toBe("the-right-password-1");
+  await expect(page.getByTestId("settings-save-error")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/screens/admin-unlock/no-second-field.png", animations: "disabled" });
+});

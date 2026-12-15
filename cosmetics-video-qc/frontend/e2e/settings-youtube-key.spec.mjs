@@ -56,7 +56,7 @@ test.describe("Settings YouTube Data API v3 card", () => {
     await assertNoErrors(errors, "the YouTube key card");
   });
 
-  test("Test key needs the admin key, then reports ok, invalid and quota without echoing the key", async ({ page }) => {
+  test("Test key reuses the unlock key, then reports ok, invalid and quota without echoing the key", async ({ page }) => {
     const errors = watchErrors(page);
     await openKeys(page, { youtubeConfigured: true });
     const outcomes = [
@@ -73,11 +73,8 @@ test.describe("Settings YouTube Data API v3 card", () => {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
 
-    await page.getByTestId("youtube-key-test").click();
-    await expect(page.getByTestId("youtube-key-result")).toContainText("Enter the admin authorization key");
-    expect(call).toBe(0);
-
-    await page.locator("#settings-admin-key").fill("a-long-admin-password");
+    // The key typed at unlock is reused: there is no second admin-key field.
+    await expect(page.locator("#settings-admin-key")).toHaveCount(0);
     await page.getByTestId("youtube-key-test").click();
     await expect(page.getByTestId("youtube-key-result")).toContainText("Key works");
     expect(sentHeaders["x-admin-key"]).toBe("a-long-admin-password");
