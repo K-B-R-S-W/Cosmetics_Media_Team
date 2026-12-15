@@ -83,7 +83,22 @@ export default function CompetitorPicker({
         type="button"
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
-          setAnchor({ top: Math.round(rect.bottom + 6), right: Math.round(window.innerWidth - rect.right) });
+          const top = Math.round(rect.bottom + 6);
+          const right = Math.round(window.innerWidth - rect.right);
+          // The search box, header and padding need about 120px around the list. Open
+          // downward when there is room; otherwise open upward if that side has more,
+          // and cap the list to the room so a low button never pushes it off-screen.
+          const below = window.innerHeight - top;
+          const above = rect.top - 6;
+          if (below < 300 && above > below) {
+            setAnchor({
+              bottom: Math.round(window.innerHeight - rect.top + 6),
+              right,
+              listMax: Math.max(100, Math.min(260, above - 120)),
+            });
+          } else {
+            setAnchor({ top, right, listMax: Math.max(100, Math.min(260, below - 120)) });
+          }
           setOpen((value) => !value);
         }}
         aria-haspopup="listbox"
@@ -145,7 +160,9 @@ function PopoverBody({
       tabIndex={-1}
       onKeyDown={onListKeyDown}
       style={{
-        position: "fixed", zIndex: 1000, top: anchor?.top ?? 120, right: anchor?.right ?? 16, marginTop: 0,
+        position: "fixed", zIndex: 1000,
+        ...(anchor?.bottom !== undefined ? { bottom: anchor.bottom } : { top: anchor?.top ?? 120 }),
+        right: anchor?.right ?? 16, marginTop: 0,
         // P4.2 STEP 3: never wider than the screen, even at 390px.
         width: "min(300px, calc(100vw - 24px))",
         maxWidth: "calc(100vw - 24px)",
@@ -192,7 +209,7 @@ function PopoverBody({
         </span>
       </div>
 
-      <div style={{ maxHeight: "260px", overflowY: "auto" }}>
+      <div style={{ maxHeight: `${anchor?.listMax ?? 260}px`, overflowY: "auto" }}>
         {visible.length === 0 && (
           <div style={{ fontSize: "11px", color: "var(--text-muted)", padding: "8px 6px" }}>No competitor matches</div>
         )}

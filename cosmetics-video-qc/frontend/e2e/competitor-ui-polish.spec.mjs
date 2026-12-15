@@ -320,8 +320,9 @@ test.describe("Part 2: Ad Intelligence Check progress live and finished cards", 
           runs: [{
             id: "run-partial",
             status: "completed",
-            started_at: "2026-12-03T10:00:00Z",
-            finished_at: "2026-12-03T10:01:30Z",
+            // Relative to now: a finished run only shows on load while it is recent.
+            started_at: new Date(Date.now() - 6 * 60 * 1000).toISOString(),
+            finished_at: new Date(Date.now() - 4.5 * 60 * 1000).toISOString(),
             cost_usd: 0.031,
             competitor_ids: ["a", "b", "c"],
             per_competitor_results: [

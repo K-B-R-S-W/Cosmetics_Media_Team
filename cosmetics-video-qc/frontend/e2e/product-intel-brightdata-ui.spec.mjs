@@ -159,13 +159,15 @@ test("a fallback scan says so, with pages, credits and budget left", async ({ pa
 
   const row = page.getByTestId("scan-own-row");
   await expect(row.getByTestId("scan-brightdata-chip")).toContainText(
-    "Retrieved via Bright Data fallback",
+    "Via Bright Data",
   );
   await expect(row.getByTestId("scan-brightdata-facts")).toContainText(
-    "9 pages: 3 direct, 6 via Bright Data",
+    "6 of 9 pages via fallback",
   );
-  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("6 credits");
-  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("4,494 of 4,500 left");
+  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("6 credits used");
+  // The budget left is one click away, in Details.
+  await row.getByRole("button", { name: "Details" }).click();
+  await expect(row).toContainText("4,494 of 4,500 left");
 
   await page.getByTestId("product-scan-dialog").screenshot({
     path: path.join(OUT, "19-brightdata-1440.png"),
@@ -193,6 +195,7 @@ test("a provider failure names the reason behind Details", async ({ page }) => {
   const row = page.getByTestId("scan-own-row");
   await expect(row.getByTestId("scan-brightdata-chip")).toBeVisible();
   await row.getByRole("button", { name: "Details" }).click();
+  await row.getByText("Technical details").click();
   await expect(row.getByText(/Bright Data record has no page_html/)).toBeVisible();
 
   await page.getByTestId("product-scan-dialog").screenshot({
@@ -204,7 +207,9 @@ test("the same facts fit the phone viewport", async ({ page }) => {
   await openPopup(page, ownStore(FALLBACK_OK, ownLatest()), 390, 844);
 
   const row = page.getByTestId("scan-own-row");
-  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("4,494 of 4,500 left");
+  await expect(row.getByTestId("scan-brightdata-facts")).toContainText("6 of 9 pages via fallback");
+  await row.getByRole("button", { name: "Details" }).click();
+  await expect(row).toContainText("4,494 of 4,500 left");
   await page.getByTestId("product-scan-dialog").screenshot({
     path: path.join(OUT, "19-brightdata-390.png"),
   });

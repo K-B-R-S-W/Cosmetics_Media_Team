@@ -400,6 +400,24 @@ test("the footer buttons share one computed geometry", async ({ page }) => {
 
   // Select everything so Scan selected and Clear are both enabled.
   await page.getByTestId("scan-select-all").click();
+  const measure = (ids) => page.evaluate((list) => {
+    const out = {};
+    for (const id of list) {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (!element) { out[id] = null; continue; }
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      out[id] = {
+        fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight,
+        lineHeight: style.lineHeight, height: Math.round(rect.height),
+        borderRadius: style.borderRadius, className: element.className,
+      };
+    }
+    return out;
+  }, ids);
+  // The idle footer carries Clear / Scan selected / Scan all / Rescan failed; the running
+  // footer swaps them for Stop. Measure each footer in its own mode.
+  const idle = await measure(["scan-clear", "product-scan-start", "scan-all", "scan-rescan-failed"]);
   // Start the scan: the popup attaches to it, the mocked progress reports a
   // running store, and the Stop button (pi-btn-warn) joins the footer.
   await page.getByTestId("product-scan-start").click();
@@ -408,35 +426,14 @@ test("the footer buttons share one computed geometry", async ({ page }) => {
   await confirm.getByTestId("watsans-slow-scan-continue").click();
   await expect(page.getByTestId("scan-footer-stop")).toBeVisible({ timeout: 15000 });
 
-  const measured = await page.evaluate(() => {
-    const ids = ["scan-clear", "scan-footer-stop", "product-scan-start", "scan-all", "scan-rescan-failed"];
-    const out = {};
-    for (const id of ids) {
-      const element = document.querySelector(`[data-testid="${id}"]`);
-      if (!element) {
-        out[id] = null;
-        continue;
-      }
-      const style = window.getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      out[id] = {
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSize,
-        fontWeight: style.fontWeight,
-        lineHeight: style.lineHeight,
-        height: Math.round(rect.height),
-        borderRadius: style.borderRadius,
-        className: element.className,
-      };
-    }
-    return out;
-  });
+  const measured = { ...idle, ...(await measure(["scan-footer-stop"])) };
 
   for (const [id, style] of Object.entries(measured)) {
     expect(style, `${id} must be present in the footer`).not.toBeNull();
     expect(style.fontSize, `${id} font-size`).toBe("12px");
-    expect(style.fontWeight, `${id} font-weight`).toBe("600");
-    expect(style.height, `${id} height`).toBe(34);
+    // Stop is the one deliberately emphasised footer button (filled amber, bold).
+    expect(style.fontWeight, `${id} font-weight`).toBe(id === "scan-footer-stop" ? "700" : "600");
+    expect(style.height, `${id} height`).toBe(44);
     expect(style.borderRadius, `${id} radius`).toBe("10px");
     expect(style.fontFamily, `${id} family`).toBe(measured["scan-all"].fontFamily);
   }

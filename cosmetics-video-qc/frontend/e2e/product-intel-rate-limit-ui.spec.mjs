@@ -280,6 +280,7 @@ test("the popup row shows the amber rate-limit chip with Details", async ({ page
   const chip = row.getByTestId("scan-rate-limited-chip");
   await expect(chip).toContainText("retry at");
   await row.getByRole("button", { name: "Details" }).click();
+  await row.getByText("Technical details").click();
   await expect(row.getByText(/blocked with HTTP 429/)).toBeVisible();
   await page.getByTestId("product-scan-dialog").screenshot({ path: path.join(OUT, "18-popup-rate-limited.png") });
 });

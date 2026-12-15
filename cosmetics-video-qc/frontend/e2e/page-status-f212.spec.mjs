@@ -59,7 +59,10 @@ for (const target of PAGES) {
     await expect(region).not.toBeEmpty();
 
     // It must be the only status region on a healthy page.
-    await expect(page.locator('[role="status"]:visible')).toHaveCount(1);
+    // Result cards (scan / check outcome) are their own deliberate live regions.
+    await expect(
+      page.locator('[role="status"]:visible:not([data-testid="scan-summary"]):not([data-testid="check-message"])'),
+    ).toHaveCount(1);
   });
 
   test(`${target.name}: polling does not change the announcement`, async ({ page }) => {

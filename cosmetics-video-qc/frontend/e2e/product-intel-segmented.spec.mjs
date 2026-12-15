@@ -58,17 +58,20 @@ test("a segmented control's selected option has a different computed background"
   // Click the other option. `force` is not used: a real click is what the owner does,
   // and if something overlaps the button the test should fail.
   await never.click();
+  // The pointer stays on the button after a click and the hover tint (0.24) would be
+  // measured instead of the selected fill (0.18): move away first.
+  await page.mouse.move(0, 0);
   // Wait for React to commit the state and the browser to restyle before reading.
   await expect(never).toHaveAttribute("aria-pressed", "true");
   await expect(all).toHaveAttribute("aria-pressed", "false");
   await page.waitForFunction(
-    (id) => {
+    ({ id, expected }) => {
       const element = document.querySelector(`[data-testid="${id}"]`);
       if (!element) return false;
       // The selected token's fill, so this waits for the STYLE, not just the attribute.
-      return window.getComputedStyle(element).backgroundColor === "rgba(244, 63, 94, 0.18)";
+      return window.getComputedStyle(element).backgroundColor === expected;
     },
-    PEER,
+    { id: PEER, expected: allBefore.background },
     { timeout: 5000 },
   );
 
@@ -177,7 +180,8 @@ test("the scan mode control also shows its selection", async ({ page }) => {
       );
       if (!target) return false;
       // The SELECTED token, and explicitly not the hover token.
-      return window.getComputedStyle(target).backgroundColor === "rgba(244, 63, 94, 0.18)";
+      // The selected fill is the 0.18 tint of the accent; hover is 0.24.
+      return /^rgba\(\d+, \d+, \d+, 0\.18\)$/.test(window.getComputedStyle(target).backgroundColor);
     },
     undefined,
     { timeout: 5000 },

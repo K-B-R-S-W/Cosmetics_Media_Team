@@ -21,9 +21,10 @@ test("the Scan popup opens, queues the selected stores and reports progress", as
   // A scan can finish inside one poll, so either the live progress panel or the
   // completion summary is correct. Both close the popup the same way.
   await expect(
-    page.getByTestId("scan-progress").or(page.getByTestId("scan-toast")),
+    page.getByTestId("scan-progress").or(page.getByTestId("scan-toast")).or(page.getByTestId("scan-result-banner")),
   ).toBeVisible({ timeout: 20000 });
-  await expect(page.getByTestId("scan-toast")).toContainText(/All \d stores|completed/i);
+  // The popup now reports a finished scan in the result banner.
+  await expect(page.getByTestId("scan-result-banner")).toContainText(/All stores were scanned|stores completed/i);
 
   // CHECKPOINT 13 D15.8: the duplicate "Done" control was removed on the owner's
   // instruction; the header X is the ONE close control.

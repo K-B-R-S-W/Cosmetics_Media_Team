@@ -21,12 +21,12 @@ test("the Scan popup shows the verified tracked URL count and the note, per stor
 
   const kiki = page.getByTestId("scan-row-kikibeauty.lk");
   await expect(kiki).toBeVisible();
-  await expect(kiki).toContainText("21");
-  await expect(kiki).toContainText("tracked from verified matches only");
+  // The row states the verified tracked URL count (the "verified matches only" note
+  // now lives on the Price Changes tab, asserted below).
+  await expect(kiki).toContainText("21 tracked URLs");
 
   const beautyHarbour = page.getByTestId("scan-row-beautyharbour.lk");
-  await expect(beautyHarbour).toContainText("5");
-  await expect(beautyHarbour).toContainText("tracked from verified matches only");
+  await expect(beautyHarbour).toContainText("5 tracked URLs");
 });
 
 test("our own catalogue is listed separately from the competitors", async ({ page }) => {

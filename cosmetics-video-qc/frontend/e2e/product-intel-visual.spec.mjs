@@ -268,7 +268,7 @@ test("scan states, expanded row and focus visibility at 1440", async ({ page }) 
   await page.getByRole("button", { name: "Select all" }).click();
   await page.getByTestId("product-scan-start").click();
   await expect(
-    page.getByTestId("scan-progress").or(page.getByTestId("scan-toast")),
+    page.getByTestId("scan-progress").or(page.getByTestId("scan-toast")).or(page.getByTestId("scan-result-banner")),
   ).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(400);
   await capture(page, "1440-scan-result");

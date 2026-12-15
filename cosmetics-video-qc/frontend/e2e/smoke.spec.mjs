@@ -50,7 +50,7 @@ test.describe("regression smoke", () => {
     await installApiMocks(page, { reports: REPORTS_LIST_RESPONSE });
     await page.goto("/competitors/reports");
     await expect(page.getByRole("heading", { name: /Competitor reports/i })).toBeVisible();
-    await expect(page.getByText(/Open →/i).first()).toBeVisible();
+    await expect(page.getByText(/Open report/i).first()).toBeVisible();
     await shotAtAllViewports(page, "step5", "reports-list");
     await assertNoErrors(errors);
   });

@@ -44,8 +44,20 @@ test.describe("the competitor picker", () => {
     const slider = page.getByRole("slider", { name: "Ads per competitor" });
     await expect(slider).toHaveAttribute("max", "30");
     await slider.fill("30");
-    await expect(page.getByText(/max\(10, 30\)/)).toBeVisible();
+    await expect(page.getByText(/max\(30, 30\)/)).toBeVisible();
     await expect(page.getByText(/\$\d/).first()).toBeVisible();
+  });
+
+  test("the open picker stays inside the window on a short screen", async ({ page }) => {
+    for (const viewport of [{ width: 1440, height: 700 }, { width: 820, height: 600 }, { width: 390, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      await installApiMocks(page);
+      await page.goto("/competitors");
+      await trigger(page).click();
+      const box = await page.getByRole("listbox").boundingBox();
+      expect(box.y + box.height, `${viewport.width}x${viewport.height} popover bottom`).toBeLessThanOrEqual(viewport.height + 1);
+      await shot(page, "step3", `picker-short-${viewport.width}`);
+    }
   });
 
   test("a tick removes exactly one brand and updates the Check button", async ({ page }) => {

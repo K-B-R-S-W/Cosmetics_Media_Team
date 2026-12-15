@@ -222,6 +222,9 @@ test.describe("P8 Google ads", () => {
     await page.getByRole("button", { name: /Ad Intelligence & Creative Library/i }).click();
     await page.getByRole("button", { name: /Check progress/i }).click();
     await page.getByRole("button", { name: /^Start check$/i }).click();
+    // The finished check is a summary card; the per-source lines are under View details.
+    await expect(page.getByTestId("check-message")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("check-details-toggle").click();
     await expect(
       page.getByText(/Google ads: 16 competitors searched, 8 with ads, spend \$0\.0123/),
     ).toBeVisible({ timeout: 15_000 });
