@@ -48,6 +48,7 @@ import { slowScanCopy, slowStoreInScan } from "@/lib/productIntel/slowScan.js";
 import { footerStateFor } from "./scanPopupHelpers";
 import ScanProgressCard from "./ScanProgressCard";
 import ScanStoreNotice from "./ScanStoreNotice";
+import ReferenceOnlyTag from "../components/ReferenceOnlyTag";
 import StopProductScanDialog from "./StopProductScanDialog";
 import useNow from "./useNow";
 import WatsansSlowScanDialog from "./WatsansSlowScanDialog";
@@ -515,6 +516,10 @@ export default function ScanPopup({
     const rowRunning = ["running", "queued"].includes(String(scanStore?.status || ""));
     const isQueuedOnly = String(scanStore?.status || "") === "queued" && !Number(scanStore?.records_read || 0);
     const isSelected = selected.has(id);
+    // A store still waiting for platform detection (or a custom site with no product
+    // prefix) cannot be scanned yet: it is listed with a note and cannot be ticked.
+    const needsSetup = store.needs_setup === true;
+    const switchedOff = !needsSetup && store.is_enabled === false;
     const countText = countLabel({ latest: store.latest, lastComplete: store.last_complete });
     const hideQueuedZero = isQueuedOnly && /^0\b/i.test(countText);
     return (
@@ -524,20 +529,42 @@ export default function ScanPopup({
         data-selected={isSelected ? "true" : "false"}
         data-disabled={running ? "true" : "false"}
         data-testid={`scan-row-${store.domain}`}
+        title={needsSetup ? "Needs setup: it can be scanned once the platform is detected." : undefined}
         onClick={() => {
-          if (!running) toggle(id);
+          if (!running && !needsSetup) toggle(id);
         }}
       >
         <Checkbox
-          checked={isSelected}
+          checked={isSelected && !needsSetup}
           onToggle={() => toggle(id)}
           label={`Select ${store.domain}`}
           testId={`scan-check-${store.domain}`}
-          disabled={running}
+          disabled={running || needsSetup}
         />
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ color: "#fff", fontWeight: 600, fontSize: 14 }}>{store.domain}</span>
+            <ReferenceOnlyTag show={store.counts_in_analysis === false} />
+            {needsSetup ? (
+              <span
+                className="pi-tag pi-tag-warn"
+                style={{ fontSize: 11, padding: "2px 8px" }}
+                title={store.setup_note || "Waiting for platform detection."}
+                data-testid={`scan-needs-setup-${store.domain}`}
+              >
+                Needs setup
+              </span>
+            ) : null}
+            {switchedOff ? (
+              <span
+                className="pi-tag"
+                style={{ fontSize: 11, padding: "2px 8px" }}
+                title="Switched off in Settings (competitor Active or Product Intel switch)."
+                data-testid={`scan-switched-off-${store.domain}`}
+              >
+                Switched off
+              </span>
+            ) : null}
             <span
               className={`pi-tag ${STATUS_TONE_CLASS[badge.tone] || ""}`}
               style={{ fontSize: 11, padding: "2px 8px" }}
@@ -606,9 +633,9 @@ export default function ScanPopup({
                 event.stopPropagation();
                 requestStart([id]);
               }}
-              disabled={busy || rowRunning || running}
+              disabled={busy || rowRunning || running || needsSetup}
               aria-label={`Scan ${store.domain} now`}
-              title={running || rowRunning ? "A scan is running" : "Rescan this store"}
+              title={needsSetup ? "Needs setup: waiting for platform detection" : running || rowRunning ? "A scan is running" : "Rescan this store"}
               data-testid={`scan-one-${store.domain}`}
             >
               <RotateCw size={13} />
@@ -1038,7 +1065,7 @@ export default function ScanPopup({
                   <button
                     type="button"
                     className="pi-btn-secondary"
-                    onClick={() => requestStart(competitors.map((store) => String(store.id)))}
+                    onClick={() => requestStart(competitors.filter((store) => store.needs_setup !== true).map((store) => String(store.id)))}
                     disabled={footerState.scanAllDisabled}
                     title={footerState.scanAllTitle}
                     data-testid="scan-all"

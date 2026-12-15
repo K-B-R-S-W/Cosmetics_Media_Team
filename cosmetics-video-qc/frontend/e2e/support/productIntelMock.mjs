@@ -844,7 +844,8 @@ export async function installProductIntelMocks(page, options = {}) {
             status: "complete",
             triggered_by: user.id,
             created_at: "2026-11-25T08:00:00Z",
-            stores: fixture.stores.map((store) => ({
+            // A store that has never been scanned has no latest scan.
+            stores: fixture.stores.filter((store) => store.latest).map((store) => ({
               id: `ss-${store.id}`,
               store_id: store.id,
               domain: store.domain,
