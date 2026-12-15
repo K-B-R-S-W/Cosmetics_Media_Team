@@ -445,6 +445,15 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = _connect()
     try:
+        from company_guard import CompanyMismatch, check_company_sql
+
+        try:
+            outcome = check_company_sql(conn)
+        except CompanyMismatch as exc:
+            print(str(exc), file=sys.stderr)
+            return 3
+        if outcome == "unlabelled" and (args.apply or args.bootstrap_ledger or args.backfill):
+            print("Warning: this database has no company key yet (python -m db.company_init <company>).", file=sys.stderr)
         if args.status:
             print_status(conn)
             return 0

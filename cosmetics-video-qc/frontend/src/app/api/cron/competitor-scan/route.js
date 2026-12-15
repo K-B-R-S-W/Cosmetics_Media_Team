@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isCronAuthorized } from "@/lib/competitorSchedule";
+import { checkCompany } from "@/lib/companyGuard";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { enqueueDueRuns } from "@/lib/competitorCron";
 import { enqueueDueProductIntel } from "@/lib/productIntelCron";
@@ -27,6 +28,10 @@ export async function GET(request) {
 
   try {
     const supabase = getServerSupabase();
+    const company = await checkCompany(supabase);
+    if (!company.ok) {
+      return NextResponse.json({ error: "Company mismatch" }, { status: 503 });
+    }
     // Daily YouTube subscriber reading through the YouTube Data API. Runs every day,
     // independent of the weekly schedule, never wakes Fly and never throws.
     const youtubeSubscribers = await runYoutubeSubscriberSnapshots({ supabase });

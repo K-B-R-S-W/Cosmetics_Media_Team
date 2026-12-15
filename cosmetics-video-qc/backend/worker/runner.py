@@ -1999,6 +1999,10 @@ def main():
         from db.client import use_noop_client
         use_noop_client()
         print("Persistence disabled: no database rows will be written.")
+    else:
+        from company_guard import enforce as enforce_company
+
+        enforce_company()  # refuses to run against another company's database
 
     service = WorkerService(poll_interval_sec=args.poll_interval, persist=not args.no_persist)
     if args.single_video:

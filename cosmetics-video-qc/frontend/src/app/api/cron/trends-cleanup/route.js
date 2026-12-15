@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { isCronAuthorized } from "@/lib/competitorSchedule";
+import { checkCompany } from "@/lib/companyGuard";
 import { sweepExpiredVideos } from "@/lib/trends/cleanup.js";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,10 @@ export async function GET(request) {
 
   try {
     const supabase = getServerSupabase();
+    const company = await checkCompany(supabase);
+    if (!company.ok) {
+      return NextResponse.json({ error: "Company mismatch" }, { status: 503 });
+    }
     const result = await sweepExpiredVideos(supabase, { now: new Date() });
     return NextResponse.json({ success: true, ...result });
   } catch (error) {

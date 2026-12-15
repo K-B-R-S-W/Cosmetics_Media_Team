@@ -65,3 +65,11 @@ calibration/presenters/
 backend/calibration/presenters/
 # Local face recognition ONNX models (fetched via scripts/fetch_face_models.py)
 backend/models/face/
+
+# Company isolation: nothing company-specific is ever committed.
+companies/
+*.env
+!*.env.example
+supplement-vault*
+*competitor_directory*
+*.xlsx

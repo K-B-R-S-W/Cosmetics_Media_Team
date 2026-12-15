@@ -1940,6 +1940,9 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     _install_signals()
+    from company_guard import enforce as enforce_company
+
+    enforce_company()  # refuses to run against another company's database
     worker = ProductIntelWorker(worker_id=args.worker_id)
     if args.once:
         return 0 if worker.run_once() else 1

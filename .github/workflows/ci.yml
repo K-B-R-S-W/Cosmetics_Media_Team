@@ -137,6 +137,10 @@ jobs:
           ffmpeg -version
           ffprobe -version
 
+      - name: Company data gate (nothing company-specific in git)
+        working-directory: cosmetics-video-qc
+        run: python scripts/ci/check_company_data.py
+
       - name: Ruff
         working-directory: cosmetics-video-qc/backend
         run: python -m ruff check .
