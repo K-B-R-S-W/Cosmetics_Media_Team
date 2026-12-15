@@ -464,6 +464,12 @@ def _final_status(entries: list[dict]) -> str:
     return "partial" if any(status in {FOUND, NONE} for status in statuses) else "failed"
 
 
+def credit_limit_for(job: dict, default: int) -> int:
+    """A bulk (bootstrap) search is direct-only: it never spends Bright Data credits."""
+    marked = any(isinstance(entry, dict) and entry.get("bootstrap") for entry in (job.get("stores") or []))
+    return 0 if marked else default
+
+
 def run_search(
     job: dict,
     *,
@@ -475,6 +481,7 @@ def run_search(
 ) -> str:
     search_id = str(job["id"])
     product_id = str(job["own_product_id"])
+    credit_limit = credit_limit_for(job, credit_limit)
     factory = db_factory or checks._new_db  # noqa: SLF001
     deadline = time.monotonic() + deadline_sec
 

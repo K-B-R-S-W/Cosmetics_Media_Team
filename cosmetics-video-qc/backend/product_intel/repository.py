@@ -1777,6 +1777,33 @@ def claim_next_search(worker_id: str, *, db: Any = None) -> dict | None:
     return rows[0] if rows else None
 
 
+def searched_product_ids(*, db: Any = None) -> set[str]:
+    """Own products that have ever had a "Search stores" job, in any state."""
+    rows = select_all(SEARCHES, select="own_product_id", db=db)
+    return {str(row["own_product_id"]) for row in rows}
+
+
+def create_searches(records: list[dict], *, db: Any = None) -> int:
+    """Queue search jobs. A product that already has an active job is skipped (the unique
+    index), so a re-run never duplicates work. Returns how many were queued."""
+    queued = 0
+    for chunk in _chunks(records, 100):
+        try:
+            _data(_client(db).table(SEARCHES).insert(chunk).execute())
+            queued += len(chunk)
+        except Exception as exc:  # noqa: BLE001 - one duplicate must not drop the batch
+            if not is_duplicate_error(exc):
+                raise
+            for record in chunk:
+                try:
+                    _data(_client(db).table(SEARCHES).insert(record).execute())
+                    queued += 1
+                except Exception as single:  # noqa: BLE001
+                    if not is_duplicate_error(single):
+                        raise
+    return queued
+
+
 def update_search(search_id: str, fields: dict, *, db: Any = None) -> None:
     now = _now_iso()
     _client(db).table(SEARCHES).update(
