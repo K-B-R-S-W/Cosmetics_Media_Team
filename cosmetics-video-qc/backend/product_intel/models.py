@@ -23,6 +23,10 @@ class StoreConfig:
     brand_scope_available: bool = False
     background_job: bool = False
     apify_fallback_enabled: bool = False
+    # Migration 072: URL path segment(s) of a product page on a custom site (comma
+    # separated), and whether the store enters Product Intel calculations.
+    custom_product_prefix: str | None = None
+    counts_in_analysis: bool = True
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> "StoreConfig":
@@ -42,6 +46,8 @@ class StoreConfig:
             brand_scope_available=bool(row.get("brand_scope_available")),
             background_job=bool(row.get("background_job")),
             apify_fallback_enabled=bool(row.get("apify_fallback_enabled")),
+            custom_product_prefix=(str(row.get("custom_product_prefix") or "").strip() or None),
+            counts_in_analysis=row.get("counts_in_analysis") is not False,
         )
 
 

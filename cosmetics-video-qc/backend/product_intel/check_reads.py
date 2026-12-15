@@ -16,6 +16,7 @@ from product_intel import brightdata_fallback as bd
 from product_intel import feed_checkpoints
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import beautyharbour, hibeauty, watsans
+from product_intel.extract.custom.registry import module_for
 from product_intel.models import StoreConfig
 from product_intel.normalise import effective_price, stock_state
 from product_intel.polite_http import SHOPIFY_FEED_MAX_RETRIES, PoliteHttp
@@ -301,9 +302,7 @@ def read_custom(
     store: StoreConfig,
     url: str,
 ) -> Listing:
-    module = CUSTOM_MODULES.get(store.domain)
-    if module is None:
-        return Listing(Read(FAILED, message="no parser for this store"), {})
+    module = module_for(store.domain)
     read = read_document(client, transport, url, html_decoder(module.PARSER, url, store))
     variants: dict[str, dict[str, Any]] = {}
     if read.status == PRICE_READ:

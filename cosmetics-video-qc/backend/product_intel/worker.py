@@ -32,8 +32,9 @@ from product_intel import (
     queue,
 )
 from product_intel import repository as repo
+from product_intel import store_sync
 from product_intel.extract import shopify, woocommerce
-from product_intel.extract.custom import beautyharbour, hibeauty, watsans
+from product_intel.extract.custom import registry as custom_registry
 from product_intel.host_cooldowns import DbHostCooldownStore
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.known_brands import brand_from_title, build_known_brands
@@ -193,9 +194,9 @@ def _brand_allowlist(db: Any) -> set[str]:
 def _custom_urls_for_scope(store: StoreConfig, client: PoliteHttp) -> list[str]:
     """Every product-detail URL the store's sitemap lists, in sitemap order."""
     from product_intel.extract.custom.base import collect_sitemap_urls
-    from product_intel.sitemap import filter_sitemap_urls, rules_for
+    from product_intel.sitemap import filter_sitemap_urls, rules_for_store
 
-    rules = rules_for(store.domain)
+    rules = rules_for_store(store)
     if rules is None:
         return []
     urls, _stats, _errors, _blocked = collect_sitemap_urls(client, store.base_url)
@@ -219,9 +220,9 @@ def read_missing_pages(
     are fetched, then merged with the stored offers into one result.
     """
     from product_intel.extract.custom.base import _read_product_urls  # noqa: PLC2701
-    from product_intel.sitemap import rules_for
+    from product_intel.sitemap import rules_for_store
 
-    rules = rules_for(store.domain)
+    rules = rules_for_store(store)
     if rules is None:
         raise RuntimeError(f"no sitemap rules for {store.domain}")
     sitemap_urls = _custom_urls_for_scope(store, client)
@@ -755,13 +756,9 @@ def dispatch_extraction(
         elif route.startswith("woo"):
             result = woocommerce.read_store(client, store, scope=scope, stop_requested=stop)
         elif route.startswith("custom"):
-            module = {
-                "beautyharbour.lk": beautyharbour,
-                "hibeauty.lk": hibeauty,
-                "watsans.lk": watsans,
-            }.get(store.domain)
-            if module is None:
-                raise RuntimeError(f"no custom parser for {store.domain}")
+            # The three original stores keep their modules; any other custom store
+            # (added from Settings) uses the generic reader and its own URL prefix.
+            module = custom_registry.module_for(store.domain)
             if str(job.get("mode") or "") == "tracked":
                 urls = queue.tracked_urls_for_store(str(store.id), db=db)
                 result = module.read_tracked(client, store, urls, stop_requested=stop)
@@ -1889,6 +1886,8 @@ class ProductIntelWorker:
             max_interval_sec=max(poll, float(_int_env("PRODUCT_INTEL_WORKER_MAX_POLL_SEC", 30))),
         )
         recover_stale_jobs(db=self.db)
+        # Pick up competitors added in Settings since the last run (best effort).
+        store_sync.sync_quietly(db=self.db)
         self.heartbeat.start()
         last_work = time.monotonic()
         try:

@@ -87,6 +87,25 @@ def rules_for(domain: str) -> SitemapRules | None:
     return STORE_RULES.get(str(domain or "").lower())
 
 
+def rules_for_store(store) -> SitemapRules | None:
+    """Sitemap rules for a store: the registered ones first, then the store row's prefix.
+
+    A custom store added from Settings carries its product URL prefix(es) in
+    ``custom_product_prefix`` (comma separated). The three original stores keep their
+    registered rules, so their behaviour is unchanged. None = the prefix is not known yet.
+    """
+    registered = rules_for(getattr(store, "domain", ""))
+    if registered is not None:
+        return registered
+    raw = str(getattr(store, "custom_product_prefix", "") or "")
+    prefixes = tuple(
+        part.strip().strip("/").lower() for part in raw.replace(";", ",").split(",") if part.strip().strip("/")
+    )
+    if not prefixes:
+        return None
+    return SitemapRules(str(getattr(store, "domain", "")).lower(), prefixes)
+
+
 def _host_matches(host: str, domain: str) -> bool:
     host = host.lower().lstrip(".")
     return host == domain or host == f"www.{domain}"

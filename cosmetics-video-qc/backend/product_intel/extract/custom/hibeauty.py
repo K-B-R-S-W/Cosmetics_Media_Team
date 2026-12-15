@@ -7,7 +7,7 @@ from typing import Callable, Iterable
 from product_intel.extract.custom.base import parse_visible_page, read_custom_pages, read_tracked_urls
 from product_intel.models import ExtractionResult, StoreConfig
 from product_intel.polite_http import PoliteHttp
-from product_intel.sitemap import rules_for
+from product_intel.sitemap import rules_for, rules_for_store
 
 PARSER = parse_visible_page
 
@@ -21,7 +21,7 @@ def read(
     stop_requested: Callable[[], bool] | None = None,
     page_limit: int | None = None,
 ) -> ExtractionResult:
-    rules = rules_for(store.domain) or rules_for("hibeauty.lk")
+    rules = rules_for_store(store) or rules_for("hibeauty.lk")
     return read_custom_pages(
         client,
         store,

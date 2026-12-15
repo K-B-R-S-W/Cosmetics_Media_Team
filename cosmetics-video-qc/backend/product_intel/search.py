@@ -30,13 +30,14 @@ from product_intel import check_reads, checks, matching
 from product_intel import repository as repo
 from product_intel.extract import shopify, woocommerce
 from product_intel.extract.custom import base as custom_base
+from product_intel.extract.custom.registry import module_for
 from product_intel.flags import suspect_flags
 from product_intel.host_cooldowns import DbHostCooldownStore
 from product_intel.known_brands import build_known_brands
 from product_intel.models import StoreConfig
 from product_intel.new_product import feed_product
 from product_intel.polite_http import PoliteHttp
-from product_intel.sitemap import filter_sitemap_urls, rules_for
+from product_intel.sitemap import filter_sitemap_urls, rules_for_store
 
 logger = logging.getLogger(__name__)
 
@@ -261,9 +262,9 @@ class _StoreSearch:
         return rows
 
     def custom(self, title: str) -> list[dict]:
-        module = check_reads.CUSTOM_MODULES.get(self.store.domain)
-        rules = rules_for(self.store.domain)
-        if module is None or rules is None:
+        module = module_for(self.store.domain)
+        rules = rules_for_store(self.store)
+        if rules is None:
             raise _Stop(SKIPPED, "Not searched: this store has no search.")
         base = self.store.base_url.rstrip("/") + "/"
         allowed, reason = self.client.robots_allowed(base + custom_base.SITEMAP_CANDIDATES[0])
