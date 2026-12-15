@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from design_tokens.tokens import COLORS, SWATCH  # single source of truth, per design/06
+from export.brand import BRAND_NAME
 from fpdf import FPDF
 from preprocessor.issue_gate import approved_issues
 from worker.subprocess_flags import no_window_creationflags
@@ -139,7 +140,7 @@ def _export_plain(report: dict, out_path: str):
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.multi_cell(0, 10, f"Cosmetics.lk Video QC Report - {report['filename']}")
+    pdf.multi_cell(0, 10, f"{BRAND_NAME} Video QC Report - {report['filename']}")
 
     pdf.set_font("Helvetica", "B", 12)
     pdf.ln(2)
@@ -738,7 +739,7 @@ class ReportPDF(FPDF):
         self.cell(
             140,
             6,
-            f"Cosmetics.lk · Generated {format_sri_lanka_now()} (Sri Lanka time)",
+            f"{BRAND_NAME} · Generated {format_sri_lanka_now()} (Sri Lanka time)",
             align="L",
         )
         self.cell(0, 6, f"Page {self.page_no()} of {{nb}}", align="R")
@@ -772,8 +773,8 @@ def _new_pdf(title: str | None = None) -> ReportPDF:
     # fallback font: Abhaya Libre draws every glyph in this document.
     pdf.set_text_shaping(True)
     pdf.set_title(f"Video QC Report - {display_filename(title)}")
-    pdf.set_author("Cosmetics.lk")
-    pdf.set_creator("Cosmetics.lk")
+    pdf.set_author(BRAND_NAME)
+    pdf.set_creator(BRAND_NAME)
     pdf.add_page()
     pdf.set_y(36)
     return pdf

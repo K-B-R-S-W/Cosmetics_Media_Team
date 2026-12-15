@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { unlockOutcome } from "@/lib/adminUnlock";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload, Flame } from "lucide-react";
@@ -102,7 +103,7 @@ function searchKeywordsValue(value) {
 export const DEFAULT_SETTINGS = {
   brand: {
     prohibitedClaims: "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
-    mandatoryCta: "Shop at cosmetics.lk, Link in bio, Available in all stores",
+    mandatoryCta: `Shop at ${BRAND.domain}, Link in bio, Available in all stores`,
     transformationDisclaimer: "Individual results may vary. For external cosmetic use only.",
   },
   platforms: {
@@ -1889,7 +1890,7 @@ export default function SettingsPage() {
 
                   {/* Category 2: Ad Intelligence & Reserve */}
                   <div>
-                    <div style={{ fontSize: "12px", fontWeight: "700", color: "#f43f5e", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--accent-pink)", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
                       <span>CATEGORY 2: AD INTELLIGENCE & RESERVE (6 SLOTS)</span>
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "14px" }}>
@@ -1974,12 +1975,12 @@ export default function SettingsPage() {
                       background: "rgba(15, 17, 26, 0.95)",
                       backdropFilter: "blur(24px)",
                       WebkitBackdropFilter: "blur(24px)",
-                      border: "1px solid rgba(244, 63, 94, 0.35)",
+                      border: "1px solid rgba(var(--accent-rgb), 0.35)",
                       borderRadius: "16px",
                       padding: "36px 32px",
                       maxWidth: "420px",
                       width: "100%",
-                      boxShadow: "0 0 50px rgba(244, 63, 94, 0.18), 0 24px 48px rgba(0, 0, 0, 0.8)",
+                      boxShadow: "0 0 50px rgba(var(--accent-rgb), 0.18), 0 24px 48px rgba(0, 0, 0, 0.8)",
                       textAlign: "center",
                     }}
                   >
@@ -1988,9 +1989,9 @@ export default function SettingsPage() {
                         width: "56px",
                         height: "56px",
                         borderRadius: "50%",
-                        background: "rgba(244, 63, 94, 0.15)",
-                        border: "1px solid rgba(244, 63, 94, 0.35)",
-                        color: "#f43f5e",
+                        background: "rgba(var(--accent-rgb), 0.15)",
+                        border: "1px solid rgba(var(--accent-rgb), 0.35)",
+                        color: "var(--accent-pink)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -2070,7 +2071,7 @@ export default function SettingsPage() {
                           border: "none",
                           background: isUnlocking
                             ? "var(--text-muted)"
-                            : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                            : "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))",
                           color: "#fff",
                           fontSize: "13px",
                           fontWeight: "700",
@@ -2099,7 +2100,7 @@ export default function SettingsPage() {
 
             <div
               data-testid="own-brands-block"
-              style={{ padding: "18px", borderRadius: "10px", background: "rgba(244,63,94,0.04)", border: "1px solid rgba(244,63,94,0.25)", marginBottom: "18px", minWidth: 0, overflowWrap: "anywhere" }}
+              style={{ padding: "18px", borderRadius: "10px", background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.25)", marginBottom: "18px", minWidth: 0, overflowWrap: "anywhere" }}
             >
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
@@ -2117,8 +2118,8 @@ export default function SettingsPage() {
                     disabled={ownBrands.length >= MAX_OWN_BRANDS}
                     style={{
                       display: "flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px",
-                      background: "rgba(244,63,94,0.12)", border: "1px solid rgba(244,63,94,0.35)",
-                      color: "#fda4af", fontSize: "11px", fontWeight: "700",
+                      background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.35)",
+                      color: "var(--accent-soft)", fontSize: "11px", fontWeight: "700",
                       cursor: ownBrands.length >= MAX_OWN_BRANDS ? "not-allowed" : "pointer",
                       opacity: ownBrands.length >= MAX_OWN_BRANDS ? 0.55 : 1,
                     }}
@@ -2154,7 +2155,7 @@ export default function SettingsPage() {
                   data-testid={`own-brand-${idx}`}
                   style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "8px", padding: "12px 0", borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle)", minWidth: 0 }}
                 >
-                  <input value={brand.name || ""} onChange={(e) => updateOwnBrand(idx, { name: e.target.value })} aria-label={`Own brand ${idx + 1} name`} placeholder="Cosmetics.lk" data-testid={`own-name-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
+                  <input value={brand.name || ""} onChange={(e) => updateOwnBrand(idx, { name: e.target.value })} aria-label={`Own brand ${idx + 1} name`} placeholder={BRAND.name} data-testid={`own-name-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
                   <input value={brand.instagram_handle || ""} onChange={(e) => updateOwnBrand(idx, { instagram_handle: e.target.value })} aria-label={`Own brand ${idx + 1} Instagram link`} placeholder="instagram.com/ourbrand" data-testid={`own-instagram-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
                   <input value={brand.tiktok_handle || ""} onChange={(e) => updateOwnBrand(idx, { tiktok_handle: e.target.value })} aria-label={`Own brand ${idx + 1} TikTok link`} placeholder="tiktok.com/@ourbrand" data-testid={`own-tiktok-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
                   <input value={brand.facebook_url || ""} onChange={(e) => updateOwnBrand(idx, { facebook_url: e.target.value })} aria-label={`Own brand ${idx + 1} Facebook link`} placeholder="facebook.com/ourbrand" data-testid={`own-facebook-${idx}`} style={{ width: "100%", minWidth: 0, padding: "8px 10px", borderRadius: "6px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)", color: "#fff", fontSize: "12px" }} />
@@ -2559,7 +2560,7 @@ export default function SettingsPage() {
               disabled={isSaving || settingsLoadFailed}
               title={settingsLoadFailed ? "Reload the settings before saving" : undefined}
               style={{
-                background: isSaving || settingsLoadFailed ? "var(--text-muted)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                background: isSaving || settingsLoadFailed ? "var(--text-muted)" : "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))",
                 color: "#fff",
                 padding: "10px 24px",
                 borderRadius: "8px",

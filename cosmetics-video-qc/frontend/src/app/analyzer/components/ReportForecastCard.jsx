@@ -167,9 +167,9 @@ export default function ReportForecastCard({
                     borderRadius: "10px",
                     textAlign: "left",
                     cursor: "pointer",
-                    background: isSelected ? "rgba(244, 63, 94, 0.14)" : "rgba(0,0,0,0.22)",
+                    background: isSelected ? "rgba(var(--accent-rgb), 0.14)" : "rgba(0,0,0,0.22)",
                     border: isSelected ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-                    boxShadow: isSelected ? "0 0 0 1px rgba(244, 63, 94, 0.25)" : "none",
+                    boxShadow: isSelected ? "0 0 0 1px rgba(var(--accent-rgb), 0.25)" : "none",
                     color: "#fff",
                   }}
                 >

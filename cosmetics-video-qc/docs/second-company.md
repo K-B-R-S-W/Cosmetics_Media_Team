@@ -68,3 +68,13 @@ configured company, so leave it empty unless only one company is configured.
 4. `python -m db.company_init <company> --apply`
 5. `python -m db.company_init <company> --remove-seed-stores --apply` (migration 032 seeds
    Cosmetics' store list; a company that is not Cosmetics removes it)
+
+## Branding
+
+Name, logo, favicon and accent colours come from env. With none set, the app is Cosmetics.lk.
+
+- Vercel (inlined at build time, redeploy after a change): `NEXT_PUBLIC_BRAND_NAME`,
+  `NEXT_PUBLIC_BRAND_DOMAIN`, `NEXT_PUBLIC_BRAND_COLOR`, `NEXT_PUBLIC_BRAND_COLOR_DEEP`
+  (both `#RRGGBB`), `NEXT_PUBLIC_BRAND_LOGO_SVG_B64` (base64 of the SVG).
+- Fly worker secret, for the name printed on PDF reports: `BRAND_NAME`.
+- `e2e/company-branding.spec.mjs` checks whichever brand is set in the shell it runs in.

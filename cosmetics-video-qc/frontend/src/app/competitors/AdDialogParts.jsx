@@ -199,7 +199,7 @@ export function Hero({
           <div style={{
             width: "100%", height: "100%", display: "flex", flexDirection: "column",
             alignItems: "center", justifyContent: "center", gap: "10px", color: "var(--text-muted)",
-            background: "linear-gradient(135deg, rgba(56,189,248,0.06), rgba(168,85,247,0.06))",
+            background: "linear-gradient(135deg, rgba(56,189,248,0.06), rgba(var(--accent-2-rgb),0.06))",
           }}>
             {isVideo ? <Film size={28} /> : <ImageOff size={28} />}
             <span style={{ fontSize: "11px", fontWeight: "600", textAlign: "center", padding: "0 14px" }}>

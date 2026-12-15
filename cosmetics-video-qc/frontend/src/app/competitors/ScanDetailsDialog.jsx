@@ -351,7 +351,7 @@ export default function ScanDetailsDialog({ open, onClose, scan, outcome }) {
                     display: "inline-flex",
                     alignItems: "center",
                     gap: "6px",
-                    background: active ? "rgba(244,63,94,0.18)" : "rgba(255,255,255,0.04)",
+                    background: active ? "rgba(var(--accent-rgb),0.18)" : "rgba(255,255,255,0.04)",
                     border: active ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
                     color: active ? "#fff" : "var(--text-secondary)",
                   }}
@@ -363,7 +363,7 @@ export default function ScanDetailsDialog({ open, onClose, scan, outcome }) {
                       padding: "1px 6px",
                       borderRadius: "999px",
                       background: "rgba(255,255,255,0.08)",
-                      color: active ? "#fda4af" : "var(--text-muted)",
+                      color: active ? "var(--accent-soft)" : "var(--text-muted)",
                     }}
                   >
                     {tab.count}

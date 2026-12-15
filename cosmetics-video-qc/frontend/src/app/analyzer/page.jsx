@@ -797,7 +797,7 @@ export default function AnalyzerPage() {
             fontSize: "13px",
             fontWeight: "700",
             border: showPreprodSimulator ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
-            background: showPreprodSimulator ? "rgba(244, 63, 94, 0.18)" : "rgba(255, 255, 255, 0.05)",
+            background: showPreprodSimulator ? "rgba(var(--accent-rgb), 0.18)" : "rgba(255, 255, 255, 0.05)",
             color: showPreprodSimulator ? "var(--accent-pink)" : "#fff",
             cursor: "pointer",
             transition: "all var(--duration-fast) var(--ease-out)",

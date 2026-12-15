@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { signInErrorMessage } from "@/lib/loginErrors";
+import { BRAND } from "@/lib/brand";
 import {
   LOGIN_NAVIGATION_TIMEOUT_MESSAGE,
   LOGIN_NAVIGATION_TIMEOUT_MS,
@@ -17,7 +18,7 @@ const overlay = {
   inset: 0,
   zIndex: 1000,
   backgroundColor: "var(--bg-primary)",
-  backgroundImage: 'url("/login-background.jpg")',
+  backgroundImage: BRAND.authBackground,
   backgroundSize: "cover",
   backgroundPosition: "center",
   backgroundRepeat: "no-repeat",
@@ -125,7 +126,7 @@ function LoginForm() {
   return (
     <div style={overlay}>
       <form style={card} onSubmit={handleSubmit} noValidate>
-        <h1 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "4px" }}>Cosmetics.lk</h1>
+        <h1 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "4px" }}>{BRAND.name}</h1>
         <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "24px" }}>
           CONTENT INTELLIGENCE — MEDIA TEAM SIGN IN
         </p>
@@ -182,7 +183,7 @@ function LoginForm() {
             padding: "12px",
             borderRadius: "var(--radius-sm)",
             border: "none",
-            background: "linear-gradient(135deg, var(--accent-pink), var(--accent-purple))",
+            background: "linear-gradient(135deg, var(--accent-fill), var(--accent-purple))",
             color: "#fff",
             fontWeight: 700,
             fontSize: "14px",

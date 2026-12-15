@@ -329,7 +329,7 @@ export default function ReviewQueueTab({ params, setParams, refreshKey, skeleton
                     padding: "10px 11px",
                     border: 0,
                     borderBottom: "1px solid rgba(148,163,184,0.10)",
-                    background: active ? "rgba(244,63,94,0.09)" : "transparent",
+                    background: active ? "rgba(var(--accent-rgb),0.09)" : "transparent",
                     color: "inherit",
                     cursor: "pointer",
                   }}

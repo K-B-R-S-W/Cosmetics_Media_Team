@@ -122,7 +122,7 @@ export default function ScheduleDialog({
             checked={enabled}
             onChange={(event) => setEnabled(event.target.checked)}
             data-testid="schedule-enabled"
-            style={{ width: "18px", height: "18px", accentColor: "#a855f7" }}
+            style={{ width: "18px", height: "18px", accentColor: "var(--accent-purple)" }}
           />
           <span style={{ fontSize: "13px", fontWeight: "700", color: "#fff" }}>
             Enable scheduled scans
@@ -168,7 +168,7 @@ export default function ScheduleDialog({
               checked={scanOrganic}
               onChange={(event) => setScanOrganic(event.target.checked)}
               data-testid="schedule-organic"
-              style={{ width: "16px", height: "16px", accentColor: "#a855f7" }}
+              style={{ width: "16px", height: "16px", accentColor: "var(--accent-purple)" }}
             />
             Organic posts
           </label>
@@ -178,7 +178,7 @@ export default function ScheduleDialog({
               checked={scanAds}
               onChange={(event) => setScanAds(event.target.checked)}
               data-testid="schedule-ads"
-              style={{ width: "16px", height: "16px", accentColor: "#a855f7" }}
+              style={{ width: "16px", height: "16px", accentColor: "var(--accent-purple)" }}
             />
             Ads
             <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "500" }}>
@@ -257,7 +257,7 @@ export default function ScheduleDialog({
             data-testid="schedule-save"
             style={{
               ...buttonBase,
-              background: busy ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
+              background: busy ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, var(--accent-purple), var(--accent-purple-deep))",
               border: "none", color: "#fff", cursor: busy ? "not-allowed" : "pointer",
             }}
           >

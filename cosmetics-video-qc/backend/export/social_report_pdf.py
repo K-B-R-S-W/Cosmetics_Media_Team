@@ -19,9 +19,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from fpdf import FPDF
-
 from design_tokens.tokens import COLORS
+from export.brand import BRAND_NAME
 from export.competitor_report_pdf import (
     _clamp_lines,
     _font_cmap,
@@ -29,13 +28,14 @@ from export.competitor_report_pdf import (
 )
 from export.export_pdf import LOGO_PATH, PDF_FONT_FAMILY
 from export.social_report_data import (
-    month_label,
-    next_month,
     PLATFORM_LABELS,
     PLATFORMS,
     SCORE_WEIGHTS,
     WEEKDAYS,
+    month_label,
+    next_month,
 )
+from fpdf import FPDF
 
 logger = logging.getLogger("export.social_report_pdf")
 
@@ -179,7 +179,7 @@ class SocialReportPdf(FPDF):
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*_hex(COLORS["muted"]))
         self.set_xy(M, 285.6)
-        self.cell(CW / 2, 4.5, "Cosmetics.lk  |  own accounts only  |  figures calculated from stored data", align="L")
+        self.cell(CW / 2, 4.5, f"{BRAND_NAME}  |  own accounts only  |  figures calculated from stored data", align="L")
         self.cell(CW / 2, 4.5, f"Page {self.page_no()} of {{nb}}", align="R")
         self.set_text_color(*_hex(COLORS["ink"]))
 
@@ -1105,7 +1105,7 @@ def _render_method(pdf: SocialReportPdf, ctx: Ctx) -> None:
                  "So every figure in this report can be checked.")
     items = [
         ("Source", "Public data collected from our own Facebook, Instagram, YouTube and TikTok pages and stored "
-                   "in the Cosmetics.lk database. Private numbers appear only where a CSV was imported."),
+                   f"in the {BRAND_NAME} database. Private numbers appear only where a CSV was imported."),
         ("Audience change", "The last stored reading before the month, to the last reading inside the month. "
                             "If no earlier reading exists, the first reading of the month is the starting point "
                             "and the page says so."),
@@ -1179,8 +1179,8 @@ def _render(data: dict, narrative: dict, thumbs: dict, toc: dict[str, int]) -> t
     pdf.add_font(PDF_FONT_FAMILY, "", str(font_path()))
     pdf.set_text_shaping(True)
     pdf.alias_nb_pages()
-    pdf.set_title(f"Cosmetics.lk Monthly Social Report - {data['month_label']}")
-    pdf.set_author("Cosmetics.lk")
+    pdf.set_title(f"{BRAND_NAME} Monthly Social Report - {data['month_label']}")
+    pdf.set_author(BRAND_NAME)
     ctx = Ctx(data, narrative, thumbs, toc)
     pdf.set_font(PDF_FONT_FAMILY, size=9.5)
 

@@ -67,7 +67,7 @@ export default function GoogleTextAdTile({ ad, onOpen }) {
       data-testid="google-text-ad"
       style={{
         minHeight: "150px", borderRadius: "10px", marginBottom: "12px", padding: "14px",
-        background: "linear-gradient(135deg, rgba(56,189,248,0.09), rgba(168,85,247,0.09))",
+        background: "linear-gradient(135deg, rgba(56,189,248,0.09), rgba(var(--accent-2-rgb),0.09))",
         border: "1px solid var(--border-subtle)", cursor: "pointer",
         display: "flex", flexDirection: "column", gap: "6px", minWidth: 0,
       }}

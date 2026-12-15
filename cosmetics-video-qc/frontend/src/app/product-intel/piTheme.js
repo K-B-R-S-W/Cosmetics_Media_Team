@@ -198,9 +198,9 @@ export const PI_THEME = `
   }
   .pi-shell button.pi-btn-primary {
     border: none;
-    background: linear-gradient(135deg, #a855f7, #9333ea);
+    background: linear-gradient(135deg, var(--accent-purple), var(--accent-purple-deep));
     color: #fff;
-    box-shadow: 0 4px 14px rgba(168, 85, 247, 0.35);
+    box-shadow: 0 4px 14px rgba(var(--accent-2-rgb), 0.35);
   }
   .pi-shell button.pi-btn-secondary {
     border-color: var(--border-subtle);
@@ -387,8 +387,8 @@ export const PI_THEME = `
   }
   .pi-tab[aria-selected="true"] {
     color: #fff;
-    background: rgba(244, 63, 94, 0.12);
-    border-color: rgba(244, 63, 94, 0.32);
+    background: rgba(var(--accent-rgb), 0.12);
+    border-color: rgba(var(--accent-rgb), 0.32);
   }
   .pi-tab:hover { color: #fff; }
   .pi-tab .pi-tab-count {
@@ -435,8 +435,8 @@ export const PI_THEME = `
   .pi-chip:hover { color: #fff; border-color: rgba(148, 163, 184, 0.42); }
   .pi-chip[aria-pressed="true"] {
     color: #fff;
-    border-color: rgba(244, 63, 94, 0.35);
-    background: rgba(244, 63, 94, 0.12);
+    border-color: rgba(var(--accent-rgb), 0.35);
+    background: rgba(var(--accent-rgb), 0.12);
   }
 
   /* ---- CHECKPOINT 14 D14.5: every segmented control shows its selection -----
@@ -489,23 +489,23 @@ export const PI_THEME = `
   .pi-shell button.pi-segment[aria-checked="true"],
   .pi-segment[aria-pressed="true"],
   .pi-segment[aria-checked="true"] {
-    background: rgba(244, 63, 94, 0.18);
-    border-color: rgba(244, 63, 94, 0.55);
-    color: #fda4af;
+    background: rgba(var(--accent-rgb), 0.18);
+    border-color: rgba(var(--accent-rgb), 0.55);
+    color: var(--accent-soft);
     font-weight: 600;
   }
   .pi-shell button.pi-segment[aria-pressed="true"]:hover,
   .pi-shell button.pi-segment[aria-checked="true"]:hover,
   .pi-segment[aria-pressed="true"]:hover,
   .pi-segment[aria-checked="true"]:hover {
-    background: rgba(244, 63, 94, 0.24);
+    background: rgba(var(--accent-rgb), 0.24);
     color: #fecdd3;
   }
   .pi-shell button.pi-segment:focus-visible,
   .pi-segment:focus-visible,
   .pi-shell button.pi-segment[aria-pressed="true"]:focus-visible,
   .pi-segment[aria-pressed="true"]:focus-visible {
-    outline: 2px solid rgba(244, 63, 94, 0.75);
+    outline: 2px solid rgba(var(--accent-rgb), 0.75);
     outline-offset: 2px;
   }
   .pi-segment:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -584,15 +584,15 @@ export const PI_THEME = `
      focus. Only the background and an inset ring change: nothing that affects layout. */
   .pi-table tbody tr.pi-row:focus-within td {
     background: rgba(148, 163, 184, 0.07);
-    box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.35);
+    box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35);
   }
   /* D1: the mobile card is the same click target. A pointer cursor plus a hover tint;
      no padding, margin or border-width change, so toggling never shifts the layout. */
   .pi-clickable { cursor: pointer; }
   .pi-clickable:hover { border-color: rgba(148, 163, 184, 0.32); }
   .pi-clickable:focus-within {
-    border-color: rgba(244, 63, 94, 0.35);
-    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25);
+    border-color: rgba(var(--accent-rgb), 0.35);
+    box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.25);
   }
   .pi-table-sort {
     display: inline-flex;
@@ -832,9 +832,9 @@ export const PI_THEME = `
   .pi-scan-row[data-selected="true"] {
     background: rgba(148, 163, 184, 0.08);
     border-color: rgba(148, 163, 184, 0.24);
-    box-shadow: inset 3px 0 0 #a855f7;
+    box-shadow: inset 3px 0 0 var(--accent-purple);
   }
-  .pi-scan-row:focus-within { outline: 2px solid rgba(168, 85, 247, 0.75); outline-offset: 2px; }
+  .pi-scan-row:focus-within { outline: 2px solid rgba(var(--accent-2-rgb), 0.75); outline-offset: 2px; }
   .pi-scan-meta {
     margin-top: 4px;
     display: flex;
@@ -867,7 +867,7 @@ export const PI_THEME = `
     flex-shrink: 0;
   }
   .pi-checkbox[aria-checked="true"] {
-    background: linear-gradient(135deg, #a855f7, #9333ea);
+    background: linear-gradient(135deg, var(--accent-purple), var(--accent-purple-deep));
     border-color: transparent;
   }
   .pi-checkbox:disabled {
@@ -1005,17 +1005,17 @@ export const PI_THEME = `
   }
   .pi-shell.pi-scan-dialog button.pi-segment[aria-pressed="true"],
   .pi-shell.pi-scan-dialog button.pi-segment[aria-checked="true"] {
-    background: rgba(168, 85, 247, 0.18);
-    border-color: rgba(168, 85, 247, 0.55);
+    background: rgba(var(--accent-2-rgb), 0.18);
+    border-color: rgba(var(--accent-2-rgb), 0.55);
     color: #e9d5ff;
   }
   .pi-shell.pi-scan-dialog button.pi-segment[aria-pressed="true"]:hover,
   .pi-shell.pi-scan-dialog button.pi-segment[aria-checked="true"]:hover {
-    background: rgba(168, 85, 247, 0.24);
+    background: rgba(var(--accent-2-rgb), 0.24);
     color: #f3e8ff;
   }
   .pi-shell.pi-scan-dialog button.pi-segment:focus-visible {
-    outline: 2px solid rgba(168, 85, 247, 0.75);
+    outline: 2px solid rgba(var(--accent-2-rgb), 0.75);
     outline-offset: 2px;
   }
   .pi-scope-grid {
@@ -1331,8 +1331,8 @@ export const PI_THEME = `
     white-space: nowrap;
   }
   .pi-brand-chip[data-own="true"] {
-    border-color: rgba(244, 63, 94, 0.38);
-    background: rgba(244, 63, 94, 0.10);
+    border-color: rgba(var(--accent-rgb), 0.38);
+    background: rgba(var(--accent-rgb), 0.10);
     color: #fff;
   }
 
@@ -1350,7 +1350,7 @@ export const PI_THEME = `
   .pi-progress-fill {
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #06b6d4, #a855f7);
+    background: linear-gradient(90deg, #06b6d4, var(--accent-purple));
     transition: width 220ms ease;
   }
   .pi-progress-indeterminate {
@@ -1359,7 +1359,7 @@ export const PI_THEME = `
     bottom: 0;
     width: 35%;
     border-radius: 999px;
-    background: linear-gradient(90deg, rgba(168, 85, 247, 0.10), #a855f7, rgba(6, 182, 212, 0.30));
+    background: linear-gradient(90deg, rgba(var(--accent-2-rgb), 0.10), var(--accent-purple), rgba(6, 182, 212, 0.30));
     animation: pi-shimmer 1.4s ease-in-out infinite;
   }
   @keyframes pi-shimmer {

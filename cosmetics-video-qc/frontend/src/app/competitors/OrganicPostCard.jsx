@@ -81,7 +81,7 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
             {mediaTypeLabel(post)}
           </span>
           {post.isOwn && (
-            <span data-testid="own-brand-chip" style={{ fontSize: "10px", fontWeight: "800", padding: "4px 7px", borderRadius: "6px", background: "rgba(244,63,94,0.14)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+            <span data-testid="own-brand-chip" style={{ fontSize: "10px", fontWeight: "800", padding: "4px 7px", borderRadius: "6px", background: "rgba(var(--accent-rgb),0.14)", color: "var(--accent-soft)", border: "1px solid rgba(var(--accent-rgb),0.35)" }}>Our brand</span>
           )}
           {typeLabel && (
             <span
@@ -240,7 +240,7 @@ export default function OrganicPostCard({ post, onOpen, tracked = false, onToggl
                 title={openLabel}
                 style={{
                   height: "32px", padding: "0 8px", borderRadius: "6px",
-                  border: "1px solid rgba(244,63,94,0.35)", background: "rgba(244,63,94,0.08)",
+                  border: "1px solid rgba(var(--accent-rgb),0.35)", background: "rgba(var(--accent-rgb),0.08)",
                   color: "var(--accent-pink)", display: "flex", alignItems: "center", justifyContent: "center", gap: "4px",
                   textDecoration: "none", fontSize: "11px", fontWeight: "700",
                   whiteSpace: "nowrap", minWidth: 0, overflow: "hidden",

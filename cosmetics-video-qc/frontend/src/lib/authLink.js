@@ -1,3 +1,4 @@
+import { BRAND } from "./brand.js";
 /**
  * Invite/recovery email links and the errors the auth calls can return.
  *
@@ -48,7 +49,7 @@ export function confirmLinkHeading(type) {
 
 export function confirmLinkIntro(type) {
   return type === "invite"
-    ? "Your Cosmetics.lk administrator has created a Video Analyzer account for you. Choose your own password to get started."
+    ? `Your ${BRAND.name} administrator has created a Video Analyzer account for you. Choose your own password to get started.`
     : "Choose a new password for your Video Analyzer account.";
 }
 

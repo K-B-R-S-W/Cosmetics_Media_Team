@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   TrendingUp, Clock, RefreshCw, Inbox, ExternalLink,
@@ -871,7 +872,7 @@ export default function CompetitorIntelligencePage() {
         <div>
           <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Competitor Intelligence</h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
-            Social monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators.
+            {BRAND.isDefault ? "Social monitoring feed across Sri Lankan cosmetics competitors and viral beauty creators." : "Social monitoring feed across your tracked competitors and creators."}
           </p>
         </div>
         {message && (
@@ -968,7 +969,7 @@ export default function CompetitorIntelligencePage() {
           {organicError ? (
                   <div data-testid="organic-error" role="alert" style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not refresh the organic feed: {organicError}</span>
-              <button type="button" data-testid="organic-retry" onClick={() => fetchCompetitorData(platform)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
+              <button type="button" data-testid="organic-retry" onClick={() => fetchCompetitorData(platform)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(var(--accent-rgb),0.16)", border: "1px solid rgba(var(--accent-rgb),0.4)", color: "var(--accent-soft)", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>
           ) : null}
           {/* Scraper Status Strip */}
@@ -1068,11 +1069,11 @@ export default function CompetitorIntelligencePage() {
                 disabled={triggering}
                 data-testid="scan-trends-now"
                 style={{
-                  background: triggering ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
+                  background: triggering ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, var(--accent-purple), var(--accent-purple-deep))",
                   border: "none",
                   color: "#fff", padding: "10px 18px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
                   display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap", cursor: triggering ? "not-allowed" : "pointer",
-                  boxShadow: triggering ? "none" : "0 4px 14px rgba(168, 85, 247, 0.35)"
+                  boxShadow: triggering ? "none" : "0 4px 14px rgba(var(--accent-2-rgb), 0.35)"
                 }}
               >
                 <RefreshCw size={14} className={triggering ? "animate-spin" : ""} />
@@ -1127,7 +1128,7 @@ export default function CompetitorIntelligencePage() {
           <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
             <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(var(--accent-rgb),0.18)" : "transparent", color: scope === value ? "var(--accent-soft)" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -1141,7 +1142,7 @@ export default function CompetitorIntelligencePage() {
                     onClick={() => { setPlatform(p); setOffset(0); }}
                     style={{
                       padding: "8px 14px", borderRadius: "10px", fontSize: "12px", fontWeight: "700",
-                      background: platform === p ? "rgba(244, 63, 94, 0.18)" : "rgba(255,255,255,0.03)",
+                      background: platform === p ? "rgba(var(--accent-rgb), 0.18)" : "rgba(255,255,255,0.03)",
                       border: platform === p ? "1px solid var(--accent-pink)" : "1px solid var(--border-subtle)",
                       color: platform === p ? "#fff" : "var(--text-secondary)", cursor: "pointer",
                       transition: "all 0.2s ease", display: "flex", alignItems: "center", gap: "6px",
@@ -1265,12 +1266,12 @@ export default function CompetitorIntelligencePage() {
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
                     {group.ads.some((ad) => ad.isOwn) && (
-                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(244,63,94,0.16)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(var(--accent-rgb),0.16)", color: "var(--accent-soft)", border: "1px solid rgba(var(--accent-rgb),0.35)" }}>Our brand</span>
                     )}
                     <span style={{
                       fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
-                      background: "rgba(244,63,94,0.15)", color: "#fda4af",
-                      border: "1px solid rgba(244,63,94,0.3)",
+                      background: "rgba(var(--accent-rgb),0.15)", color: "var(--accent-soft)",
+                      border: "1px solid rgba(var(--accent-rgb),0.3)",
                     }}>
                       {group.count} post{group.count === 1 ? "" : "s"}
                     </span>
@@ -1310,7 +1311,7 @@ export default function CompetitorIntelligencePage() {
           {adsError ? (
             <div data-testid="ads-error" role="alert" style={{ marginBottom: "20px", padding: "16px 18px", borderRadius: "10px", background: "rgba(127,29,29,0.18)", border: "1px solid rgba(248,113,113,0.35)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "12px", color: "#fca5a5" }}>Could not load competitor ads: {adsError}</span>
-              <button type="button" data-testid="ads-retry" onClick={() => fetchCompetitorAds(adPlatform, adStatus)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(244,63,94,0.16)", border: "1px solid rgba(244,63,94,0.4)", color: "#fda4af", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
+              <button type="button" data-testid="ads-retry" onClick={() => fetchCompetitorAds(adPlatform, adStatus)} style={{ marginLeft: "auto", padding: "6px 12px", borderRadius: "7px", background: "rgba(var(--accent-rgb),0.16)", border: "1px solid rgba(var(--accent-rgb),0.4)", color: "var(--accent-soft)", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>Retry</button>
             </div>
           ) : null}
           {adsLoading && !adsLoaded ? (
@@ -1365,7 +1366,7 @@ export default function CompetitorIntelligencePage() {
               {topCtas.length ? (
                 <div data-testid="ad-top-ctas" style={{ display: "flex", flexWrap: "wrap", gap: "6px", minWidth: 0 }}>
                   {topCtas.map((cta) => (
-                    <span key={cta.label} style={{ display: "inline-flex", alignItems: "center", gap: "6px", maxWidth: "100%", padding: "4px 9px", borderRadius: "999px", background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.30)", color: "#fda4af", fontSize: "11px", fontWeight: "800", overflowWrap: "anywhere" }}>
+                    <span key={cta.label} style={{ display: "inline-flex", alignItems: "center", gap: "6px", maxWidth: "100%", padding: "4px 9px", borderRadius: "999px", background: "rgba(var(--accent-rgb),0.10)", border: "1px solid rgba(var(--accent-rgb),0.30)", color: "var(--accent-soft)", fontSize: "11px", fontWeight: "800", overflowWrap: "anywhere" }}>
                       <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{cta.label}</span>
                       <span style={{ color: "#fff", background: "rgba(255,255,255,0.12)", borderRadius: "999px", padding: "0 6px", fontSize: "10px", flexShrink: 0 }}>{cta.count}</span>
                     </span>
@@ -1401,7 +1402,7 @@ export default function CompetitorIntelligencePage() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
               <div role="group" aria-label="Brand scope" style={{ display: "inline-flex", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border-subtle)" }}>
                 {[["all", "All"], ["own", "Ours"], ["competitors", "Competitors"]].map(([value, label]) => (
-                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(244,63,94,0.18)" : "transparent", color: scope === value ? "#fda4af" : "var(--text-muted)", border: 0 }}>{label}</button>
+                  <button key={value} type="button" data-testid={`brand-scope-${value}`} aria-pressed={scope === value} onClick={() => { setScope(value); setOffset(0); }} style={{ fontSize: "11px", fontWeight: "700", padding: "6px 10px", cursor: "pointer", background: scope === value ? "rgba(var(--accent-rgb),0.18)" : "transparent", color: scope === value ? "var(--accent-soft)" : "var(--text-muted)", border: 0 }}>{label}</button>
                 ))}
               </div>
               {["all", "meta", "tiktok", "google"].map(p => (
@@ -1624,7 +1625,7 @@ export default function CompetitorIntelligencePage() {
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                     <h3 style={{ fontSize: "15px", fontWeight: "800", color: "#fff" }}>{group.competitor}</h3>
                     {group.ads.some((ad) => ad.isOwn) && (
-                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(244,63,94,0.16)", color: "#fda4af", border: "1px solid rgba(244,63,94,0.35)" }}>Our brand</span>
+                      <span data-testid="own-ad-chip" style={{ fontSize: "9px", fontWeight: "800", padding: "2px 7px", borderRadius: "999px", background: "rgba(var(--accent-rgb),0.16)", color: "var(--accent-soft)", border: "1px solid rgba(var(--accent-rgb),0.35)" }}>Our brand</span>
                     )}
                     <span style={{
                       fontSize: "10px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px",
@@ -1681,12 +1682,12 @@ export default function CompetitorIntelligencePage() {
                 const statusBg = isGoogle
                   ? (ad.isActive ? "rgba(52,211,153,0.14)" : "rgba(107, 114, 128, 0.15)")
                   : (isTikTok
-                    ? (tiktokBoosted ? "rgba(168,85,247,0.15)" : "rgba(56,189,248,0.15)")
+                    ? (tiktokBoosted ? "rgba(var(--accent-2-rgb),0.15)" : "rgba(56,189,248,0.15)")
                     : (ad.isActive ? "rgba(16, 185, 129, 0.15)" : "rgba(107, 114, 128, 0.15)"));
                 const statusBorder = isGoogle
                   ? (ad.isActive ? "rgba(52,211,153,0.3)" : "rgba(107, 114, 128, 0.3)")
                   : (isTikTok
-                    ? (tiktokBoosted ? "rgba(168,85,247,0.35)" : "rgba(56,189,248,0.35)")
+                    ? (tiktokBoosted ? "rgba(var(--accent-2-rgb),0.35)" : "rgba(56,189,248,0.35)")
                     : (ad.isActive ? "rgba(16, 185, 129, 0.3)" : "rgba(107, 114, 128, 0.3)"));
 
                 return (
@@ -1706,9 +1707,9 @@ export default function CompetitorIntelligencePage() {
                           <span style={{
                             fontSize: "10px", fontWeight: "800", textTransform: "uppercase",
                             padding: "4px 8px", borderRadius: "6px",
-                            background: isMeta ? "rgba(56, 189, 248, 0.15)" : (isGoogle ? "rgba(168,85,247,0.15)" : "rgba(0, 242, 234, 0.15)"),
+                            background: isMeta ? "rgba(56, 189, 248, 0.15)" : (isGoogle ? "rgba(var(--accent-2-rgb),0.15)" : "rgba(0, 242, 234, 0.15)"),
                             color: isMeta ? "#38bdf8" : (isGoogle ? "#c084fc" : "var(--accent-cyan)"),
-                            border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : (isGoogle ? "rgba(168,85,247,0.3)" : "rgba(0, 242, 234, 0.3)")}`
+                            border: `1px solid ${isMeta ? "rgba(56, 189, 248, 0.3)" : (isGoogle ? "rgba(var(--accent-2-rgb),0.3)" : "rgba(0, 242, 234, 0.3)")}`
                           }}>
                             {isMeta
                               ? "Meta Ad Library"
@@ -1791,8 +1792,8 @@ export default function CompetitorIntelligencePage() {
                         {!isGoogle && (ad.ctaText ? (
                           <span style={{
                             fontSize: "10px", fontWeight: "700", padding: "3px 8px", borderRadius: "4px",
-                            background: "rgba(244, 63, 94, 0.15)", color: "var(--accent-pink)",
-                            border: "1px solid rgba(244, 63, 94, 0.3)"
+                            background: "rgba(var(--accent-rgb), 0.15)", color: "var(--accent-pink)",
+                            border: "1px solid rgba(var(--accent-rgb), 0.3)"
                           }}>
                             CTA: {ad.ctaText}
                           </span>

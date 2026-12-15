@@ -10,9 +10,16 @@
   --border-subtle: rgba(255, 255, 255, 0.07);
   --border-focus: rgba(244, 63, 94, 0.4);
 
+  --accent-rgb: 244, 63, 94;
   --accent-pink: #f43f5e;
+  --accent-fill: #f43f5e;
+  --accent-deep: #e11d48;
+  --accent-soft: #fda4af;
+  --accent-rose-rgb: 251, 113, 133;
+  --accent-2-rgb: 168, 85, 247;
   --accent-rose: #fb7185;
   --accent-purple: #a855f7;
+  --accent-purple-deep: #9333ea;
   --accent-cyan: #06b6d4;
 
   --must-fix: #ef4444;
@@ -67,8 +74,8 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   background-image: 
-    radial-gradient(circle at 15% 15%, rgba(244, 63, 94, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 85% 85%, rgba(168, 85, 247, 0.06) 0%, transparent 40%);
+    radial-gradient(circle at 15% 15%, rgba(var(--accent-rgb), 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(var(--accent-2-rgb), 0.06) 0%, transparent 40%);
 }
 
 /* Glassmorphic Panel Utility */
@@ -188,8 +195,8 @@ body {
 
 .nav-item.active {
   color: #fff;
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.2), rgba(168, 85, 247, 0.15));
-  border: 1px solid rgba(244, 63, 94, 0.3);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-2-rgb), 0.15));
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
 }
 
 /* Badges */
@@ -248,9 +255,9 @@ body {
 
 .badge-audio,
 .badge.audio {
-  background: rgba(168, 85, 247, 0.12);
+  background: rgba(var(--accent-2-rgb), 0.12);
   color: var(--accent-purple);
-  border: 1px solid rgba(168, 85, 247, 0.3);
+  border: 1px solid rgba(var(--accent-2-rgb), 0.3);
 }
 
 .badge-music,
@@ -365,7 +372,7 @@ button:active:not(:disabled), .interactive-btn:active:not(:disabled) {
 
 .what-if-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(244, 63, 94, 0.3) !important;
+  border-color: rgba(var(--accent-rgb), 0.3) !important;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
 }
 
@@ -616,10 +623,10 @@ option {
   line-height: 1.4;
 }
 .analyzer-chip[aria-pressed="true"] {
-  background: rgba(244, 63, 94, 0.22);
+  background: rgba(var(--accent-rgb), 0.22);
   border-color: var(--accent-pink);
   color: #fff;
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
 }
 @media (max-width: 680px) {
   .analyzer-row-checks {
@@ -699,9 +706,9 @@ option {
 .analyzer-chip[aria-pressed="true"],
 .analyzer-chip[data-selected="true"] {
   border-color: var(--accent-pink);
-  background: rgba(244, 63, 94, 0.15);
+  background: rgba(var(--accent-rgb), 0.15);
   color: #fff;
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
 }
 @media (hover: hover) and (pointer: fine) {
   .analyzer-chip:hover {
@@ -711,7 +718,7 @@ option {
   .analyzer-chip[aria-pressed="true"]:hover,
   .analyzer-chip[data-selected="true"]:hover {
     border-color: var(--accent-pink);
-    background: rgba(244, 63, 94, 0.24);
+    background: rgba(var(--accent-rgb), 0.24);
   }
 }
 .analyzer-chip:focus-visible {
@@ -1077,9 +1084,9 @@ option {
   border-color: rgba(255, 255, 255, 0.22);
 }
 .upload-check-card[aria-pressed="true"] {
-  background: rgba(244, 63, 94, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   border-color: var(--accent-pink);
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.28);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.28);
 }
 .upload-check-circle {
   width: 18px;
@@ -1339,9 +1346,9 @@ option {
   cursor: not-allowed;
 }
 .tr-btn-primary {
-  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  background: linear-gradient(135deg, var(--accent-fill), var(--accent-deep));
   color: #fff;
-  box-shadow: 0 4px 14px rgba(244, 63, 94, 0.3);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.3);
 }
 /* A disabled primary button kept its full pink gradient and only greyed the label, so
    "Find New Reels" still looked clickable when the worker was off or there were no
@@ -1582,9 +1589,9 @@ a.tr-btn:visited {
   white-space: nowrap;
 }
 .tr-chip-strong {
-  border-color: rgba(244, 63, 94, 0.45);
-  background: rgba(244, 63, 94, 0.12);
-  color: #fda4af;
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-soft);
 }
 /* Reach below 1x: a big account with ordinary reach, not a failure. Muted, never
    red — the old "0.1x outlier" chip read as an error. */
@@ -1705,10 +1712,10 @@ a.tr-btn:visited {
   outline-offset: 1px;
 }
 .tr-popup-actions > .tr-btn.tr-btn-primary:not(:disabled) {
-  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  background: linear-gradient(135deg, var(--accent-fill), var(--accent-deep));
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 4px 14px rgba(244, 63, 94, 0.3);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.3);
 }
 .tr-saving-line {
   display: inline-flex;
@@ -1814,9 +1821,9 @@ a.tr-btn:visited {
   white-space: nowrap;
 }
 .tr-progress-step[data-step-state="current"] {
-  border-color: rgba(244, 63, 94, 0.45);
-  background: rgba(244, 63, 94, 0.12);
-  color: #fda4af;
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-soft);
 }
 .tr-progress-step[data-step-state="done"] {
   border-color: rgba(16, 185, 129, 0.3);
@@ -1842,7 +1849,7 @@ a.tr-btn:visited {
 .tr-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #f43f5e, #fb7185);
+  background: linear-gradient(90deg, var(--accent-pink), var(--accent-rose));
   transition: width var(--duration-ui) var(--ease-out);
 }
 .tr-progress-track[data-indeterminate="true"] .tr-progress-fill {
@@ -2297,8 +2304,8 @@ a.tr-btn:visited {
   color: #fff;
 }
 .tr-chip-category {
-  border-color: rgba(168, 85, 247, 0.4);
-  background: rgba(168, 85, 247, 0.12);
+  border-color: rgba(var(--accent-2-rgb), 0.4);
+  background: rgba(var(--accent-2-rgb), 0.12);
   color: #d8b4fe;
 }
 .tr-chip-rising {
@@ -2662,10 +2669,10 @@ a.tr-btn:visited {
   background: rgba(255, 255, 255, 0.03);
 }
 .cr-btn-primary-sm {
-  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  background: linear-gradient(135deg, var(--accent-fill), var(--accent-deep));
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 3px 10px rgba(244, 63, 94, 0.25);
+  box-shadow: 0 3px 10px rgba(var(--accent-rgb), 0.25);
 }
 
 .cr-ad-toolbar {
@@ -2864,9 +2871,9 @@ a.cr-toolbar-btn:visited {
   border-radius: 999px;
   font-size: 10px;
   font-weight: 700;
-  background: rgba(244, 63, 94, 0.14);
-  border: 1px solid rgba(244, 63, 94, 0.35);
-  color: #fda4af;
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  color: var(--accent-soft);
 }
 .cr-chip-list {
   display: flex;
@@ -3011,9 +3018,9 @@ a.cr-toolbar-btn:visited {
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(168, 85, 247, 0.16);
+  background: rgba(var(--accent-2-rgb), 0.16);
   color: #e9d5ff;
-  border: 1px solid rgba(168, 85, 247, 0.32);
+  border: 1px solid rgba(var(--accent-2-rgb), 0.32);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3110,13 +3117,13 @@ a.cr-toolbar-btn:visited {
   text-decoration: none;
 }
 .kpi-sort-btn.is-active {
-  background: rgba(244, 63, 94, 0.14);
-  border-color: rgba(244, 63, 94, 0.30);
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.30);
   color: #fff;
   text-decoration: none;
 }
 .kpi-sort-btn.is-active:hover {
-  background: rgba(244, 63, 94, 0.22);
+  background: rgba(var(--accent-rgb), 0.22);
   color: #fff;
   text-decoration: none;
 }
@@ -3362,7 +3369,7 @@ a.cr-toolbar-btn:visited {
   display: grid;
   place-items: center;
   color: var(--text-muted);
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(99, 102, 241, 0.14));
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(99, 102, 241, 0.14));
 }
 .tr-music-thumb-play {
   position: absolute;

@@ -143,7 +143,7 @@ export default function RankSelect({
               onClick={() => choose(index)}
               style={{
                 padding: "6px 8px", borderRadius: "6px", cursor: "pointer", fontSize: "11px",
-                background: index === active ? "rgba(244,63,94,0.14)" : "transparent",
+                background: index === active ? "rgba(var(--accent-rgb),0.14)" : "transparent",
                 color: "var(--text-primary)",
                 display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "10px",
               }}
