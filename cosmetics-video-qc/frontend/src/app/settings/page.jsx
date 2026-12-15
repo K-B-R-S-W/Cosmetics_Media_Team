@@ -1,5 +1,6 @@
 "use client";
 
+import { unlockOutcome } from "@/lib/adminUnlock";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload, Flame } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
@@ -389,10 +390,13 @@ export default function SettingsPage() {
           "x-admin-key": passwordInput.trim(),
         },
       });
+      let data = { unlocked: false };
       if (!res.ok) {
-        throw new Error("Server error. Please try again.");
+        const outcome = unlockOutcome(res.status, res.headers.get("Retry-After"));
+        if (outcome.kind !== "wrong") throw new Error(outcome.message);
+      } else {
+        data = await res.json();
       }
-      const data = await res.json();
 
       if (data.unlocked) {
         setKeysData({
