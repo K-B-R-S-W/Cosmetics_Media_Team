@@ -12,6 +12,7 @@ import { readBackendEnv } from "@/lib/backendEnv";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
 import { buildBrandAlias, brandForName, knownCount } from "@/lib/competitorPosts";
 import { scheduleStatus } from "@/lib/competitorSchedule";
+import { SECTION_SOCIAL, loadScope, nameKey } from "@/lib/competitorScope";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { estimateProfileRefresh } from "@/lib/profileRefresh";
 import { detailsWithScope, scopeKey } from "@/lib/runScope";
@@ -190,7 +191,7 @@ export async function GET(request) {
       countQuery = countQuery.eq("platform", platform);
     }
 
-    const [scheduleResult, countRes, platformCounts, competitorRes, scraperData] = await Promise.all([
+    const [scheduleResult, countRes, platformCounts, competitorRes, scraperData, compScope] = await Promise.all([
       timing.measure("schedule", readCompetitorSchedule(supabase)),
       timing.measure("count", countQuery),
       timing.measure("platformCounts", postsByPlatform(supabase)),
@@ -214,9 +215,11 @@ export async function GET(request) {
           .limit(1),
         fetchLatestScanRow(supabase),
       ])).catch(() => null),
+      // The shared visible/counted rule. A failure here must not take the page down.
+      timing.measure("scope", loadScope(supabase).catch(() => null)),
     ]);
     const schedule = scheduleResult.status;
-    const totalPosts = countRes.count || 0;
+    let totalPosts = countRes.count || 0;
     const competitorRows = competitorRes.data || [];
     const platformRows = Object.fromEntries(PLATFORMS.map((name) => [name, 0]));
     const activeCounts = Object.fromEntries(PLATFORMS.map((name) => [name, 0]));
@@ -226,6 +229,23 @@ export async function GET(request) {
       if (rowPlatform in activeCounts && row?.is_active !== false) {
         activeCounts[rowPlatform] += 1;
       }
+    }
+    // Brands switched off (Active off, or the Social switch off) are hidden everywhere.
+    // Their data stays in the database and returns when the switch goes back on.
+    const hiddenBrands = new Set(compScope ? compScope.hiddenNames(SECTION_SOCIAL) : []);
+    const earlyAlias = buildBrandAlias(competitorRows);
+    const isHiddenPost = (row) =>
+      hiddenBrands.size > 0 && hiddenBrands.has(nameKey(brandForName(row?.competitor_name, earlyAlias)));
+    const hideSwitchedOff = (list) => (hiddenBrands.size ? list.filter((row) => !isHiddenPost(row)) : list);
+    let platformCountsShown = platformCounts;
+    if (hiddenBrands.size) {
+      const everything = await timing.measure(
+        "visibleCounts",
+        pagedSelect(supabase, "id,competitor_name,platform", "all"),
+      );
+      const shown = hideSwitchedOff(everything);
+      platformCountsShown = Object.fromEntries(PLATFORMS.map((name) => [name, shown.filter((row) => row.platform === name).length]));
+      totalPosts = platform === "all" ? shown.length : (platformCountsShown[platform] ?? 0);
     }
     const ownRows = competitorRows.filter((row) => row?.is_own === true);
     const ownBrands = [...new Set(ownRows.map((row) => row.name))];
@@ -255,7 +275,7 @@ export async function GET(request) {
         "countsRows",
         pagedSelect(supabase, "id,competitor_name,platform,content_type", platform),
       );
-      const countScoped = scopeRows(countsRows, scope, ownNames);
+      const countScoped = scopeRows(hideSwitchedOff(countsRows), scope, ownNames);
       const countVisible = filterByContentType(countScoped, contentType);
       const response = NextResponse.json({
         countsOnly: true, scope, platform,
@@ -268,14 +288,14 @@ export async function GET(request) {
     }
 
     const resolvePage = async () => {
-      if (scope === "all") {
+      if (scope === "all" && !hiddenBrands.size) {
         const dbPage = await fetchOrderedPostPage(supabase, {
           platform, sort, limit, offset, contentType, scope, totalWhenUnfiltered: totalPosts,
         });
         if (dbPage.mode === "db") return dbPage;
       }
       const allRows = await pagedSelect(supabase, POST_SORT_COLUMNS, platform);
-      const scopedRows = scopeRows(allRows, scope, ownNames);
+      const scopedRows = scopeRows(hideSwitchedOff(allRows), scope, ownNames);
       const visibleRows = filterByContentType(scopedRows, contentType);
       const orderedPage = paginatePosts(sortPosts(visibleRows, sort), { offset, limit });
       return {
@@ -305,7 +325,7 @@ export async function GET(request) {
       postsByIds(supabase, page.rows.map((row) => row.id)),
     );
 
-    const alias = buildBrandAlias(competitorRows);
+    const alias = earlyAlias;
     const presignCache = new Map();
     const presignPostPreview = async (key) => {
       if (!key || !isStorageConfigured()) return null;
@@ -332,6 +352,8 @@ export async function GET(request) {
         platform: r.platform,
         // P6 STEP 1a: old rows stored under a handle/URL group under the brand name.
         competitor: brandForName(r.competitor_name, alias),
+        // Shown but never counted: a Non-direct brand is reference only.
+        referenceOnly: compScope ? compScope.isReferenceOnly(brandForName(r.competitor_name, alias), SECTION_SOCIAL) : false,
         url: r.post_url || "#",
         date: r.posted_at || r.post_date || null,
         contentType: r.content_type || null,
@@ -367,7 +389,7 @@ export async function GET(request) {
       lastRun: lastSync || "Not run yet",
       lastSync,
       postsIngested: totalPosts,
-      platformCounts: scope === "all" ? platformCounts : (page.scopedPlatformCounts || {}),
+      platformCounts: scope === "all" ? platformCountsShown : (page.scopedPlatformCounts || {}),
       scope,
       platformRows,
       youtube: { rows: platformRows.youtube || 0, ...youtubeInputs() },

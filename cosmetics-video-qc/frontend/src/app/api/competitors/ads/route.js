@@ -15,6 +15,7 @@ import { mapChunksInOrder } from "@/lib/supabaseChunk";
 import { SNAPSHOT_ID_CHUNK, pagedSnapshotChunk } from "@/lib/adSnapshots";
 import { createServerTiming } from "@/lib/serverTiming";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
+import { SECTION_ADS, loadScope, nameKey } from "@/lib/competitorScope";
 import { detailsWithScope, scopeKey } from "@/lib/runScope";
 
 export const dynamic = "force-dynamic";
@@ -186,12 +187,14 @@ export async function GET(request) {
       return filtered;
     };
 
-    const [countResult, visibleResult, competitorResult] = await Promise.all([
+    const [countResult, visibleResult, competitorResult, adScope] = await Promise.all([
       timing.measure("count", applyFilters(
         supabase.from("competitor_ads").select("id", { count: "exact", head: true }),
       )),
       timing.measure("visible", selectVisibleRows(supabase, applyFilters)),
       timing.measure("competitors", supabase.from("competitors").select("name,is_own")),
+      // The shared visible/counted rule; a failure must not take the page down.
+      timing.measure("scope", loadScope(supabase).catch(() => null)),
     ]);
     if (countResult.error) throw new Error(`Failed to count competitor ads: ${countResult.error.message}`);
     const {
@@ -202,7 +205,11 @@ export async function GET(request) {
     // P31: scope is applied on the server before counts and mapping.
     // Stored ads the newest scan of their source no longer lists are NOT dropped: they
     // go to Historical (never Active) so every saved ad is reachable on the page.
-    const scopedRows = scopeRows([...visibleRows, ...excludedRows], scope, ownNames);
+    // A brand switched off (Active off, or the Ads switch off) is hidden; its ads stay stored.
+    const hiddenAdBrands = new Set(adScope ? adScope.hiddenNames(SECTION_ADS) : []);
+    const notHidden = (list) =>
+      hiddenAdBrands.size ? list.filter((row) => !hiddenAdBrands.has(nameKey(row.competitor_name))) : list;
+    const scopedRows = scopeRows(notHidden([...visibleRows, ...excludedRows]), scope, ownNames);
 
     if (countsOnly && searchParams.get("groupBy") !== "competitor") {
       let activeCount = 0;
@@ -340,6 +347,8 @@ export async function GET(request) {
       return {
         id: r.id,
         competitor: r.competitor_name,
+        // Non-direct: shown, never counted.
+        referenceOnly: adScope ? adScope.isReferenceOnly(r.competitor_name, SECTION_ADS) : false,
         isOwn: rowIsOwn(r, ownNames),
         platform: r.platform,
         adArchiveId: r.ad_archive_id,

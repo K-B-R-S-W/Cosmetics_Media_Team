@@ -75,8 +75,18 @@ export function buildScope(rows = []) {
   return {
     known,
     own,
+    /** For display lists: hide only a KNOWN brand that is switched off. A name with no
+     *  competitors row (an old alias) is left as it was. */
+    isHidden: (name, section = SECTION_SOCIAL) =>
+      known.has(nameKey(name)) && !visible[section]?.has(nameKey(name)),
+    /** Known and visible but non-direct: shown, never counted. */
+    isReferenceOnly: (name, section = SECTION_SOCIAL) =>
+      visible[section]?.has(nameKey(name)) === true && !counted[section]?.has(nameKey(name)),
     isVisible: (name, section = SECTION_SOCIAL) => visible[section]?.has(nameKey(name)) ?? false,
     isCounted: (name, section = SECTION_SOCIAL) => counted[section]?.has(nameKey(name)) ?? false,
+    /** Known brands switched OFF for this section (inactive or the switch off). */
+    hiddenNames: (section = SECTION_SOCIAL) =>
+      [...known].filter((key) => !visible[section]?.has(key)).sort(),
     visibleNames: (section = SECTION_SOCIAL) => [...(visible[section] || [])].sort(),
     countedNames: (section = SECTION_SOCIAL) => [...(counted[section] || [])].sort(),
     filterVisible: (list, key, section = SECTION_SOCIAL) =>

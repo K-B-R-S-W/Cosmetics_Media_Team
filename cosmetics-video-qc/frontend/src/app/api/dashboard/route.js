@@ -3,6 +3,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildLeaderboard } from "@/lib/leaderboard";
 import { errorPct } from "@/lib/errorPct";
 import { pagedRows } from "@/lib/pagedRows";
+import { loadScope } from "@/lib/competitorScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -97,20 +98,21 @@ export async function GET() {
     let presenters = [];
     let asOf = null;
     try {
-      const [postsData, { data: competitorsData }, profileData] = await Promise.all([
+      const [postsData, { data: competitorsData }, compScope, profileData] = await Promise.all([
         pagedRows(() => supabase
           .from("competitor_posts")
           .select("id,competitor_name,platform,post_url,caption,posted_at,post_date,views,likes,comments,shares,saves")
           .order("posted_at", { ascending: false })
           .order("id", { ascending: false })),
         supabase.from("competitors").select("id,name,is_own,is_active"),
+        loadScope(supabase).catch(() => null),
         pagedRows(() => supabase
           .from("competitor_profile_snapshots")
           .select("competitor_id,platform,captured_at,followers")
           .order("captured_at", { ascending: false })
           .order("id", { ascending: false })),
       ]);
-      const built = buildLeaderboard(postsData || [], competitorsData || [], profileData || [], { metric: "followers" });
+      const built = buildLeaderboard(postsData || [], competitorsData || [], profileData || [], { metric: "followers", scope: compScope });
       leaderboard = { ...built, rows: built.rows };
       presenters = built.rows.slice(0, 5).map((row) => ({ name: row.account, count: row.reels }));
       asOf = (profileData || [])

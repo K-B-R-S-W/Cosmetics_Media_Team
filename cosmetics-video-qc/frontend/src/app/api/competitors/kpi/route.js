@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { pagedRows } from "@/lib/pagedRows";
+import { SECTION_SOCIAL, loadScope } from "@/lib/competitorScope";
 import { allAccountsFromCompetitors, buildSocialKpi, ownAccountsFromCompetitors, previousMonth, recentMonths } from "@/lib/socialKpi";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,12 @@ export async function GET(request) {
     }));
     // P17: only OUR brands, once per name. The table is one row per platform+handle, so
     // mapping every row rendered each brand N times.
-    const accounts = ownAccountsFromCompetitors(competitors || []);
+    // A brand switched off (Active off, or the Social switch off) is hidden everywhere.
+    const kpiScope = await loadScope(supabase).catch(() => null);
+    const shownCompetitors = kpiScope
+      ? (competitors || []).filter((row) => !kpiScope.isHidden(row.name, SECTION_SOCIAL))
+      : (competitors || []);
+    const accounts = ownAccountsFromCompetitors(shownCompetitors);
 
     const rows = buildSocialKpi({
       accounts,
@@ -76,7 +82,7 @@ export async function GET(request) {
 
     // P20: a second view model with every brand (own + competitors), same maths.
     const compareRows = buildSocialKpi({
-      accounts: allAccountsFromCompetitors(competitors || []),
+      accounts: allAccountsFromCompetitors(shownCompetitors),
       snapshots: withNames,
       posts: posts || [],
       imported: [],
@@ -86,13 +92,18 @@ export async function GET(request) {
       currentMonth,
     });
 
+    // Non-direct brands stay in the compare view, tagged, and never take part in a rank.
+    const compareWithTags = kpiScope
+      ? compareRows.map((row) => ({ ...row, referenceOnly: kpiScope.isReferenceOnly(row.account, SECTION_SOCIAL) }))
+      : compareRows;
+
     return NextResponse.json({
       month,
       months: recentMonths(month, 3),
       previousMonth: previousMonth(month),
       targetPerWeek,
       rows,
-      compareRows,
+      compareRows: compareWithTags,
       ownAccounts: accounts.length,
       importCount: (imported || []).length,
       generatedAt: new Date().toISOString(),

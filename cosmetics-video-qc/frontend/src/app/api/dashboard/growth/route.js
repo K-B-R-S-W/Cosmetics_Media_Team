@@ -3,6 +3,7 @@ import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { snapshotAtCheckpoint, topMovers } from "@/lib/postGrowth";
 import { isStorageConfigured, presignGet } from "@/lib/s3Server";
+import { SECTION_SOCIAL, loadScope } from "@/lib/competitorScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -63,7 +64,9 @@ export async function GET(request) {
     };
 
     const byPost = new Map();
-    for (const row of data || []) {
+    const growthScope = await loadScope(supabase).catch(() => null);
+    const brandShown = (name) => !growthScope || !growthScope.isHidden(name, SECTION_SOCIAL);
+    for (const row of (data || []).filter((entry) => brandShown(entry.competitor_name))) {
       const key = String(row.post_id);
       const post = row.competitor_posts || {};
       if (!byPost.has(key)) {
@@ -114,7 +117,7 @@ export async function GET(request) {
           .from("competitor_posts")
           .select("id,competitor_name,platform,caption,thumbnail_url,post_url")
           .in("id", waitingIds.slice(0, 50));
-        awaitingTracked = (waitingPosts || []).map((post) => ({
+        awaitingTracked = (waitingPosts || []).filter((post) => brandShown(post.competitor_name)).map((post) => ({
           postId: String(post.id),
           competitor: post.competitor_name,
           platform: post.platform,

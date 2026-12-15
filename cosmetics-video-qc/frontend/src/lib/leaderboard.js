@@ -329,7 +329,11 @@ export function followerLookup(snapshots = []) {
  * @param {Array} snapshots    competitor_profile_snapshots rows with competitor_id
  * @param {object} options     { metric, platform, now }
  */
-export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now() } = {}) {
+export function buildLeaderboard(posts = [], competitors = [], snapshots = [], { metric = "followers", platform = "all", now = Date.now(), scope = null } = {}) {
+  // `scope` is the shared competitor rule (lib/competitorScope.js). A brand that is not
+  // visible is dropped; a visible but non-direct brand is listed as reference only and
+  // never takes a rank. No scope = the old behaviour.
+  const shown = (name) => !scope || !scope.isHidden(name);
   const ownByName = new Map();
   const idToName = new Map();
   const activeById = new Map();
@@ -343,7 +347,7 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
   }
   for (const row of snapshots || []) {
     const name = idToName.get(String(row.competitor_id)) || String(row.competitor_name || "").trim();
-    if (!name) continue;
+    if (!name || !shown(name)) continue;
     const list = snapshotsByCompetitor.get(name) || [];
     list.push({ ...row, competitor_active: activeById.get(String(row.competitor_id)) ?? true });
     snapshotsByCompetitor.set(name, list);
@@ -353,7 +357,7 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
   for (const post of posts || []) {
     const account = String(post.competitor_name || "").trim();
     const postPlatform = String(post.platform || "").toLowerCase();
-    if (!account || !PLATFORMS.includes(postPlatform)) continue;
+    if (!account || !PLATFORMS.includes(postPlatform) || !shown(account)) continue;
     if (platform !== "all" && postPlatform !== platform) continue;
     const key = `${account}::${postPlatform}`;
     if (!groups.has(key)) groups.set(key, { account, platform: postPlatform, posts: [] });
@@ -382,6 +386,7 @@ export function buildLeaderboard(posts = [], competitors = [], snapshots = [], {
       platform: groupPlatform,
       platformLabel: PLATFORM_LABELS[groupPlatform] || groupPlatform,
       isOwn: ownByName.get(account.toLowerCase()) === true,
+      referenceOnly: scope ? scope.isReferenceOnly(account) : false,
       // Kept for the "All" aggregation, so medians are recomputed over real posts.
       postsForAggregate: groupPosts,
       ...base,
@@ -601,8 +606,13 @@ export function rowForStatsWindow(row, statsWindow = "all") {
 export function rankRows(rows = [], metric = "followers", platform = "all", statsWindow = "all") {
   const filtered = rowsForPlatform(rows, platform).map((row) => rowForStatsWindow(row, statsWindow));
   const withValue = filtered.map((row) => ({ row, value: metricValueFor(row, metric) }));
+  // Reference-only (non-direct) rows are listed after the ranked ones with no rank, so they
+  // never push a real competitor down.
+  const reference = withValue
+    .filter((entry) => entry.row.referenceOnly === true && entry.value !== null)
+    .sort((a, b) => b.value - a.value || a.row.account.localeCompare(b.row.account));
   const known = withValue
-    .filter((entry) => entry.value !== null)
+    .filter((entry) => entry.value !== null && entry.row.referenceOnly !== true)
     .sort((a, b) => b.value - a.value || a.row.account.localeCompare(b.row.account));
   const unknown = withValue
     .filter((entry) => entry.value === null)
@@ -616,6 +626,7 @@ export function rankRows(rows = [], metric = "followers", platform = "all", stat
     previousRank = rank;
     return { ...entry.row, rank, rankValue: entry.value };
   });
+  for (const entry of reference) ranked.push({ ...entry.row, rank: null, rankValue: entry.value });
   for (const entry of unknown) ranked.push({ ...entry.row, rank: null, rankValue: null });
   return ranked;
 }

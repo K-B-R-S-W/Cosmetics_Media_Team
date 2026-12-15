@@ -129,7 +129,9 @@ export function rankCompareRows(rows = [], {
     return String(row?.platform || "").toLowerCase() === wanted;
   });
 
-  const byMetric = [...visible].sort((a, b) => {
+  // A Non-direct ("reference only") account is listed but never takes a rank, so it
+  // cannot push a real competitor down. Its rank cell is empty.
+  const byMetric = [...visible].filter((row) => row?.referenceOnly !== true).sort((a, b) => {
     const result = compareNumbers(compareMetricValue(a), compareMetricValue(b), "desc");
     return result || compareStrings(a?.account, b?.account) || compareStrings(a?.platform, b?.platform);
   });
@@ -150,6 +152,7 @@ export function rankCompareRows(rows = [], {
     ...row,
     rank: ranks.get(row) ?? null,
     isOwn: row?.isOwn === true,
+    referenceOnly: row?.referenceOnly === true,
     platformLabel: row?.platformLabel || PLATFORM_LABELS[row?.platform] || row?.platform,
     mixLabel: formatMixLabel(row?.cadence?.mix),
     postsTracked: (postsByPlatform.get(String(row?.platform || "").toLowerCase()) || 0) > 0,
@@ -169,7 +172,11 @@ export function compareBarsByPlatform(rows = []) {
     const bars = [...(groups.get(platform) || [])].sort(
       (a, b) => compareNumbers(knownCount(a?.monthEndValue), knownCount(b?.monthEndValue), "desc"),
     );
-    const max = Math.max(1, ...bars.map((bar) => knownCount(bar?.monthEndValue) ?? 0));
+    // The scale comes from counted accounts only; a reference-only giant must not squash the rest.
+    const scaleBars = bars.some((bar) => bar?.referenceOnly !== true)
+      ? bars.filter((bar) => bar?.referenceOnly !== true)
+      : bars;
+    const max = Math.max(1, ...scaleBars.map((bar) => knownCount(bar?.monthEndValue) ?? 0));
     const metric = bars.find((bar) => bar?.metric)?.metric
       || (platform === "youtube" ? "subscribers" : "followers");
     return {
@@ -180,6 +187,7 @@ export function compareBarsByPlatform(rows = []) {
       bars: bars.map((bar) => ({
         account: bar.account,
         isOwn: bar.isOwn === true,
+        referenceOnly: bar.referenceOnly === true,
         value: knownCount(bar?.monthEndValue),
         percent: Math.max(0, Math.min(100, ((knownCount(bar?.monthEndValue) ?? 0) / max) * 100)),
       })),

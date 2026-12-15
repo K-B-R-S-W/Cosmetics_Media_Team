@@ -215,9 +215,14 @@ function CompareView({
                   data-rank={row.rank}
                   className={`${row.isOwn ? "is-own" : ""}${row.drop?.dropped ? " is-dropping" : ""}`}
                 >
-                  <td className="skpi-strong">{row.rank}</td>
+                  <td className="skpi-strong">{row.rank ?? "–"}</td>
                   <td className="skpi-strong" style={{ color: row.isOwn ? "#fb7185" : "#fff", fontWeight: row.isOwn ? 800 : 600 }}>
                     {row.account}{row.isOwn ? " (us)" : ""}
+                    {row.referenceOnly && (
+                      <span className="skpi-chip" data-testid="reference-only-tag" title="Shown for reference. Not counted in ranks or averages." style={{ marginLeft: 6, fontSize: 11, color: "#fbbf24", borderColor: "rgba(251,191,36,0.45)" }}>
+                        Reference only
+                      </span>
+                    )}
                   </td>
                   <td><span className="skpi-chip skpi-chip-platform">{row.platformLabel}</span></td>
                   <td data-testid="compare-refreshed" style={{ whiteSpace: "nowrap" }} className={row.hasSnapshotThisMonth === false ? "skpi-micro is-warn" : "skpi-muted"}>
