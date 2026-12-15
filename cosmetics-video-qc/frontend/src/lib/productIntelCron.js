@@ -25,7 +25,8 @@ export async function enqueueDueProductIntel({ supabase, value, now = Date.now()
     result = await enqueue({ supabase, userId: null, storeIds, mode: "tracked", scope: "tracked" });
   } catch (err) {
     // Not queued: leave the slot open so a later tick on the same day can retry.
-    return { enqueued: 0, reason: "enqueue_failed", error: String(err?.message || err), value: schedule };
+    console.error("[product-intel cron] enqueue failed:", err);
+    return { enqueued: 0, reason: "enqueue_failed", value: schedule };
   }
   const nextValue = scheduleValueAfterRun(schedule, decision, now);
   const { error: saveError } = await supabase

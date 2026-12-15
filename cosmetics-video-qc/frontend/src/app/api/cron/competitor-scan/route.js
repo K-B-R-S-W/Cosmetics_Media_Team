@@ -59,7 +59,10 @@ export async function GET(request) {
     // The Product Intel slot is independent of the competitor runs. Best effort: a failure
     // here is reported, never thrown, so it cannot block the competitor scan.
     const productIntel = await enqueueDueProductIntel({ supabase, value: result.value || loaded.value, now })
-      .catch((err) => ({ enqueued: 0, reason: "error", error: String(err?.message || err) }));
+      .catch((err) => {
+        console.error("[cron/competitor-scan] product intel enqueue failed:", err);
+        return { enqueued: 0, reason: "error" };
+      });
 
     if (!result.enqueued) {
       return NextResponse.json({
