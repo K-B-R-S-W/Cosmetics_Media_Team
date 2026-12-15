@@ -41,6 +41,7 @@ export default function ScheduleDialog({
   const [scanOrganic, setScanOrganic] = useState(true);
   const [scanAds, setScanAds] = useState(false);
   const [scanProfiles, setScanProfiles] = useState(false);
+  const [scanProductIntel, setScanProductIntel] = useState(false);
   const [days, setDays] = useState(7);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export default function ScheduleDialog({
     setScanOrganic(current.scanOrganic !== false);
     setScanAds(current.scanAds === true);
     setScanProfiles(current.scanProfiles === true);
+    setScanProductIntel(current.scanProductIntel === true);
     setDays(Number(current.days) || 7);
   }, [open, schedule]);
 
@@ -62,6 +64,7 @@ export default function ScheduleDialog({
     scan_organic: scanOrganic,
     scan_ads: scanAds,
     scan_profiles: scanProfiles,
+    scan_product_intel: scanProductIntel,
     days,
     last_enqueued_at: schedule?.lastEnqueuedAt || schedule?.last_enqueued_at || null,
     last_ads_enqueued_at: schedule?.lastAdsEnqueuedAt || schedule?.last_ads_enqueued_at || null,
@@ -195,6 +198,19 @@ export default function ScheduleDialog({
               Separate profiles-only capture for every active account. Uses Apify credit.
             </span>
           </label>
+          <label style={{ display: "flex", alignItems: "center", gap: "9px", fontSize: "12px", color: "#fff", fontWeight: "600", cursor: "pointer", flexWrap: "wrap" }}>
+            <input
+              type="checkbox"
+              checked={scanProductIntel}
+              onChange={(event) => setScanProductIntel(event.target.checked)}
+              data-testid="schedule-product-intel"
+              style={{ width: "16px", height: "16px", accentColor: "#34d399" }}
+            />
+            Product Intel
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "500" }}>
+              Refreshes the prices of tracked products in every enabled store.
+            </span>
+          </label>
         </div>
 
         <div
@@ -236,7 +252,7 @@ export default function ScheduleDialog({
           </button>
           <button
             type="button"
-            onClick={() => onSave({ enabled, weekday, scanOrganic, scanAds, scanProfiles, days })}
+            onClick={() => onSave({ enabled, weekday, scanOrganic, scanAds, scanProfiles, scanProductIntel, days })}
             disabled={busy}
             data-testid="schedule-save"
             style={{

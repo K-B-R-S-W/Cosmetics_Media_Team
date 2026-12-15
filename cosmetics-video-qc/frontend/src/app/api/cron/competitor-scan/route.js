@@ -4,6 +4,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { isCronAuthorized } from "@/lib/competitorSchedule";
 import { readCompetitorSchedule } from "@/lib/competitorScheduleServer";
 import { enqueueDueRuns } from "@/lib/competitorCron";
+import { enqueueDueProductIntel } from "@/lib/productIntelCron";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { runYoutubeSubscriberSnapshots } from "@/lib/youtubeSubscribers";
 import { enqueueMonthlyReport } from "@/lib/socialReportCron";
@@ -50,9 +51,15 @@ export async function GET(request) {
       },
     });
 
+    // The Product Intel slot is independent of the competitor runs. Best effort: a failure
+    // here is reported, never thrown, so it cannot block the competitor scan.
+    const productIntel = await enqueueDueProductIntel({ supabase, value: result.value || loaded.value, now })
+      .catch((err) => ({ enqueued: 0, reason: "error", error: String(err?.message || err) }));
+
     if (!result.enqueued) {
       return NextResponse.json({
         success: true,
+        productIntel,
         youtubeSubscribers,
         socialReport,
         enqueued: 0,
@@ -66,6 +73,7 @@ export async function GET(request) {
     const first = result.runs[0];
     return NextResponse.json({
       success: true,
+      productIntel,
       youtubeSubscribers,
       socialReport,
       enqueued: result.enqueued,

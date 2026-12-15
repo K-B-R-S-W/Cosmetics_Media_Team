@@ -44,6 +44,7 @@ export async function POST(request) {
       scanOrganic: body.scanOrganic !== false,
       scanAds: body.scanAds === true,
       scanProfiles: body.scanProfiles === true,
+      scanProductIntel: body.scanProductIntel === true,
       days: body.days,
       now: Date.now(),
     });

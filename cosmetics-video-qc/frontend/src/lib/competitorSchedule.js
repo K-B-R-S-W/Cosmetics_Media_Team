@@ -47,10 +47,12 @@ export const DEFAULT_SCHEDULE_VALUE = {
   scan_organic: true,
   scan_ads: false,
   scan_profiles: false,
+  scan_product_intel: false,
   days: SCHEDULE_DAYS,
   last_enqueued_at: null,
   last_ads_enqueued_at: null,
   last_profiles_enqueued_at: null,
+  last_product_intel_enqueued_at: null,
 };
 
 export function normalizeWeekday(value) {
@@ -114,10 +116,12 @@ export function normalizeScheduleValue(value) {
     scan_organic: typeof value.scan_organic === "boolean" ? value.scan_organic : true,
     scan_ads: typeof value.scan_ads === "boolean" ? value.scan_ads : false,
     scan_profiles: typeof value.scan_profiles === "boolean" ? value.scan_profiles : false,
+    scan_product_intel: value.scan_product_intel === true,
     days: positiveDays(value.days),
     last_enqueued_at: value.last_enqueued_at || null,
     last_ads_enqueued_at: value.last_ads_enqueued_at || null,
     last_profiles_enqueued_at: value.last_profiles_enqueued_at || null,
+    last_product_intel_enqueued_at: value.last_product_intel_enqueued_at || null,
   };
 }
 
@@ -130,6 +134,7 @@ export function scheduleStatus(value) {
     schedule.last_enqueued_at,
     schedule.last_ads_enqueued_at,
     schedule.last_profiles_enqueued_at,
+    schedule.last_product_intel_enqueued_at,
   ]
     .map((raw) => (raw ? new Date(raw).getTime() : NaN))
     .filter((time) => Number.isFinite(time));
@@ -141,6 +146,8 @@ export function scheduleStatus(value) {
     scanOrganic: schedule.scan_organic,
     scanAds: schedule.scan_ads,
     scanProfiles: schedule.scan_profiles,
+    scanProductIntel: schedule.scan_product_intel,
+    lastProductIntelEnqueuedAt: schedule.last_product_intel_enqueued_at,
     lastEnqueuedAt: schedule.last_enqueued_at,
     lastAdsEnqueuedAt: schedule.last_ads_enqueued_at,
     lastProfilesEnqueuedAt: schedule.last_profiles_enqueued_at,
@@ -219,6 +226,19 @@ export function buildDueProfileRun(value, now = Date.now()) {
   };
 }
 
+/**
+ * The Product Intel scan the daily check should enqueue, or null. Independent of the
+ * competitor-run decisions: it is a Product Intel scan, not a scraper run. Off by default.
+ */
+export function buildDueProductIntelRun(value, now = Date.now()) {
+  const schedule = normalizeScheduleValue(value);
+  if (!schedule.enabled || !schedule.scan_product_intel) return null;
+  const { dateKey, weekday } = sriLankaParts(now);
+  if (weekday !== schedule.weekday) return null;
+  if (!slotIsDue(schedule.last_product_intel_enqueued_at, dateKey)) return null;
+  return { markProductIntel: true };
+}
+
 /** Saving with enabled=true stamps both slots so the same day cannot fire. */
 export function scheduleValueAfterSave({
   current = {},
@@ -227,6 +247,7 @@ export function scheduleValueAfterSave({
   scanOrganic = true,
   scanAds = false,
   scanProfiles = false,
+  scanProductIntel = false,
   days = SCHEDULE_DAYS,
   now = Date.now(),
 } = {}) {
@@ -240,10 +261,12 @@ export function scheduleValueAfterSave({
     scan_organic: scanOrganic !== false,
     scan_ads: scanAds === true,
     scan_profiles: scanProfiles === true,
+    scan_product_intel: scanProductIntel === true,
     days: positiveDays(days),
     last_enqueued_at: enabled === true ? timestamp : previous.last_enqueued_at,
     last_ads_enqueued_at: enabled === true ? timestamp : previous.last_ads_enqueued_at,
     last_profiles_enqueued_at: enabled === true ? timestamp : previous.last_profiles_enqueued_at,
+    last_product_intel_enqueued_at: enabled === true ? timestamp : previous.last_product_intel_enqueued_at,
   };
 }
 
@@ -255,6 +278,7 @@ export function scheduleValueAfterRun(value, decision, now = Date.now()) {
     last_enqueued_at: decision.markOrganic ? timestamp : schedule.last_enqueued_at,
     last_ads_enqueued_at: decision.markAds ? timestamp : schedule.last_ads_enqueued_at,
     last_profiles_enqueued_at: decision.markProfiles ? timestamp : schedule.last_profiles_enqueued_at,
+    last_product_intel_enqueued_at: decision.markProductIntel ? timestamp : schedule.last_product_intel_enqueued_at,
   };
 }
 
