@@ -38,8 +38,8 @@ const TONES = {
   },
   info: {
     title: "#c4b5fd",
-    background: "rgba(168,85,247,0.10)",
-    border: "1px solid rgba(168,85,247,0.35)",
+    background: "rgba(var(--accent-2-rgb),0.10)",
+    border: "1px solid rgba(var(--accent-2-rgb),0.35)",
     icon: Info,
   },
 };

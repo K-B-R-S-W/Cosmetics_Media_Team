@@ -44,7 +44,7 @@ export default function ProductThumb({ name = "", url = null, size = 36 }) {
     flex: `0 0 ${size}px`,
     borderRadius: 9,
     overflow: "hidden",
-    background: "linear-gradient(135deg, rgba(6,182,212,0.22), rgba(168,85,247,0.18))",
+    background: "linear-gradient(135deg, rgba(6,182,212,0.22), rgba(var(--accent-2-rgb),0.18))",
     border: "1px solid rgba(148,163,184,0.22)",
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { BRAND } from "@/lib/brand";
 import {
   authBrandName,
   authBrandRow,
@@ -18,15 +19,16 @@ export default function AuthShell({ title, subtitle, children }) {
       <div style={authCard}>
         <div style={authBrandRow}>
           <Image
-            src="/logo.png"
-            alt="Cosmetics.lk logo"
+            src={BRAND.logoSrc}
+            unoptimized={BRAND.logoSrc.startsWith("data:")}
+            alt={`${BRAND.name} logo`}
             width={40}
             height={40}
             style={{ objectFit: "contain", borderRadius: "8px" }}
             priority
           />
           <div>
-            <p style={authBrandName}>Cosmetics.lk</p>
+            <p style={authBrandName}>{BRAND.name}</p>
             <p style={authBrandSub}>VIDEO ANALYZER</p>
           </div>
         </div>

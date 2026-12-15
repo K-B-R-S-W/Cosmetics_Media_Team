@@ -98,7 +98,7 @@ export default function AdMediaTile({ ad, onOpen, height = 180 }) {
             justifyContent: "center",
             gap: "8px",
             color: "var(--text-muted)",
-            background: "linear-gradient(135deg, rgba(56,189,248,0.06), rgba(168,85,247,0.06))",
+            background: "linear-gradient(135deg, rgba(56,189,248,0.06), rgba(var(--accent-2-rgb),0.06))",
           }}
         >
           {failed ? <ImageOff size={26} /> : isVideo ? <Film size={26} /> : <ImageOff size={26} />}

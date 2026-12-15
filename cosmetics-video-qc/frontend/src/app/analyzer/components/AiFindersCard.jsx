@@ -70,7 +70,7 @@ export default function AiFindersCard({
               <button type="button" onClick={onCancelConfirm} style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid var(--border-subtle)", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}>
                 Cancel
               </button>
-              <button type="button" onClick={onConfirmEnable} disabled={aiFindersSaving} style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: aiFindersSaving ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: aiFindersSaving ? 0.7 : 1 }}>
+              <button type="button" onClick={onConfirmEnable} disabled={aiFindersSaving} style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))", color: "#fff", cursor: aiFindersSaving ? "wait" : "pointer", fontSize: "12px", fontWeight: "700", opacity: aiFindersSaving ? 0.7 : 1 }}>
                 {aiFindersSaving ? "Saving…" : "Turn on"}
               </button>
             </div>

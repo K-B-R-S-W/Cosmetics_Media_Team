@@ -442,7 +442,7 @@ export default function GrowthTracker({ meta = {}, onOpenDiagnostics }) {
         .growth-row-wrap { position: relative; flex-shrink: 0; }
         .growth-hide-btn { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid transparent; background: rgba(0,0,0,0.35); color: var(--text-muted); cursor: pointer; opacity: 0.55; transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease; }
         .growth-row-wrap:hover .growth-hide-btn, .growth-hide-btn:focus-visible { opacity: 1; }
-        .growth-hide-btn:hover { color: #fff; background: rgba(244,63,94,0.28); border-color: rgba(244,63,94,0.45); }
+        .growth-hide-btn:hover { color: #fff; background: rgba(var(--accent-rgb),0.28); border-color: rgba(var(--accent-rgb),0.45); }
         @media (prefers-reduced-motion: reduce) { .growth-hide-btn { transition: none; } }
       `}</style>
       <div data-testid="growth-filters" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", marginTop: "8px" }}>

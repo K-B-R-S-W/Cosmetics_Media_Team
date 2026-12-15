@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 /**
  * The login page look, shared by the invite/recovery and forgot-password
  * pages: fixed dark backdrop, centered card, uppercase labels, same button.
@@ -7,7 +8,7 @@ export const authOverlay = {
   inset: 0,
   zIndex: 1000,
   backgroundColor: "var(--bg-primary)",
-  backgroundImage: 'url("/login-background.jpg")',
+  backgroundImage: BRAND.authBackground,
   backgroundSize: "cover",
   backgroundPosition: "center",
   backgroundRepeat: "no-repeat",
@@ -92,7 +93,7 @@ export const authButton = {
   padding: "12px",
   borderRadius: "var(--radius-sm)",
   border: "none",
-  background: "linear-gradient(135deg, var(--accent-pink), var(--accent-purple))",
+  background: "linear-gradient(135deg, var(--accent-fill), var(--accent-purple))",
   color: "#fff",
   fontWeight: 700,
   fontSize: "14px",

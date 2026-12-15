@@ -106,7 +106,7 @@ export default function AnalyzerDialogs({
                 type="button"
                 data-testid="duplicate-open"
                 onClick={onWatchDuplicateJob}
-                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
+                style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: "700" }}
               >
                 Open it
               </button>

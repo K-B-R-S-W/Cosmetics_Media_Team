@@ -249,7 +249,7 @@ export default function WhatIfSimulator({
       {/* Header & Mode Switcher */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ padding: "8px", borderRadius: "10px", background: "rgba(244, 63, 94, 0.15)", color: "var(--accent-pink)" }}>
+          <div style={{ padding: "8px", borderRadius: "10px", background: "rgba(var(--accent-rgb), 0.15)", color: "var(--accent-pink)" }}>
             <Sparkles size={20} />
           </div>
           <div>
@@ -443,7 +443,7 @@ export default function WhatIfSimulator({
 
       {/* Baseline Overview Strip */}
       {baseline && baselineOk && (
-        <div data-testid="baseline-range" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "rgba(244, 63, 94, 0.06)", borderRadius: "10px", border: "1px solid rgba(244, 63, 94, 0.2)", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+        <div data-testid="baseline-range" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", background: "rgba(var(--accent-rgb), 0.06)", borderRadius: "10px", border: "1px solid rgba(var(--accent-rgb), 0.2)", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
           <div>
             <span style={{ fontSize: "11px", fontWeight: "800", color: "var(--accent-pink)", letterSpacing: "0.5px" }}>
               {genericBaseline ? "GENERIC BASELINE" : "CURRENT BASELINE FORECAST"} ({baseline.platform.toUpperCase()})

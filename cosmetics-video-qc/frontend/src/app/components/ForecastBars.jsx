@@ -172,7 +172,7 @@ export default function ForecastBars({
           Forecast
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "11px", color: "var(--text-muted)" }}>
-          <span style={{ width: "10px", height: "10px", borderRadius: "2px", background: "rgba(244,63,94,0.85)", display: "inline-block" }} />
+          <span style={{ width: "10px", height: "10px", borderRadius: "2px", background: "rgba(var(--accent-rgb),0.85)", display: "inline-block" }} />
           Actual
         </span>
       </div>
@@ -198,7 +198,7 @@ export default function ForecastBars({
                   <span className="kpi-forecast-tooltip-label">
                     <span
                       className="kpi-forecast-tooltip-dot"
-                      style={{ background: row.key === "actual" ? "rgba(244,63,94,0.85)" : "rgba(148,163,184,0.65)" }}
+                      style={{ background: row.key === "actual" ? "rgba(var(--accent-rgb),0.85)" : "rgba(148,163,184,0.65)" }}
                     />
                     {row.label}
                   </span>
@@ -360,7 +360,7 @@ export default function ForecastBars({
                     width={barWidth}
                     height={height - pad - y(entry.actual)}
                     rx="3"
-                    fill={isActiveMonth ? "rgba(251,113,133,1)" : "rgba(244,63,94,0.85)"}
+                    fill={isActiveMonth ? "rgba(var(--accent-rose-rgb),1)" : "rgba(var(--accent-rgb),0.85)"}
                     opacity={isDimmed ? 0.42 : 1}
                     style={{ cursor: "pointer", outline: "none" }}
                   />
@@ -369,7 +369,7 @@ export default function ForecastBars({
                     y={y(entry.actual) - 4}
                     fontSize="8"
                     textAnchor="middle"
-                    fill="#fda4af"
+                    fill="var(--accent-soft)"
                     opacity={isDimmed ? 0.5 : 1}
                   >
                     {formatCompact(entry.actual)}

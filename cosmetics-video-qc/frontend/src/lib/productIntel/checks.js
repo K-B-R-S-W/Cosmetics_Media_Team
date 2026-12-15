@@ -2,6 +2,7 @@
 // A link to a product we do not hold yet queues an "add and match" job instead.
 // The worker does the work (backend/product_intel/checks.py and new_product.py).
 
+import { BRAND } from "../brand.js";
 import { randomUUID } from "node:crypto";
 
 import { wakeProductIntelWorker } from "./scanQueue.js";
@@ -9,7 +10,9 @@ import { wakeProductIntelWorker } from "./scanQueue.js";
 // Mirrors STALE_AFTER_SEC in backend/product_intel/checks.py (parity test).
 export const CHECK_STALE_AFTER_SEC = 600;
 
-const OWN_HOSTS = new Set(["cosmetics.lk", "www.cosmetics.lk", "u71ajc-11.myshopify.com"]);
+const OWN_HOSTS = BRAND.isDefault
+  ? new Set(["cosmetics.lk", "www.cosmetics.lk", "u71ajc-11.myshopify.com"])
+  : new Set([BRAND.domain, `www.${BRAND.domain}`]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE = ["queued", "running"];
 const CHECK_COLUMNS =
@@ -60,7 +63,7 @@ async function findProduct(supabase, { productId, url }) {
   }
   const handle = parseProductLink(url);
   if (!handle) {
-    throw new CheckRequestError("Paste a cosmetics.lk product link (…/products/…).", 400);
+    throw new CheckRequestError(`Paste a ${BRAND.domain} product link (…/products/…).`, 400);
   }
   const product = await first(select().eq("handle", handle).limit(1));
   if (!product) return { handle };

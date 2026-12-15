@@ -217,8 +217,8 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                     <span style={{
                       fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
                       borderRadius: "999px",
-                      background: "rgba(168,85,247,0.16)", color: "#c084fc",
-                      border: "1px solid rgba(168,85,247,0.38)",
+                      background: "rgba(var(--accent-2-rgb),0.16)", color: "#c084fc",
+                      border: "1px solid rgba(var(--accent-2-rgb),0.38)",
                     }}>
                       {googleStatusLabel(ad)}
                     </span>
@@ -240,9 +240,9 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                     <span style={{
                       fontSize: "10px", fontWeight: "800", textTransform: "uppercase", padding: "3px 8px",
                       borderRadius: "999px",
-                      background: tiktokBoosted ? "rgba(168,85,247,0.16)" : "rgba(56,189,248,0.16)",
+                      background: tiktokBoosted ? "rgba(var(--accent-2-rgb),0.16)" : "rgba(56,189,248,0.16)",
                       color: tiktokBoosted ? "#c084fc" : "#7dd3fc",
-                      border: `1px solid ${tiktokBoosted ? "rgba(168,85,247,0.38)" : "rgba(56,189,248,0.38)"}`,
+                      border: `1px solid ${tiktokBoosted ? "rgba(var(--accent-2-rgb),0.38)" : "rgba(56,189,248,0.38)"}`,
                     }}>
                       {tiktokStatus || "TikTok ad"}
                     </span>
@@ -298,7 +298,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
           {isGoogle && (ad.surface === "search" || !preview.posterUrl) ? (
             <div style={{
               padding: "18px", marginBottom: "14px", borderRadius: "12px",
-              background: "linear-gradient(135deg, rgba(56,189,248,0.09), rgba(168,85,247,0.09))",
+              background: "linear-gradient(135deg, rgba(56,189,248,0.09), rgba(var(--accent-2-rgb),0.09))",
               border: "1px solid var(--border-subtle)",
             }}>
               <span style={pillStyle}>{googleSourceLabel(ad)}</span>
@@ -460,7 +460,7 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                   }}>
                     <div style={{
                       width: `${bar.width}%`, height: "100%",
-                      background: "linear-gradient(90deg, #38bdf8, #a855f7)",
+                      background: "linear-gradient(90deg, #38bdf8, var(--accent-purple))",
                     }} />
                   </div>
                 </div>
@@ -526,8 +526,8 @@ export default function AdDetailsDialog({ ad, onClose, siblings = [], onNavigate
                 {cta && (
                   <span style={{
                     fontSize: "11px", fontWeight: "800", padding: "3px 9px", borderRadius: "999px",
-                    background: "rgba(244,63,94,0.15)", color: "var(--accent-pink)",
-                    border: "1px solid rgba(244,63,94,0.35)",
+                    background: "rgba(var(--accent-rgb),0.15)", color: "var(--accent-pink)",
+                    border: "1px solid rgba(var(--accent-rgb),0.35)",
                   }}>
                     {cta}
                   </span>

@@ -175,7 +175,7 @@ export default function KpiImportDialog({ accounts = [], onClose, onImported }) 
               </tbody>
             </table>
 
-            <button type="button" disabled={!canPreview || busy} onClick={() => send("preview")} data-testid="kpi-import-preview-button" style={{ marginTop: "14px", padding: "9px 16px", borderRadius: "8px", background: canPreview ? "rgba(244,63,94,0.18)" : "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)", color: canPreview ? "#fda4af" : "var(--text-muted)", fontSize: "12px", fontWeight: "700", cursor: canPreview ? "pointer" : "not-allowed" }}>
+            <button type="button" disabled={!canPreview || busy} onClick={() => send("preview")} data-testid="kpi-import-preview-button" style={{ marginTop: "14px", padding: "9px 16px", borderRadius: "8px", background: canPreview ? "rgba(var(--accent-rgb),0.18)" : "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)", color: canPreview ? "var(--accent-soft)" : "var(--text-muted)", fontSize: "12px", fontWeight: "700", cursor: canPreview ? "pointer" : "not-allowed" }}>
               {busy ? "Checking..." : "Preview"}
             </button>
           </div>
@@ -247,7 +247,7 @@ export default function KpiImportDialog({ accounts = [], onClose, onImported }) 
                   onClick={() => send("commit")}
                   disabled={busy || (result.errors?.length > 0)}
                   data-testid="kpi-import-confirm"
-                  style={{ padding: "8px 16px", borderRadius: "8px", background: "rgba(244,63,94,0.2)", border: "1px solid rgba(244,63,94,0.5)", color: "#fda4af", fontSize: "12px", fontWeight: "700", cursor: busy ? "wait" : "pointer", opacity: result.errors?.length ? 0.5 : 1 }}
+                  style={{ padding: "8px 16px", borderRadius: "8px", background: "rgba(var(--accent-rgb),0.2)", border: "1px solid rgba(var(--accent-rgb),0.5)", color: "var(--accent-soft)", fontSize: "12px", fontWeight: "700", cursor: busy ? "wait" : "pointer", opacity: result.errors?.length ? 0.5 : 1 }}
                 >
                   {busy ? "Importing..." : "Import"}
                 </button>

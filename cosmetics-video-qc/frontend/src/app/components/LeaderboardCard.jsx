@@ -199,7 +199,7 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
                 onClick={() => setTab(entry.platform)}
                 style={{
                   fontSize: "10px", fontWeight: "700", padding: "3px 9px", borderRadius: "6px", cursor: "pointer", border: "none",
-                  background: tab === entry.platform ? "rgba(168,85,247,0.28)" : "transparent",
+                  background: tab === entry.platform ? "rgba(var(--accent-2-rgb),0.28)" : "transparent",
                   color: tab === entry.platform ? "#e9d5ff" : "var(--text-muted)",
                 }}
               >
@@ -266,7 +266,7 @@ function ExpandedRow({ row, platformRows, statsWindow }) {
                 style={{ display: "grid", gridTemplateColumns: "16px auto minmax(0, 1fr) auto 22px", alignItems: "center", gap: "8px", padding: "9px 0", borderTop: index ? "1px solid var(--border-subtle)" : "none" }}
               >
                 <span style={{ fontSize: "9px", color: "var(--text-muted)", fontWeight: "700" }}>{index + 1}</span>
-                <span data-testid="leaderboard-top-reel-platform" style={{ fontSize: "9px", fontWeight: "800", color: "#e9d5ff", whiteSpace: "nowrap", padding: "2px 6px", borderRadius: "999px", background: "rgba(168,85,247,0.16)", border: "1px solid rgba(168,85,247,0.35)" }}>{reelLabel}</span>
+                <span data-testid="leaderboard-top-reel-platform" style={{ fontSize: "9px", fontWeight: "800", color: "#e9d5ff", whiteSpace: "nowrap", padding: "2px 6px", borderRadius: "999px", background: "rgba(var(--accent-2-rgb),0.16)", border: "1px solid rgba(var(--accent-2-rgb),0.35)" }}>{reelLabel}</span>
                 <span
                   title={reel.caption || ""}
                   style={{ fontSize: "11px", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
@@ -292,7 +292,7 @@ function LeaderboardRow({ row, metric, open, onToggle, platformRows, statsWindow
     <div
       data-testid="leaderboard-row-wrap"
       style={{
-        borderRadius: "8px", background: row.isOwn ? "rgba(244,63,94,0.07)" : "rgba(255,255,255,0.03)", border: `1px solid ${row.isOwn ? "rgba(244,63,94,0.3)" : "var(--border-subtle)"}`,
+        borderRadius: "8px", background: row.isOwn ? "rgba(var(--accent-rgb),0.07)" : "rgba(255,255,255,0.03)", border: `1px solid ${row.isOwn ? "rgba(var(--accent-rgb),0.3)" : "var(--border-subtle)"}`,
         // Spare height in the card is shared between the rows (up to a cap) instead of
         // piling up as an empty block under the last one. Content never shrinks.
         flex: "1 1 auto", display: "flex", flexDirection: "column", justifyContent: "center",
@@ -567,8 +567,8 @@ export default function LeaderboardCard({ leaderboard, asOf }) {
               data-testid={`leaderboard-platform-${key}`}
               style={{
                 fontSize: "10px", fontWeight: "700", padding: "4px 8px", borderRadius: "6px", cursor: "pointer",
-                background: platform === key ? "rgba(168,85,247,0.18)" : "transparent",
-                border: `1px solid ${platform === key ? "rgba(168,85,247,0.45)" : "var(--border-subtle)"}`,
+                background: platform === key ? "rgba(var(--accent-2-rgb),0.18)" : "transparent",
+                border: `1px solid ${platform === key ? "rgba(var(--accent-2-rgb),0.45)" : "var(--border-subtle)"}`,
                 color: platform === key ? "#e9d5ff" : "var(--text-muted)",
               }}
             >

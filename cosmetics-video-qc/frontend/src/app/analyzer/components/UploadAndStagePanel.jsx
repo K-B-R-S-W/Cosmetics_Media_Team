@@ -79,9 +79,9 @@ export default function UploadAndStagePanel({
           borderRadius: "14px",
           padding: "36px", textAlign: "center", cursor: "pointer",
           background: isDragging
-            ? "rgba(244, 63, 94, 0.12)"
+            ? "rgba(var(--accent-rgb), 0.12)"
             : selectedFile
-            ? "rgba(244, 63, 94, 0.05)"
+            ? "rgba(var(--accent-rgb), 0.05)"
             : "rgba(0,0,0,0.2)",
           transition: "all 0.2s ease",
         }}
@@ -113,12 +113,12 @@ export default function UploadAndStagePanel({
               disabled={analyzing}
               onClick={() => onStartAnalysis()}
               style={{
-                background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, #f43f5e, #e11d48)",
+                background: analyzing ? "rgba(255,255,255,0.1)" : "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))",
                 color: "#fff",
                 padding: "10px 24px", borderRadius: "10px", border: "none",
                 fontWeight: "700", fontSize: "13px", display: "flex", alignItems: "center", gap: "8px",
                 cursor: analyzing ? "not-allowed" : "pointer",
-                boxShadow: analyzing ? "none" : "0 4px 14px rgba(244, 63, 94, 0.35)",
+                boxShadow: analyzing ? "none" : "0 4px 14px rgba(var(--accent-rgb), 0.35)",
               }}
             >
               {analyzing ? (
@@ -178,7 +178,7 @@ export default function UploadAndStagePanel({
                 style={{
                   width: `${Math.max(stageBarPct ?? shownProgress, 2)}%`,
                   height: "100%",
-                  background: "linear-gradient(90deg, #f43f5e, #10b981)",
+                  background: "linear-gradient(90deg, var(--accent-pink), #10b981)",
                   transition: "width 0.4s ease",
                 }}
               />

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { useState } from "react";
 import { Check, Pencil, Plus, ToggleLeft, ToggleRight, X } from "lucide-react";
 
@@ -151,7 +152,7 @@ export default function TrendsCategoriesPanel({ categories, onChange }) {
         <div style={{ minWidth: 0, flex: "1 1 240px" }}>
           <h3 style={{ fontSize: "14px", fontWeight: 700, color: "#fff" }}>Categories</h3>
           <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-            Keywords decide what counts as relevant to Cosmetics.lk. A reel that matches none is
+            Keywords decide what counts as relevant to {BRAND.name}. A reel that matches none is
             flagged low relevance and hidden by default, never deleted.
           </p>
         </div>

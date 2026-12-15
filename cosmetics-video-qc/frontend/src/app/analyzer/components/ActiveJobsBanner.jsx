@@ -97,7 +97,7 @@ export default function ActiveJobsBanner({
                 style={{
                   display: "flex", alignItems: "center", gap: "6px",
                   padding: "7px 13px", borderRadius: "8px", fontSize: "11px", fontWeight: "700",
-                  background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                  background: "rgba(var(--accent-rgb), 0.15)", border: "1px solid var(--accent-pink)",
                   color: "#fff", cursor: "pointer",
                 }}
               >

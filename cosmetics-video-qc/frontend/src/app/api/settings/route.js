@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
@@ -193,7 +194,7 @@ export async function GET() {
         "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
       mandatoryCta:
         rules.brand_rules?.mandatory_cta ||
-        "Shop at cosmetics.lk, Link in bio, Available in all stores",
+        `Shop at ${BRAND.domain}, Link in bio, Available in all stores`,
       transformationDisclaimer:
         rules.brand_rules?.transformation_disclaimer ||
         "Individual results may vary. For external cosmetic use only.",

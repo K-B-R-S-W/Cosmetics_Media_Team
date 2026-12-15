@@ -32,7 +32,7 @@ import RefreshIndicator from "./RefreshIndicator";
  *              10px 16px, radius 10, 12px / 700, #bae6fd
  */
 export const PRIMARY_BUTTON_STYLE = {
-  background: "linear-gradient(135deg,#a855f7,#9333ea)",
+  background: "linear-gradient(135deg,var(--accent-purple),var(--accent-purple-deep))",
   // The reference button is measured at exactly 34px with `border: 0 none`, so a
   // borderless box is what matches it; adding a 1px border made the button 3px
   // taller than the reference.
@@ -47,7 +47,7 @@ export const PRIMARY_BUTTON_STYLE = {
   gap: 8,
   whiteSpace: "nowrap",
   cursor: "pointer",
-  boxShadow: "0 4px 14px rgba(168,85,247,0.35)",
+  boxShadow: "0 4px 14px rgba(var(--accent-2-rgb),0.35)",
   // The reference is 34px tall because its label line box is 14px (Arial). Plus
   // Jakarta Sans at 12px gives a 15px line box, which would make the button 35px.
   // Pinning the label to the reference's 14px keeps the geometry identical while

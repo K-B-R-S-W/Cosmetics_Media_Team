@@ -129,9 +129,9 @@ export default function WatsansSlowScanDialog({ open, copy = null, onCancel, onC
             style={{
               ...button,
               border: "none",
-              background: "linear-gradient(135deg,#a855f7,#9333ea)",
+              background: "linear-gradient(135deg,var(--accent-purple),var(--accent-purple-deep))",
               color: "#fff",
-              boxShadow: "0 4px 14px rgba(168,85,247,0.35)",
+              boxShadow: "0 4px 14px rgba(var(--accent-2-rgb),0.35)",
             }}
           >
             {copy.confirm_label}

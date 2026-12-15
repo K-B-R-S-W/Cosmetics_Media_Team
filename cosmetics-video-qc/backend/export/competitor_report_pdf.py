@@ -15,10 +15,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from fpdf import FPDF
-
 from design_tokens.tokens import COLORS
+from export.brand import BRAND_NAME
 from export.export_pdf import LOGO_PATH, PDF_FONT_FAMILY
+from fpdf import FPDF
 
 logger = logging.getLogger("export.competitor_report_pdf")
 
@@ -426,7 +426,7 @@ class CompetitorReportPdf(FPDF):
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*_hex(COLORS["muted"]))
         half = (self.w - 2 * PAGE_MARGIN) / 2
-        self.cell(half, 6, "Cosmetics.lk competitor intelligence  ·  numbers computed by code", align="L")
+        self.cell(half, 6, f"{BRAND_NAME} competitor intelligence  ·  numbers computed by code", align="L")
         self.cell(half, 6, f"Page {self.page_no()} of {{nb}}", align="R")
         self.set_text_color(*_hex(COLORS["ink"]))
 
@@ -648,7 +648,7 @@ def _render_cover(
         pdf.cell(
             cw - 16,
             9,
-            f"Cosmetics.lk ranks {prefix}{rank_display} of {len(ranked_rows)}",
+            f"{BRAND_NAME} ranks {prefix}{rank_display} of {len(ranked_rows)}",
         )
         pdf.set_y(call_y + call_h + 10)
 
@@ -1521,7 +1521,7 @@ def build_competitor_report_pdf(report: dict, out_path: str | Path) -> Path:
     ]
 
     pdf = _new_report_pdf()
-    pdf.set_title("Cosmetics.lk Competitor Intelligence Report")
+    pdf.set_title(f"{BRAND_NAME} Competitor Intelligence Report")
 
     _render_cover(pdf, report, facts, ordered_competitors, ranked_rows)
     _render_executive_summary(pdf, report, facts, verdict, ordered_competitors, ranked_rows)

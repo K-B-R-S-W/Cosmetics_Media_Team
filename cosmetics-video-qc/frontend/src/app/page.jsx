@@ -182,10 +182,10 @@ export default function DashboardPage() {
         <Link 
           href="/analyzer"
           style={{
-            background: "linear-gradient(135deg, #f43f5e, #e11d48)", color: "#fff",
+            background: "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))", color: "#fff",
             padding: "10px 20px", borderRadius: "10px", textDecoration: "none",
             fontWeight: "700", fontSize: "13px", display: "flex", alignItems: "center", gap: "8px",
-            boxShadow: "0 4px 14px rgba(244, 63, 94, 0.35)"
+            boxShadow: "0 4px 14px rgba(var(--accent-rgb), 0.35)"
           }}
         >
           <span>Analyze Video</span>

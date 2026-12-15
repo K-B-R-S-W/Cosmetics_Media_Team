@@ -77,8 +77,8 @@ export default function ScrapeWindowDialog({
               style={{
                 display: "flex", alignItems: "center", gap: "7px",
                 padding: "9px 12px", borderRadius: "9px", cursor: "pointer",
-                border: `1px solid ${Number(value) === days ? "rgba(168,85,247,0.75)" : "var(--border-subtle)"}`,
-                background: Number(value) === days ? "rgba(168,85,247,0.16)" : "rgba(255,255,255,0.04)",
+                border: `1px solid ${Number(value) === days ? "rgba(var(--accent-2-rgb),0.75)" : "var(--border-subtle)"}`,
+                background: Number(value) === days ? "rgba(var(--accent-2-rgb),0.16)" : "rgba(255,255,255,0.04)",
                 color: "#fff", fontSize: "12px", fontWeight: "700",
               }}
             >
@@ -89,7 +89,7 @@ export default function ScrapeWindowDialog({
                 checked={Number(value) === days}
                 onChange={() => onChange(days)}
                 data-testid={`scrape-window-${days}`}
-                style={{ accentColor: "#a855f7" }}
+                style={{ accentColor: "var(--accent-purple)" }}
               />
               {days} days
             </label>
@@ -112,7 +112,7 @@ export default function ScrapeWindowDialog({
             data-testid="scrape-window-confirm"
             style={{
               ...buttonBase,
-              background: busy ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, #a855f7, #9333ea)",
+              background: busy ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg, var(--accent-purple), var(--accent-purple-deep))",
               border: "none", color: "#fff",
               cursor: busy ? "not-allowed" : "pointer",
             }}

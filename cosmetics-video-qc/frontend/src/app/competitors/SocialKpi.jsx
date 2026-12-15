@@ -170,7 +170,7 @@ function CompareView({
             <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
               {group.bars.map((bar) => (
                 <div key={bar.account} className="skpi-bar-row">
-                  <span title={bar.account} style={{ color: bar.isOwn ? "#fb7185" : "var(--text-secondary)", fontWeight: bar.isOwn ? 800 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span title={bar.account} style={{ color: bar.isOwn ? "var(--accent-rose)" : "var(--text-secondary)", fontWeight: bar.isOwn ? 800 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {bar.account}
                   </span>
                   <span className="skpi-bar-track">
@@ -216,7 +216,7 @@ function CompareView({
                   className={`${row.isOwn ? "is-own" : ""}${row.drop?.dropped ? " is-dropping" : ""}`}
                 >
                   <td className="skpi-strong">{row.rank ?? "–"}</td>
-                  <td className="skpi-strong" style={{ color: row.isOwn ? "#fb7185" : "#fff", fontWeight: row.isOwn ? 800 : 600 }}>
+                  <td className="skpi-strong" style={{ color: row.isOwn ? "var(--accent-rose)" : "#fff", fontWeight: row.isOwn ? 800 : 600 }}>
                     {row.account}{row.isOwn ? " (us)" : ""}
                     {row.referenceOnly && (
                       <span className="skpi-chip" data-testid="reference-only-tag" title="Shown for reference. Not counted in ranks or averages." style={{ marginLeft: 6, fontSize: 11, color: "#fbbf24", borderColor: "rgba(251,191,36,0.45)" }}>

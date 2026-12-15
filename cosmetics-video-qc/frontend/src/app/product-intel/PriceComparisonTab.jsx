@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { useCallback, useMemo, useState } from "react";
 import {
   ArrowDown,
@@ -457,7 +458,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
             className="pi-control"
             value={checkLink}
             onChange={(event) => setCheckLink(event.target.value)}
-            placeholder="Paste a cosmetics.lk product link"
+            placeholder={`Paste a ${BRAND.domain} product link`}
             data-testid="check-link-input"
           />
         </label>

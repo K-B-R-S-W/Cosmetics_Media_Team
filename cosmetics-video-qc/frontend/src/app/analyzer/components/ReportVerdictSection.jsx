@@ -278,7 +278,7 @@ export default function ReportVerdictSection({
                 style={{
                   display: "flex", alignItems: "center", gap: "8px",
                   padding: "9px 14px", borderRadius: "9px",
-                  background: "rgba(244, 63, 94, 0.15)", border: "1px solid var(--accent-pink)",
+                  background: "rgba(var(--accent-rgb), 0.15)", border: "1px solid var(--accent-pink)",
                   color: "#fff", fontSize: "12px", fontWeight: "700",
                   cursor: pdfBusy ? "wait" : "pointer",
                 }}

@@ -559,7 +559,7 @@ function SinglePlatformLinkRow({
               type="submit"
               disabled={loading}
               style={{
-                background: "linear-gradient(135deg, #f43f5e, #e11d48)",
+                background: "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))",
                 color: "#fff",
                 padding: "9px 20px",
                 borderRadius: "8px",
@@ -571,7 +571,7 @@ function SinglePlatformLinkRow({
                 display: "flex",
                 alignItems: "center",
                 gap: "8px",
-                boxShadow: "0 4px 14px rgba(244, 63, 94, 0.3)",
+                boxShadow: "0 4px 14px rgba(var(--accent-rgb), 0.3)",
                 transition: "all var(--duration-fast) var(--ease-out)",
               }}
             >

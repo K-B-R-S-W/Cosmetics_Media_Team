@@ -72,7 +72,7 @@ const EVENT_TONE = {
   price_increase: { color: "#fca5a5", background: "rgba(239,68,68,0.10)", borderColor: "rgba(239,68,68,0.28)" },
   sold_out: { color: "#fcd34d", background: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.28)" },
   back_in_stock: { color: "#67e8f9", background: "rgba(6,182,212,0.10)", borderColor: "rgba(6,182,212,0.28)" },
-  new: { color: "#c4b5fd", background: "rgba(168,85,247,0.10)", borderColor: "rgba(168,85,247,0.28)" },
+  new: { color: "#c4b5fd", background: "rgba(var(--accent-2-rgb),0.10)", borderColor: "rgba(var(--accent-2-rgb),0.28)" },
 };
 
 function presetFrom(params) {
