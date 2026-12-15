@@ -139,6 +139,31 @@ test.describe("Competitor switches", () => {
   });
 });
 
+test.describe("Row dimming", () => {
+  test("a row dims when Non-direct is on or every platform is off, not when one platform is off", async ({ page }) => {
+    const errors = watchErrors(page);
+    const brands = [
+      brand({ id: UUID_A, name: "Alpha", website_domain: "alpha.lk", any_active: 1 }),
+      brand({ id: UUID_B, name: "Bravo", website_domain: "bravo.lk", is_direct: false, any_active: 1 }),
+      brand({ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", name: "Charlie", website_domain: "charlie.lk", active: 0, any_active: 0 }),
+      brand({ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "Delta", website_domain: "delta.lk", active: 0, any_active: 1 }),
+    ];
+    await openSettings(page, { brands });
+    const opacity = (index) => page.getByTestId("competitor-row").nth(index).locator('[role="row"]').first();
+    await expect(opacity(0)).toHaveCSS("opacity", "1");
+    await expect(opacity(1)).toHaveCSS("opacity", "0.5");
+    await expect(opacity(2)).toHaveCSS("opacity", "0.5");
+    // One platform off (Delta) does not dim the brand.
+    await expect(opacity(3)).toHaveCSS("opacity", "1");
+    // Pressing Non-direct dims the row at once.
+    await page.getByTestId("competitor-switch-nondirect-0").click();
+    await expect(opacity(0)).toHaveCSS("opacity", "0.5");
+    await page.getByTestId("competitor-switch-nondirect-0").click();
+    await expect(opacity(0)).toHaveCSS("opacity", "1");
+    await assertNoErrors(errors);
+  });
+});
+
 test.describe("Delete confirmation", () => {
   test("the button opens a dialog listing what goes; Cancel deletes nothing", async ({ page }) => {
     const errors = watchErrors(page);

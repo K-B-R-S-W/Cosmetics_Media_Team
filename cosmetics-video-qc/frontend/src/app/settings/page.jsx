@@ -2271,6 +2271,8 @@ export default function SettingsPage() {
                       {competitors.map((comp, idx) => {
                         const key = rowKey(comp) || String(idx);
                         const rowStatus = competitorStatus[key];
+                        const everyPlatformOff = comp.any_active === undefined ? !comp.active : !comp.any_active;
+                        const dimmed = comp.is_direct === false || everyPlatformOff;
                         return (
                         <div key={key} data-testid="competitor-row" data-name={comp.name || ""}>
                         <div
@@ -2282,8 +2284,9 @@ export default function SettingsPage() {
                             alignItems: "center",
                             padding: "8px 4px",
                             borderRadius: "8px",
-                            background: comp.active ? "rgba(255,255,255,0.015)" : "rgba(255,255,255,0.005)",
-                            opacity: comp.active ? 1 : 0.5,
+                            // Dimmed when the brand is Non-direct (show only) or every platform is off.
+                            background: dimmed ? "rgba(255,255,255,0.005)" : "rgba(255,255,255,0.015)",
+                            opacity: dimmed ? 0.5 : 1,
                             transition: "all 0.2s ease",
                             minWidth: "1040px",
                           }}
@@ -2432,7 +2435,7 @@ export default function SettingsPage() {
                           <div style={{ display: "flex", justifyContent: "center" }}>
                             <button
                               type="button"
-                              onClick={() => updateCompetitorRow(idx, { active: comp.active ? 0 : 1 })}
+                              onClick={() => updateCompetitorRow(idx, comp.active ? { active: 0, any_active: 0 } : { active: 1, any_active: 1 })}
                               aria-label={`${comp.name || `Row ${idx + 1}`} active`}
                               aria-pressed={Boolean(comp.active)}
                               style={{

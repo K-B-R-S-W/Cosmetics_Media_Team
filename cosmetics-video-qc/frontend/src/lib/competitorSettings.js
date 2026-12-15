@@ -123,6 +123,9 @@ export function buildBrandViews(rows = [], { isOwn = false } = {}) {
       ),
       // A brand is on only when every platform row it shows is active.
       active: chosen.every((row) => row?.is_active) ? 1 : 0,
+      // True while at least one platform is on: one platform off alone does not switch
+      // the brand off (the rest of the system uses the same rule).
+      any_active: chosen.some((row) => row?.is_active) ? 1 : 0,
       // Migration 072 switches. A missing column (not migrated yet) means ON / direct.
       // The most restrictive row wins, like competitorScope.js.
       is_direct: brandRows.every((row) => row?.is_direct !== false),
