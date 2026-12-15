@@ -43,13 +43,14 @@ export function buildScope(rows = []) {
     if (!key) continue;
     if (!brands.has(key)) {
       brands.set(key, {
-        active: true, own: false, direct: true,
+        active: false, own: false, direct: true,
         [SECTION_SOCIAL]: true, [SECTION_ADS]: true, [SECTION_PRODUCT_INTEL]: true,
       });
     }
     const brand = brands.get(key);
     brand.own = brand.own || Boolean(row?.is_own);
-    brand.active = brand.active && flag(row, "is_active");
+    // Active while ANY platform row is active (one platform can be off alone).
+    brand.active = brand.active || flag(row, "is_active");
     brand.direct = brand.direct && flag(row, "is_direct");
     for (const [section, column] of Object.entries(SWITCH_COLUMN)) {
       brand[section] = brand[section] && flag(row, column);

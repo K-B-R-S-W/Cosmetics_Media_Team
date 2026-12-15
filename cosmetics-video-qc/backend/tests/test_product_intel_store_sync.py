@@ -30,7 +30,11 @@ def test_brands_without_a_website_are_skipped_and_rows_combine_most_restrictive(
     ]
     brands = {b["name"]: b for b in desired_brands(rows)}
     assert set(brands) == {"Alpha", "Gamma"}
-    assert brands["Alpha"]["domain"] == "alpha.lk" and brands["Alpha"]["active"] is False
+    assert brands["Alpha"]["domain"] == "alpha.lk"
+    # One platform row off does not switch the brand off; every row off does.
+    assert brands["Alpha"]["active"] is True
+    off = {b["name"]: b for b in desired_brands([_comp("Delta", "d.lk", is_active=False), _comp("Delta", None, is_active=False)])}
+    assert off["Delta"]["active"] is False
     assert brands["Gamma"]["direct"] is False
 
 

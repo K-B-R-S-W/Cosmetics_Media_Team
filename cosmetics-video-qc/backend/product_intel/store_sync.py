@@ -49,13 +49,13 @@ def desired_brands(competitors: list[dict]) -> list[dict]:
             continue
         entry = brands.setdefault(
             name.lower(),
-            {"name": name, "domain": None, "is_own": False, "active": True, "pi": True, "direct": True},
+            {"name": name, "domain": None, "is_own": False, "active": False, "pi": True, "direct": True},
         )
         domain = normalize_domain(row.get("website_domain"))
         if domain and not entry["domain"]:
             entry["domain"] = domain
         entry["is_own"] = entry["is_own"] or row.get("is_own") is True
-        entry["active"] = entry["active"] and _flag(row, "is_active")
+        entry["active"] = entry["active"] or _flag(row, "is_active")
         entry["pi"] = entry["pi"] and _flag(row, "show_product_intel")
         entry["direct"] = entry["direct"] and _flag(row, "is_direct")
     return [entry for entry in brands.values() if entry["domain"]]

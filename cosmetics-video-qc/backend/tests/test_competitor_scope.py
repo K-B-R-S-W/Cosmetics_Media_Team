@@ -85,3 +85,18 @@ def test_hidden_and_reference_only_helpers():
     assert not scope.is_hidden("Unknown name", "ads")  # no row: left as it was
     assert scope.is_reference_only("Gamma", "ads") and not scope.is_reference_only("Alpha", "ads")
     assert not scope.is_reference_only("Beta", "ads")  # hidden is not reference-only
+
+
+def test_one_platform_switched_off_does_not_hide_the_brand():
+    """Spa Ceylon has TikTok off and three platforms on: the brand stays visible."""
+    from competitors.scope import SECTION_SOCIAL, build_scope
+
+    rows = [
+        {"name": "Spa Ceylon", "platform": "tiktok", "is_active": False},
+        {"name": "Spa Ceylon", "platform": "instagram", "is_active": True},
+        {"name": "Gone", "platform": "instagram", "is_active": False},
+        {"name": "Gone", "platform": "tiktok", "is_active": False},
+    ]
+    scope = build_scope(rows)
+    assert scope.is_visible("Spa Ceylon", SECTION_SOCIAL)
+    assert scope.is_hidden("Gone", SECTION_SOCIAL)

@@ -10,7 +10,9 @@ module (or its twin ``frontend/src/lib/competitorScope.js``), so the rule cannot
 
 A brand has up to four ``competitors`` rows (one per platform). The Settings page
 writes the same switches on every row of a brand; if rows ever disagree the MOST
-RESTRICTIVE value wins, so a stray row can never un-hide a hidden brand.
+RESTRICTIVE value wins, so a stray row can never un-hide a hidden brand. The one
+exception is Active: a brand is Active while any platform row is active, because one
+platform can be switched off alone.
 
 A name with no ``competitors`` row (a competitor that was removed, or an orphan) is
 neither visible nor counted: removed means gone.
@@ -92,13 +94,15 @@ def build_scope(rows: Iterable[dict[str, Any]]) -> CompetitorScope:
             continue
         brand = brands.setdefault(
             key,
-            {"active": True, "own": False, "direct": True, "any_row": False,
+            {"active": False, "own": False, "direct": True, "any_row": False,
              SECTION_SOCIAL: True, SECTION_ADS: True, SECTION_PRODUCT_INTEL: True},
         )
         brand["any_row"] = True
         brand["own"] = brand["own"] or bool(row.get("is_own"))
-        # Most restrictive wins: one OFF row hides the brand.
-        brand["active"] = brand["active"] and _flag(row, "is_active")
+        # A brand is Active while ANY of its platform rows is active: Settings can force one
+        # platform off (Spa Ceylon TikTok) without hiding the brand. The brand toggle turns
+        # every row off. The switches below still use the most restrictive row.
+        brand["active"] = brand["active"] or _flag(row, "is_active")
         brand["direct"] = brand["direct"] and _flag(row, "is_direct")
         for section, column in _SWITCH_COLUMN.items():
             brand[section] = brand[section] and _flag(row, column)

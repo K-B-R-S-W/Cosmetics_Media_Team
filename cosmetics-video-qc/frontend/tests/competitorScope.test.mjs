@@ -93,3 +93,14 @@ test("parity: the Python scope gives the same answer as this module", () => {
     assert.deepEqual(py[s].counted, js.countedNames(s), `counted ${s}`);
   }
 });
+
+test("one platform switched off does not hide the brand (Spa Ceylon TikTok)", () => {
+  const scope = buildScope([
+    { name: "Spa Ceylon", platform: "tiktok", is_active: false },
+    { name: "Spa Ceylon", platform: "instagram", is_active: true },
+    { name: "Gone", platform: "instagram", is_active: false },
+    { name: "Gone", platform: "tiktok", is_active: false },
+  ]);
+  assert.equal(scope.isVisible("Spa Ceylon", "social"), true);
+  assert.equal(scope.isHidden("Gone", "social"), true);
+});
