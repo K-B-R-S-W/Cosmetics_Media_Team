@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSupabaseCompetitorStore } from "@/lib/competitorStore";
+import { purge } from "@/lib/competitorPurge";
 import { isUuid } from "@/lib/ids";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * P4.4: explicit removal of ONE competitor row.
+ * Delete ONE tracked competitor and ALL of its data (posts, ads, snapshots, KPI rows,
+ * and its Product Intel store with every scan, offer and match).
  *
- * The POST route is upsert-only, so this is the only way a competitor leaves
- * the table. Nothing else is touched (no cascade, no table or column dropped).
+ * Queued and running work for the brand is stopped first, then one database function
+ * (migration 072) deletes everything in a single transaction, so a failure leaves the
+ * data untouched. Own brands keep the old behaviour: only their row is removed.
+ *
+ * The page asks for confirmation (listing what will go) before it calls this route.
  */
 export async function DELETE(_request, { params }) {
   try {
@@ -19,10 +23,12 @@ export async function DELETE(_request, { params }) {
     if (!isUuid(id)) {
       return NextResponse.json({ error: "Invalid competitor id" }, { status: 400 });
     }
-
-    const store = createSupabaseCompetitorStore(getServerSupabase());
-    const result = await store.remove(id);
-    return NextResponse.json({ success: true, ...result });
+    const result = await purge(getServerSupabase(), id);
+    if (result.notFound) {
+      // Already gone (a second click, or another tab deleted it): not an error.
+      return NextResponse.json({ success: true, deleted: 0, id });
+    }
+    return NextResponse.json({ success: true, id, ...result });
   } catch (err) {
     return internalError(err, { route: "settings/competitors/id" });
   }

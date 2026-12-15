@@ -368,6 +368,23 @@ export function websiteFields(entry) {
   return { websiteDomain: domain, alternateDomains: alternates };
 }
 
+/** The per-brand switches added by migration 072 (all default ON / direct). */
+export const SWITCH_FIELDS = ["is_direct", "show_social", "show_ads", "show_product_intel"];
+
+/** True when a Supabase error is only "that column does not exist yet" (before 072). */
+export function isMissingSwitchColumn(error) {
+  const text = String(error?.message || error || "");
+  return SWITCH_FIELDS.some((field) => text.includes(field));
+}
+
+function withoutSwitches(records) {
+  return records.map((record) => {
+    const copy = { ...record };
+    for (const field of SWITCH_FIELDS) delete copy[field];
+    return copy;
+  });
+}
+
 /** The competitor row shape the UI exports and imports (same JSON either way). */
 export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKeys = new Set() } = {}) {
   // P33: a handle already deactivated as a superseded duplicate stays inactive.
@@ -391,6 +408,11 @@ export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKey
     const facebook = normalizeFacebookUrl(entry?.facebook_url);
     const youtube = normalizeYouTubeUrl(entry?.youtube_url ?? entry?.youtube_handle);
     const { websiteDomain, alternateDomains } = websiteFields(entry);
+    // Migration 072 switches. Sent only when the caller supplied them, so a CSV import
+    // or an older page can never silently flip a switch back on.
+    const switches = SWITCH_FIELDS.some((field) => entry?.[field] !== undefined)
+      ? Object.fromEntries(SWITCH_FIELDS.map((field) => [field, entry?.[field] === undefined ? true : Boolean(entry[field])]))
+      : null;
     // P5.2 STEP 1: the optional extra TikTok search keywords for this competitor.
     const searchKeywords = normalizeSearchKeywords(entry?.search_keywords);
 
@@ -405,6 +427,7 @@ export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKey
       // P20: only the Our brands block sets is_own. A tracked save deliberately omits
       // the column, so an upsert can never flip an own row (and vice versa).
       if (isOwn) record.is_own = true;
+      if (switches) Object.assign(record, switches);
       return record;
     };
 
@@ -447,9 +470,16 @@ export function createSupabaseCompetitorStore(supabase) {
       const built = buildCompetitorRecords(competitors, { isOwn, inactiveKeys });
 
       if (built.records.length > 0) {
-        const { error } = await supabase
+        let { error } = await supabase
           .from(COMPETITOR_TABLE)
           .upsert(built.records, { onConflict: "platform,handle" });
+        // Before migration 072 is applied the switch columns do not exist: save the rest
+        // exactly as before instead of failing the whole save.
+        if (error && isMissingSwitchColumn(error)) {
+          ({ error } = await supabase
+            .from(COMPETITOR_TABLE)
+            .upsert(withoutSwitches(built.records), { onConflict: "platform,handle" }));
+        }
         if (error) throw new Error(`Failed to upsert competitors: ${error.message}`);
       }
 

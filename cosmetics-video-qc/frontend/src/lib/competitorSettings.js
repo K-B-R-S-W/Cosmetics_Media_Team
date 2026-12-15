@@ -123,6 +123,12 @@ export function buildBrandViews(rows = [], { isOwn = false } = {}) {
       ),
       // A brand is on only when every platform row it shows is active.
       active: chosen.every((row) => row?.is_active) ? 1 : 0,
+      // Migration 072 switches. A missing column (not migrated yet) means ON / direct.
+      // The most restrictive row wins, like competitorScope.js.
+      is_direct: brandRows.every((row) => row?.is_direct !== false),
+      show_social: brandRows.every((row) => row?.show_social !== false),
+      show_ads: brandRows.every((row) => row?.show_ads !== false),
+      show_product_intel: brandRows.every((row) => row?.show_product_intel !== false),
       is_own: isOwn,
       row_ids: chosen.map((row) => String(row?.id || "")),
     });
