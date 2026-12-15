@@ -31,7 +31,12 @@ function install(competitors, ads) {
     if (table === "competitor_ad_snapshots") return json(snaps);
     if (table === "competitor_ads") {
       const named = url.searchParams.get("competitor_name");
-      const rows = named?.startsWith("eq.") ? ads.filter((a) => a.competitor_name === named.slice(3)) : ads;
+      let rows = ads;
+      if (named?.startsWith("eq.")) rows = ads.filter((a) => a.competitor_name === named.slice(3));
+      if (named?.startsWith("in.(")) {
+        const names = named.slice(4, -1).split(",").map((n) => n.replace(/^"|"$/g, ""));
+        rows = ads.filter((a) => names.includes(a.competitor_name));
+      }
       if ((init.method || "GET").toUpperCase() === "HEAD") return json([], { "content-range": `0-${rows.length - 1}/${rows.length}` });
       return json(rows);
     }
@@ -64,4 +69,14 @@ test("a non-direct brand's ads are shown but tagged reference only", async () =>
   install([comp("Alpha"), comp("Beta", { is_direct: false })], [ad("a1", "Alpha"), ad("b1", "Beta")]);
   const flags = Object.fromEntries((await ads()).ads.map((a) => [a.competitor, a.referenceOnly]));
   assert.deepEqual(flags, { Alpha: false, Beta: true });
+});
+
+test("the stored-ads total leaves out switched-off brands", async () => {
+  install(
+    [comp("Alpha"), comp("Beta", { show_ads: false })],
+    [ad("a1", "Alpha"), ad("a2", "Alpha"), ad("b1", "Beta")],
+  );
+  const response = await GET(new Request("http://localhost/api/competitors/ads?platform=all&status=all&scope=all&countsOnly=1"));
+  const body = await response.json();
+  assert.equal(body.totalStored, 2);
 });

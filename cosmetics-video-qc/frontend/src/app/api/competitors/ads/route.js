@@ -210,6 +210,21 @@ export async function GET(request) {
     const notHidden = (list) =>
       hiddenAdBrands.size ? list.filter((row) => !hiddenAdBrands.has(nameKey(row.competitor_name))) : list;
     const scopedRows = scopeRows(notHidden([...visibleRows, ...excludedRows]), scope, ownNames);
+    // The stored-ads total also leaves out brands that are switched off.
+    let storedTotal = countResult.count || 0;
+    if (hiddenAdBrands.size) {
+      const hiddenNamesExact = [...new Set(
+        (competitorResult.data || [])
+          .map((row) => row?.name)
+          .filter((name) => name && hiddenAdBrands.has(nameKey(name))),
+      )];
+      if (hiddenNamesExact.length) {
+        const hiddenCount = await applyFilters(
+          supabase.from("competitor_ads").select("id", { count: "exact", head: true }),
+        ).in("competitor_name", hiddenNamesExact);
+        if (!hiddenCount.error) storedTotal = Math.max(0, storedTotal - (hiddenCount.count || 0));
+      }
+    }
 
     if (countsOnly && searchParams.get("groupBy") !== "competitor") {
       let activeCount = 0;
@@ -234,7 +249,7 @@ export async function GET(request) {
         status: "all",
         statusAsOf,
         olderCaptureExcluded: excludedRows.length,
-        totalStored: countResult.count || 0,
+        totalStored: storedTotal,
         platforms: [...new Set(scopedRows.map((row) => row.platform))].sort(),
         scope,
         competitorCounts: [],
@@ -470,7 +485,7 @@ export async function GET(request) {
       status,
       statusAsOf,
       olderCaptureExcluded,
-      totalStored: countResult.count || 0,
+      totalStored: storedTotal,
       platforms: [...new Set(shownAds.map((ad) => ad.platform))].sort(),
       // P9 STEP 1: "Meta 4 · TikTok 3 · Google 2" next to the competitor name.
       competitorCounts: [...new Set(shownAds.map((ad) => ad.competitor))].sort().map((name) => ({
