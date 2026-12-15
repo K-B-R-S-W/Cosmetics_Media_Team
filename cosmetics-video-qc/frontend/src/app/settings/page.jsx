@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Sliders, Shield, Key, DollarSign, Check, Lock, Eye, EyeOff, Plus, Trash2, ToggleLeft, ToggleRight, Download, Upload, Flame } from "lucide-react";
 import { maskSavedKeyUpdates } from "@/lib/settingsKeyPolicy";
 import TrendsSourcesCard from "./TrendsSourcesCard";
+import CompetitorSwitches from "./CompetitorSwitches";
+import CompetitorDeleteDialog from "./CompetitorDeleteDialog";
 // CHECKPOINT 14 D14.6: the Password panel is no longer mounted. The component file
 // and its API route are left in place and untouched, per the owner's instruction to
 // remove only the tab entry and its panel from this page.
@@ -208,6 +210,8 @@ export default function SettingsPage() {
   // shows a banner and keeps every field usable.
   const [settingsData, setSettingsData] = useState(DEFAULT_SETTINGS);
   const [settingsLoadError, setSettingsLoadError] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [competitors, setCompetitors] = useState([]);
   // P20: Our brands are a separate block; they never enter the tracked state above.
   const [ownBrands, setOwnBrands] = useState([]);
@@ -598,6 +602,30 @@ export default function SettingsPage() {
       setOwnError(err.message);
     } finally {
       setOwnSaving(false);
+    }
+  };
+
+  // A saved competitor is deleted forever (with all its data), so the button only opens
+  // the confirmation. An empty draft row has nothing to lose and goes straight away.
+  const requestDeleteCompetitor = (idx) => {
+    const row = competitors[idx];
+    if (!row) return;
+    if (!String(row.name || "").trim()) {
+      handleDeleteCompetitor(idx);
+      return;
+    }
+    setDeleteTarget({ idx, row });
+  };
+
+  const confirmDeleteCompetitor = async () => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    try {
+      const index = competitors.findIndex((entry) => entry.id === deleteTarget.row.id);
+      await handleDeleteCompetitor(index >= 0 ? index : deleteTarget.idx);
+    } finally {
+      setDeleteBusy(false);
+      setDeleteTarget(null);
     }
   };
 
@@ -2442,7 +2470,7 @@ export default function SettingsPage() {
                           <div style={{ display: "flex", justifyContent: "center" }}>
                             <button
                               type="button"
-                              onClick={() => handleDeleteCompetitor(idx)}
+                              onClick={() => requestDeleteCompetitor(idx)}
                               aria-label={`Delete ${comp.name || `row ${idx + 1}`}`}
                               style={{
                                 background: "transparent",
@@ -2462,6 +2490,11 @@ export default function SettingsPage() {
                             </button>
                           </div>
                         </div>
+                        <CompetitorSwitches
+                          comp={comp}
+                          idx={idx}
+                          onChange={(patch) => updateCompetitorRow(idx, patch)}
+                        />
                         {rowStatus && rowStatus.state !== "draft" && (
                           <span
                             data-testid="competitor-row-status"
@@ -2561,6 +2594,12 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      <CompetitorDeleteDialog
+        target={deleteTarget}
+        busy={deleteBusy}
+        onCancel={() => { if (!deleteBusy) setDeleteTarget(null); }}
+        onConfirm={confirmDeleteCompetitor}
+      />
     </div>
   );
 }
