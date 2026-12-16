@@ -3,7 +3,7 @@ import { internalError } from "@/lib/apiError";
 import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
-import { createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink } from "@/lib/competitorStore";
+import { applyClearedFields, createSupabaseCompetitorStore, buildCompetitorRecords, firstInvalidCompetitorLink, restoreRemovedRows } from "@/lib/competitorStore";
 import { MAX_OWN_BRANDS, ownBrandsValidationError, splitCompetitorsByScope } from "@/lib/ownBrands";
 import { buildBrandViews } from "@/lib/competitorSettings";
 import { preventResurrection } from "@/lib/competitorActive";
@@ -150,6 +150,8 @@ export async function POST(request) {
       }
     }
 
+    await restoreRemovedRows(supabase, built.records, { isOwn: scope === "own" });
+
     // P33: never resurrect a superseded inactive duplicate through a stale save.
     const names = [...new Set(built.records.map((record) => record.name))];
     let existingRows = [];
@@ -193,6 +195,8 @@ export async function POST(request) {
 
     const store = createSupabaseCompetitorStore(supabase);
     const result = await store.save(competitors, { isOwn: scope === "own", inactiveKeys });
+
+    await applyClearedFields(supabase, competitors, { isOwn: scope === "own" });
 
     let syncedEnv = false;
     if (scope !== "own" && !process.env.VERCEL) {

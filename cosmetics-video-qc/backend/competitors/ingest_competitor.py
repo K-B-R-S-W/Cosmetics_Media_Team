@@ -715,7 +715,8 @@ def _active_targets() -> list[dict]:
         p = str(r.get("platform") or "").strip().lower()
         h = str(r.get("profile_url") or r.get("handle") or "").strip()
         name = str(r.get("name") or "").strip()
-        if not p or not h:
+        # "website" is a brand with no social links (Settings); there is nothing to scrape.
+        if not p or not h or p == "website" or p.startswith("removed:"):
             continue
         key = (name.lower(), p)
         current = best.get(key)
