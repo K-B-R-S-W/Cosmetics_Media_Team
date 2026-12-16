@@ -248,6 +248,7 @@ def run_scan_job(
             min_views=min_views,
             # Reels with no view count are judged on engagement (Instagram, Facebook).
             min_engagement=MIN_ENGAGEMENT if platform in ("instagram", "facebook") else None,
+            keep_unmeasured=platform == "facebook",
         )
 
         progress.update(PHASE_SAVING)

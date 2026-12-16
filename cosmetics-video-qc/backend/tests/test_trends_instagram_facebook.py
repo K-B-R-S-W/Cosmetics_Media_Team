@@ -335,3 +335,25 @@ def test_instagram_tries_the_official_reel_scraper_when_the_search_actor_has_no_
     assert out["ok"]
     assert [actor for actor, _ in seen] == ["deepmine/instagram-reels-search", "apify/instagram-reel-scraper"]
     assert seen[1][1] == {"username": ["https://www.instagram.com/reel/X1234/"], "resultsLimit": 1}
+
+
+def test_a_facebook_reel_with_no_counts_and_no_date_is_kept():
+    row = normalise_facebook_item(
+        {"postId": "991", "url": "https://www.facebook.com/reel/991234567890123", "caption": "my supplement routine"},
+        found_by="supplement routine",
+        now=NOW,
+    )
+    assert row["posted_at"] is None
+    kwargs = {"now": NOW, "window_days": 365, "min_views": 5000, "min_engagement": 300}
+    assert should_keep(row, **kwargs, keep_unmeasured=True) == (True, "kept")
+    assert should_keep(row, **kwargs) == (False, "engagement")
+
+
+def test_keep_unmeasured_still_judges_a_reel_that_has_a_count_or_a_date():
+    kwargs = {"now": NOW, "window_days": 365, "min_views": 5000, "min_engagement": 300, "keep_unmeasured": True}
+    weak = {"views": 0, "likes": 12, "comments": 1, "shares": 0, "posted_at": None}
+    assert should_keep(weak, **kwargs) == (False, "engagement")
+    dated = {"views": 0, "likes": 0, "comments": 0, "shares": 0, "posted_at": NOW.isoformat()}
+    assert should_keep(dated, **kwargs) == (False, "engagement")
+    ad = {"is_ad": True}
+    assert should_keep(ad, **kwargs) == (False, "ad")

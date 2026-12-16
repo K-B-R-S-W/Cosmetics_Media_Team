@@ -88,3 +88,13 @@ test("buildLatestView applies the age filter it is given", () => {
     ["a"],
   );
 });
+
+test("an age limit keeps a Facebook reel with no date and still hides other undated reels", () => {
+  const now = Date.parse("2026-12-17T00:00:00Z");
+  const rows = [
+    { video_id: "facebook:1", platform: "facebook", posted_at: null },
+    { video_id: "facebook:2", platform: "facebook", posted_at: "2025-01-01T00:00:00Z" },
+    { video_id: "instagram:3", platform: "instagram", posted_at: null },
+  ];
+  assert.deepEqual(filterItems(rows, { maxAgeDays: 30, now }).map((i) => i.video_id), ["facebook:1"]);
+});

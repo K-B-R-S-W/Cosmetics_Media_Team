@@ -1,3 +1,5 @@
+import { PLATFORM_LABELS } from "./constants.js";
+
 /**
  * STEP 4: the Trends scan banner, from real rows only.
  *
@@ -21,7 +23,9 @@ export function trendScanBanner({ active = null, wake = null } = {}) {
       state: "running",
       tone: "ok",
       title: "Running",
-      text: "The worker is scanning TikTok. New reels appear as soon as it finishes.",
+      text: PLATFORM_LABELS[active.platform]
+        ? `The worker is scanning ${PLATFORM_LABELS[active.platform]}. New reels appear as soon as it finishes.`
+        : "The worker is scanning. New reels appear as soon as it finishes.",
     };
   }
 

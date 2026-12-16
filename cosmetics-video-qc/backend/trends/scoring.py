@@ -246,6 +246,7 @@ def score_scan(
     window_days: int,
     min_views: int,
     min_engagement: int | None = None,
+    keep_unmeasured: bool = False,
 ) -> dict:
     """Filter, dedupe, then score. Returns the kept rows and the exclusion tally.
 
@@ -259,7 +260,7 @@ def score_scan(
         found += 1
         ok, reason = should_keep(
             row, now=now, window_days=window_days, min_views=min_views,
-            min_engagement=min_engagement,
+            min_engagement=min_engagement, keep_unmeasured=keep_unmeasured,
         )
         if not ok:
             excluded[reason] = excluded.get(reason, 0) + 1
