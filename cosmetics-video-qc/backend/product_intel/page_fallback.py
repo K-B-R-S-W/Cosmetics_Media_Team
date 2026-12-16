@@ -1,0 +1,167 @@
+"""Bright Data fallback for competitor shops that are read page by page.
+
+Shopify feeds have their own fallback in ``brightdata_fallback`` (429 only). This one
+wraps the polite client for WooCommerce and custom shops:
+
+  * every page is tried directly first;
+  * a timeout or server error sends that one page through Bright Data, and three in a
+    row send the rest of the scan there;
+  * a 401/403, a challenge page or a long 429 sends the rest of the scan there at once;
+  * a path that a readable robots.txt disallows is never fetched, by either route;
+  * credits are reserved through ``BrightDataTransport``, so the monthly ceiling and the
+    own-store reserve apply, plus a per-shop page cap and a stop after repeated failures.
+
+Off unless PRODUCT_INTEL_BRIGHTDATA_ALL_STORES is true and Bright Data is configured.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from typing import Any, Callable
+from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
+
+from product_intel import brightdata_fallback as bd
+from product_intel.polite_http import FetchResult, PoliteHttp, is_challenge_page
+
+logger = logging.getLogger(__name__)
+
+ALL_STORES_ENV = "PRODUCT_INTEL_BRIGHTDATA_ALL_STORES"
+MAX_PAGES_ENV = "PRODUCT_INTEL_BRIGHTDATA_MAX_PAGES_PER_SITE"
+DEFAULT_MAX_PAGES = 400
+TRANSIENT_BEFORE_SWITCH = 3
+MAX_PAID_FAILURES_IN_A_ROW = 5
+
+_REFUSED = {"http_401", "http_403", "http_429", "http_429_cooldown", "captcha"}
+_TRANSIENT = {"network", "read", "http_500", "http_502", "http_503", "http_504"}
+
+
+def _body(text: str) -> str | None:
+    return text if text.strip() and not is_challenge_page(text, 200) else None
+
+
+class FallbackClient:
+    """A ``PoliteHttp`` whose ``fetch`` may finish through Bright Data."""
+
+    def __init__(self, inner: PoliteHttp, transport: Any):
+        self._inner = inner
+        self._transport = transport
+        self._sticky = False
+        self._transient = 0
+        self._paid_failures = 0
+        self.paid_pages = 0
+        self._robots: dict[str, RobotFileParser | None] = {}
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def close(self) -> None:
+        self._transport.close()
+        self._inner.close()
+
+    def _paid(self, url: str) -> FetchResult | None:
+        if self._paid_failures >= MAX_PAID_FAILURES_IN_A_ROW or not self._transport.can_spend():
+            return None
+        page = self._transport.fetch_document(url, _body)
+        if page.failure or page.document is None:
+            if page.failure != bd.REASON_STOPPED:
+                self._paid_failures += 1
+            return None
+        self._paid_failures = 0
+        self.paid_pages += 1
+        text = str(page.document)
+        return FetchResult(
+            url=url, final_url=url, status=200, text=text, content=text.encode("utf-8", "replace")
+        )
+
+    def _robots_allow(self, url: str) -> bool:
+        """For a site that refused us robots.txt itself: read it through Bright Data."""
+        parts = urlsplit(url)
+        origin = f"{parts.scheme}://{parts.netloc}".lower()
+        if origin not in self._robots:
+            parser = None
+            response = self._paid(f"{origin}/robots.txt")
+            if response is not None and "<html" not in response.text[:500].lower():
+                parser = RobotFileParser()
+                parser.parse(response.text.splitlines())
+            self._robots[origin] = parser
+        parser = self._robots[origin]
+        return parser is None or parser.can_fetch(self._inner.user_agent, url)
+
+    def fetch(self, url: str, **kwargs: Any) -> Any:
+        if self._sticky:
+            direct = None
+        else:
+            direct = self._inner.fetch(url, **kwargs)
+            kind = direct.error_class
+            if kind == "robots_disallowed":
+                if not self._inner.robots_refused(url):
+                    return direct  # a rule in robots.txt, not a block
+                self._sticky = True
+            elif kind in _REFUSED:
+                self._sticky = True
+            elif kind in _TRANSIENT:
+                self._transient += 1
+                self._sticky = self._transient >= TRANSIENT_BEFORE_SWITCH
+            else:
+                self._transient = 0
+                return direct
+        if self._robots_allow(url) if (direct is None or direct.error_class == "robots_disallowed") else True:
+            paid = self._paid(url)
+            if paid is not None:
+                return paid
+        if direct is not None:
+            return direct
+        return FetchResult(url=url, error="Bright Data could not read this page", error_class="brightdata", blocked=True)
+
+
+def wrap(
+    client: PoliteHttp,
+    store: Any,
+    *,
+    scan_id: str | None,
+    db: Any,
+    stop_check: Callable[[], bool] | None = None,
+    deadline_remaining: Callable[[], float | None] | None = None,
+) -> Any:
+    """``client`` itself, or the same client with the fallback attached."""
+    if store.is_own or str(store.extraction_route or "").startswith("shopify"):
+        return client
+    if not bd._bool_env(ALL_STORES_ENV, False):
+        return client
+    config = bd.settings()
+    if not config.configured:
+        return client
+    config = replace(config, max_pages=max(1, bd._int_env(MAX_PAGES_ENV, DEFAULT_MAX_PAGES)))
+    transport = bd.BrightDataTransport(
+        store_id=store.id,
+        scan_id=scan_id,
+        db=db,
+        config=config,
+        stop_check=stop_check,
+        deadline_remaining=deadline_remaining,
+    )
+    return FallbackClient(client, _Capped(transport, config.max_pages))
+
+
+class _Capped:
+    """The transport, limited to ``max_pages`` paid requests for this shop and scan."""
+
+    def __init__(self, transport: Any, max_pages: int):
+        self._transport = transport
+        self._max_pages = max_pages
+
+    def can_spend(self) -> bool:
+        return self._transport.credits_reserved < self._max_pages and self._transport.can_spend()
+
+    def fetch_document(self, url: str, decode: Callable[[str], Any]) -> Any:
+        return self._transport.fetch_document(url, decode)
+
+    def close(self) -> None:
+        self._transport.close()
+
+
+def annotate(client: Any, result: Any) -> None:
+    if isinstance(client, FallbackClient) and client.paid_pages:
+        result.notes.append(f"retrieved via Bright Data fallback: {client.paid_pages} pages")

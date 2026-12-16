@@ -419,6 +419,10 @@ class PoliteHttp:
             return True, None
         return False, f"robots.txt disallows {url}"
 
+    def robots_refused(self, url: str) -> bool:
+        """True when the server refused robots.txt itself (401/403), so no rules were read."""
+        return self._robots.get(self._origin(url)) == (False, None, "")
+
     def _robots_block_class(self, url: str) -> str:
         """The error class for a robots block, keeping a real cause visible.
 

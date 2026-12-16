@@ -1,0 +1,158 @@
+"""Bright Data fallback for shops read page by page. No network."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from product_intel import page_fallback as pf
+from product_intel.polite_http import FetchResult
+
+
+class Inner:
+    user_agent = "test"
+
+    def __init__(self, answers, refused=False):
+        self.answers = list(answers)
+        self.refused = refused
+        self.calls = []
+
+    def fetch(self, url, **_kw):
+        self.calls.append(url)
+        kind = self.answers.pop(0)
+        if kind == "ok":
+            return FetchResult(url=url, status=200, text="direct")
+        return FetchResult(url=url, error=kind, error_class=kind, blocked=kind in pf._REFUSED)
+
+    def robots_refused(self, _url):
+        return self.refused
+
+    def close(self):
+        pass
+
+
+class Transport:
+    def __init__(self, robots="", fail=False):
+        self.urls = []
+        self.robots = robots
+        self.fail = fail
+
+    def can_spend(self):
+        return True
+
+    def fetch_document(self, url, decode):
+        self.urls.append(url)
+        if self.fail:
+            return SimpleNamespace(failure="brightdata_http", document=None)
+        body = self.robots if url.endswith("robots.txt") else "<p>paid</p>"
+        return SimpleNamespace(failure=None, document=decode(body or "User-agent: *"))
+
+    def close(self):
+        pass
+
+
+def _client(answers, **kw):
+    inner = Inner(answers, refused=kw.pop("refused", False))
+    transport = Transport(**kw)
+    return pf.FallbackClient(inner, transport), inner, transport
+
+
+def test_a_page_that_loads_costs_nothing():
+    client, _inner, transport = _client(["ok", "ok"])
+    assert client.fetch("https://a.lk/1").text == "direct"
+    assert client.fetch("https://a.lk/2").text == "direct"
+    assert transport.urls == []
+
+
+def test_a_missing_page_is_not_retried_with_money():
+    client, _inner, transport = _client(["http_404"])
+    assert client.fetch("https://a.lk/1").error_class == "http_404"
+    assert transport.urls == []
+
+
+def test_one_timeout_pays_for_that_page_only():
+    client, inner, transport = _client(["network", "ok"])
+    assert client.fetch("https://a.lk/1").text == "<p>paid</p>"
+    assert client.fetch("https://a.lk/2").text == "direct"
+    assert transport.urls == ["https://a.lk/1"]
+
+
+def test_three_timeouts_in_a_row_move_the_rest_of_the_scan():
+    client, inner, transport = _client(["network"] * 3)
+    for n in range(5):
+        assert client.fetch(f"https://a.lk/{n}").ok
+    assert len(inner.calls) == 3
+
+
+@pytest.mark.parametrize("kind", ["http_403", "captcha", "http_429"])
+def test_a_refusal_moves_the_scan_at_once(kind):
+    client, inner, _transport = _client([kind])
+    assert client.fetch("https://a.lk/1").ok
+    assert client.fetch("https://a.lk/2").ok
+    assert len(inner.calls) == 1
+
+
+def test_a_robots_rule_is_obeyed():
+    client, _inner, transport = _client(["robots_disallowed"])
+    assert client.fetch("https://a.lk/1").error_class == "robots_disallowed"
+    assert transport.urls == []
+
+
+def test_when_robots_itself_is_refused_it_is_read_and_still_obeyed():
+    rules = "User-agent: *\nDisallow: /private/"
+    client, _inner, transport = _client(["robots_disallowed"], refused=True, robots=rules)
+    assert client.fetch("https://a.lk/product/1").ok
+    assert not client.fetch("https://a.lk/private/1").ok
+    assert "https://a.lk/private/1" not in transport.urls
+
+
+def test_repeated_paid_failures_stop_the_spending():
+    client, _inner, transport = _client(["http_403"], fail=True)
+    for n in range(20):
+        client.fetch(f"https://a.lk/{n}")
+    assert len(transport.urls) <= pf.MAX_PAID_FAILURES_IN_A_ROW
+
+
+def test_the_page_cap():
+    class Real(Transport):
+        credits_reserved = 0
+
+        def fetch_document(self, url, decode):
+            self.credits_reserved += 1
+            return super().fetch_document(url, decode)
+
+    capped = pf._Capped(Real(), 2)
+    spent = 0
+    while capped.can_spend():
+        capped.fetch_document("https://a.lk/x", lambda body: body)
+        spent += 1
+    assert spent == 2
+
+
+STORE = SimpleNamespace(id="s", is_own=False, extraction_route="custom_generic")
+
+
+@pytest.mark.parametrize("env,store", [
+    ({}, STORE),
+    ({"PRODUCT_INTEL_BRIGHTDATA_ALL_STORES": "true"}, STORE),
+    ({"PRODUCT_INTEL_BRIGHTDATA_ALL_STORES": "true", "PRODUCT_INTEL_BRIGHTDATA_ENABLED": "true",
+      "BRIGHTDATA_API_KEY": "k", "BRIGHTDATA_FETCH_DATASET_ID": "d"},
+     SimpleNamespace(id="s", is_own=False, extraction_route="shopify_feed")),
+], ids=["off", "no-key", "shopify"])
+def test_the_client_is_untouched_unless_switched_on(monkeypatch, env, store):
+    for name in ["PRODUCT_INTEL_BRIGHTDATA_ALL_STORES", "PRODUCT_INTEL_BRIGHTDATA_ENABLED",
+                 "BRIGHTDATA_API_KEY", "BRIGHTDATA_FETCH_DATASET_ID"]:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    client = object()
+    assert pf.wrap(client, store, scan_id=None, db=None) is client
+
+
+def test_switched_on_it_wraps_a_custom_shop(monkeypatch):
+    for name, value in {"PRODUCT_INTEL_BRIGHTDATA_ALL_STORES": "true", "PRODUCT_INTEL_BRIGHTDATA_ENABLED": "true",
+                        "BRIGHTDATA_API_KEY": "k", "BRIGHTDATA_FETCH_DATASET_ID": "d"}.items():
+        monkeypatch.setenv(name, value)
+    wrapped = pf.wrap(Inner([]), STORE, scan_id=None, db=None)
+    assert isinstance(wrapped, pf.FallbackClient)
