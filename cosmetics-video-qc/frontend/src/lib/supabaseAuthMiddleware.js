@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { authorizePath } from "./access.js";
 
 // Public surface: the login page, the two email-link auth pages (invite/reset
 // and forgot-password), the public health contract, the one Vercel cron route
@@ -92,7 +93,7 @@ export async function resolveMiddlewareUser(request, { createClient = createMidd
  * Pure routing decision so it can be unit tested without the Next runtime.
  * Returns { type: "next" } | { type: "redirect", to } | { type: "json", status, body }.
  */
-export function evaluateRequest({ pathname, search = "", user = null, hasEnv = true }) {
+export function evaluateRequest({ pathname, search = "", user = null, hasEnv = true, access = null }) {
   if (isPublicPath(pathname)) return { type: "next" };
 
   if (!hasEnv) {
@@ -103,7 +104,7 @@ export function evaluateRequest({ pathname, search = "", user = null, hasEnv = t
     };
   }
 
-  if (user) return { type: "next" };
+  if (user) return access ? authorizePath(pathname, access) : { type: "next" };
 
   if (String(pathname || "").startsWith("/api/")) {
     return {
