@@ -561,6 +561,17 @@ def _guard_accept(
             note=f"{SYSTEM_PREFIX}{RULE_REVIEW}: one side says tablets and the other capsules",
         )
 
+    if not equal_barcode and supplement_rules.pack_unstated(
+        own_variant.get("title"), offer.get("title")
+    ):
+        return RuleOutcome(
+            "pending",
+            rule=RULE_REVIEW,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="size_unknown",
+            note=f"{SYSTEM_PREFIX}{RULE_REVIEW}: the competitor does not say how many or how much is in the pack",
+        )
+
     gap = _gap_pct(own_variant, offer)
     if gap is not None and abs(gap) > LARGE_GAP_PCT:
         if not equal_barcode:

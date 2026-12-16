@@ -123,3 +123,18 @@ def form_disagrees(ours: Any, theirs: Any) -> bool:
 
     left, right = form(ours), form(theirs)
     return left is not None and right is not None and left != right
+
+
+_WEIGHT_OR_VOLUME_RE = re.compile(r"(?<![a-z0-9.])\d+(?:\.\d+)?\s*(?:kg|g|gms?|grams?|ml|l|oz)(?![a-z])", re.I)
+
+
+def pack_unstated(ours: Any, theirs: Any) -> bool:
+    """Our title states how much is in the pack and theirs does not say at all."""
+    if not active():
+        return False
+
+    def stated(title: Any) -> bool:
+        text = _packs(_STRENGTH_RE.sub(" ", str(title or "").lower()))
+        return bool(re.search(r"\d+ count", text) or _WEIGHT_OR_VOLUME_RE.search(text))
+
+    return stated(ours) and not stated(theirs)
