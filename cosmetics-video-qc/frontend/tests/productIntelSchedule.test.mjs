@@ -68,3 +68,38 @@ test("a failed enqueue leaves the slot open; nothing due does nothing", async ()
   const idle = await enqueueDueProductIntel({ supabase: fakeSupabase([], writes), value: { enabled: true, weekday: 0 }, now: SUNDAY });
   assert.equal(idle.reason, "not_due");
 });
+
+const MONDAY = SUNDAY + 24 * 3600_000;
+function withDaily(stores, domains) {
+  const base = fakeSupabase(stores, []);
+  return {
+    from(table) {
+      if (table !== "settings") return base.from(table);
+      const q = {
+        select: () => q, eq: () => q,
+        then: (resolve) => resolve({ data: [{ value: { daily_domains: domains } }], error: null }),
+        upsert: () => Promise.resolve({ error: null }),
+      };
+      return q;
+    },
+  };
+}
+const mixed = [{ id: "d", domain: "daily.lk" }, { id: "w", domain: "weekly.lk" }];
+
+test("daily stores are scanned on the other days, weekly stores only on the weekday", async () => {
+  const run = async (now) => {
+    const calls = [];
+    const result = await enqueueDueProductIntel({
+      supabase: withDaily(mixed, ["www.daily.lk"]), value: base, now,
+      enqueue: async (args) => { calls.push(args.storeIds); return {}; },
+    });
+    return { reason: result.reason, calls };
+  };
+  assert.deepEqual(await run(MONDAY), { reason: "enqueued", calls: [["d"]] });
+  assert.deepEqual(await run(SUNDAY), { reason: "enqueued", calls: [["d", "w"]] });
+});
+
+test("without daily stores nothing changes on the other days", async () => {
+  const result = await enqueueDueProductIntel({ supabase: withDaily(mixed, []), value: base, now: MONDAY });
+  assert.equal(result.reason, "not_due");
+});

@@ -229,14 +229,16 @@ export function buildDueProfileRun(value, now = Date.now()) {
 /**
  * The Product Intel scan the daily check should enqueue, or null. Independent of the
  * competitor-run decisions: it is a Product Intel scan, not a scraper run. Off by default.
+ * On the chosen weekday it covers every store; on any other day it is due only for the
+ * company's daily stores (`hasDailyStores`), and the decision says so with `dailyOnly`.
  */
-export function buildDueProductIntelRun(value, now = Date.now()) {
+export function buildDueProductIntelRun(value, now = Date.now(), { hasDailyStores = false } = {}) {
   const schedule = normalizeScheduleValue(value);
   if (!schedule.enabled || !schedule.scan_product_intel) return null;
   const { dateKey, weekday } = sriLankaParts(now);
-  if (weekday !== schedule.weekday) return null;
+  if (weekday !== schedule.weekday && !hasDailyStores) return null;
   if (!slotIsDue(schedule.last_product_intel_enqueued_at, dateKey)) return null;
-  return { markProductIntel: true };
+  return weekday === schedule.weekday ? { markProductIntel: true } : { markProductIntel: true, dailyOnly: true };
 }
 
 /** Saving with enabled=true stamps both slots so the same day cannot fire. */
