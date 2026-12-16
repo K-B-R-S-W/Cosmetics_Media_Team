@@ -129,3 +129,10 @@ def test_a_front_controller_is_not_a_product_prefix():
 def test_upload_folders_alone_are_not_a_product_prefix():
     urls = [f"https://a.lk/wp-content/uploads/file-{i}" for i in range(40)]
     assert guess_product_prefix(urls, "a.lk")[0] is None
+
+
+def test_woocommerce_category_and_tag_pages_do_not_outvote_products_under_shop():
+    urls = [f"https://factory.lk/shop/whey-{i}/" for i in range(20)] + [
+        f"https://factory.lk/product-category/cat-{i}/" for i in range(17)
+    ] + [f"https://factory.lk/product-tag/tag-{i}/" for i in range(9)]
+    assert guess_product_prefix(urls, "factory.lk")[0] == "shop"

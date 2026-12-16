@@ -37,7 +37,10 @@ ROUTE_CUSTOM = "custom_generic"
 LANGUAGE_PREFIXES = {"en", "si", "ta"}
 # Never a product path: theme/upload folders (an image sitemap is full of them) and a
 # front controller, under which product and category pages share the same shape.
-NEVER_PRODUCT_PREFIXES = {"wp-content", "wp-includes", "wp-json", "cdn-cgi", "uploads", "index.php"}
+NEVER_PRODUCT_PREFIXES = {
+    "wp-content", "wp-includes", "wp-json", "cdn-cgi", "uploads", "index.php",
+    "product-category", "product-tag", "product-brand", "product_cat", "product_tag", "product_brand",
+}
 # Usually a listing page, but some WooCommerce sites publish every product under it.
 # Used only when no other prefix qualifies.
 FALLBACK_PREFIX = "shop"
