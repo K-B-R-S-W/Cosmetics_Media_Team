@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from db.client import get_db
+from product_intel import store_scope
 from product_intel import (
     apify_fallback,
     brightdata_fallback,
@@ -1195,7 +1196,9 @@ def _persist_competitor_catalogue(
         progress.update(phase="matching", records_read=len(offer_result["rows"]))
     started = time.perf_counter()
     cpu_started = time.process_time()
-    own_variants = repo.list_own_variants(db=db)
+    own_variants = store_scope.own_variants_for_store(
+        repo.list_own_variants(db=db), store_row.get("domain"), db=db
+    )
     offers = repo.list_offers_for_store(store_id, db=db)
     timings["match_prepare_sec"] = round(time.perf_counter() - started, 3)
     timings["match_prepare_cpu_sec"] = round(time.process_time() - cpu_started, 3)
