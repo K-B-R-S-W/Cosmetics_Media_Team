@@ -10,6 +10,8 @@ import re
 import unicodedata
 from typing import Any, Iterable
 
+from product_intel import supplement_rules
+
 DEFAULT_BRAND_ALIASES = {
     # The 31 priority brands (CHECKPOINT 11 C.2). Each alias maps the spellings
     # the stores actually use onto one key, so a brand view never splits in two
@@ -329,7 +331,7 @@ def canonical_name(text: Any) -> str:
     describe the same product normalise to the same string, which is what the
     exact-name rule needs; the fuzzy score stays for everything else.
     """
-    value = normalise_text(strip_edition(text))
+    value = supplement_rules.name_text(normalise_text(strip_edition(text)))
     # The size is compared on its own, so it must not make two otherwise
     # identical names differ ("... 200ml" against "... 200 ML").
     value = SIZE_RE.sub(" ", value)
@@ -466,7 +468,7 @@ def brand_display(key: str) -> str:
 
 
 def parse_sizes(text: Any) -> list[dict[str, Any]]:
-    value = normalise_text(text)
+    value = supplement_rules.size_text(normalise_text(text))
     sizes: list[dict[str, Any]] = []
     seen = set()
     for match in SIZE_RE.finditer(value):
@@ -529,7 +531,7 @@ def condition_flags(text: Any) -> frozenset[str]:
 
 
 def significant_numbers(text: Any) -> frozenset[str]:
-    value = normalise_text(text)
+    value = supplement_rules.name_text(normalise_text(text))
     value = SIZE_RE.sub(" ", value)
     numbers = set()
     for match in re.finditer(r"\b(?:spf\s*)?(\d{1,4})(?:\s*%)?", value, re.I):
@@ -548,7 +550,7 @@ def title_features(raw_title: Any, brand: str | None = None) -> dict[str, Any]:
             value = re.sub(rf"\b{re.escape(token)}\b", " ", value)
     sizes = parse_sizes(value)
     edition = parse_edition(raw_title)
-    name_value = SIZE_RE.sub(" ", value)
+    name_value = SIZE_RE.sub(" ", supplement_rules.name_text(value))
     tokens = [
         stem(token)
         for token in tokenise(name_value)

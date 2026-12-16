@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from product_intel import experiments, matching
+from product_intel import experiments, matching, supplement_rules
 from product_intel.matching import (
     CONFIDENCE_BARCODE_VERIFIED,
     RULE_SCORE,
@@ -522,6 +522,17 @@ def _guard_accept(
                     f"only ({', '.join(sorted(words))})"
                 ),
             )
+
+    if not equal_barcode and supplement_rules.strength_one_sided(
+        own_variant.get("title"), offer.get("title")
+    ):
+        return RuleOutcome(
+            "pending",
+            rule=RULE_REVIEW,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="review_variant_line_word",
+            note=f"{SYSTEM_PREFIX}{RULE_REVIEW}: only one side states the strength (mg, mcg or IU)",
+        )
 
     gap = _gap_pct(own_variant, offer)
     if gap is not None and abs(gap) > LARGE_GAP_PCT:

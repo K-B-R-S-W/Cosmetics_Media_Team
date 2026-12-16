@@ -1,0 +1,77 @@
+"""Supplement titles: strength is not pack size. Only for a company other than the original."""
+
+from __future__ import annotations
+
+import pytest
+
+from config import company_profile
+from product_intel import company_vocab, matching, matching_service, normalise
+
+
+@pytest.fixture
+def other(monkeypatch):
+    monkeypatch.setenv("COMPANY_KEY", "other-co")
+    monkeypatch.setattr(company_profile, "get_profile", lambda: {"name": "Other Co"})
+    monkeypatch.setattr(company_vocab, "store_tokens", lambda: frozenset())
+
+
+def _state(ours: str, theirs: str) -> str:
+    own = {"id": "a", "title": ours, "brand_key": "x", "effective_price_lkr": 5000}
+    offer = {"id": "b", "store_id": "s", "title": theirs, "brand_key": "x", "effective_price_lkr": 5200}
+    candidate = matching.build_candidate(own, offer)
+    if candidate is None:
+        return "none"
+    rows, _ = matching_service.apply_auto_rules_to_rows(
+        [candidate], own_variants_by_id={"a": own}, offers_by_id={"b": offer}
+    )
+    return rows[0]["state"]
+
+
+@pytest.mark.parametrize(
+    "ours,theirs",
+    [
+        ("Vitamin C 500mg 60 Tablets", "Vitamin C 1000mg 60 Tablets"),
+        ("Vitamin C 500mg 60 Tablets", "Vitamin C 500mg 120 Tablets"),
+        ("Vitamin D3 1000IU 60 Capsules", "Vitamin D3 5000 IU 60 Capsules"),
+        ("Biotin 10,000mcg 120 Softgels", "Biotin 5,000mcg 120 Softgels"),
+        ("Gold Standard Whey 2lb Chocolate", "Gold Standard Whey 5lb Chocolate"),
+        ("Gold Standard Whey 2lb Chocolate", "Gold Standard Whey 2lb Vanilla"),
+        ("Kids Omega 3 50 Gummies", "Kids Omega 3 100 Gummies"),
+        ("Marine Collagen 30 Sachets", "Marine Collagen 90 Sachets"),
+    ],
+)
+def test_different_products_are_never_offered_as_a_match(other, ours, theirs):
+    assert _state(ours, theirs) == "none"
+
+
+@pytest.mark.parametrize(
+    "ours,theirs",
+    [
+        ("Fish Oil 1000mg 400 Capsules", "Fish Oil 1000mg 400 Caps"),
+        ("Fish Oil 1000mg 400 Capsules", "Fish Oil 1,000 mg 400s"),
+        ("Super Collagen 250 Tablets", "Super Collagen 250 Tabs"),
+        ("Biotin 5000mcg 120 Softgels", "Biotin 5mg 120 Soft Gels"),
+    ],
+)
+def test_the_same_product_written_differently_is_confirmed(other, ours, theirs):
+    assert _state(ours, theirs) == "accepted"
+
+
+def test_strength_on_one_side_only_waits_for_a_person(other):
+    assert _state("Fish Oil 400 Capsules", "Fish Oil 1000mg 400 Capsules") != "accepted"
+
+
+def test_pack_size_is_the_count_and_not_the_strength(other):
+    assert [(s["value"], s["unit"]) for s in normalise.parse_sizes("Fish Oil 1000mg 400 Capsules")] == [(400.0, "count")]
+    assert [(s["value"], s["unit"]) for s in normalise.parse_sizes("Whey 2lb")] == [(907.0, "g")]
+
+
+@pytest.mark.parametrize("key", [None, "cosmetics"])
+def test_the_original_company_keeps_the_generic_size_handling(monkeypatch, key):
+    if key:
+        monkeypatch.setenv("COMPANY_KEY", key)
+    else:
+        monkeypatch.delenv("COMPANY_KEY", raising=False)
+    sizes = [(s["value"], s["unit"]) for s in normalise.parse_sizes("Fish Oil 1000mg 400 Capsules")]
+    assert sizes == [(1.0, "g"), (400.0, "count")]
+    assert normalise.parse_sizes("Whey 2lb") == []
