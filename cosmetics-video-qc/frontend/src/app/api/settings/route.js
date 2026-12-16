@@ -157,6 +157,31 @@ function updateEnvFile(filePath, updates) {
   } catch (_) {}
 }
 
+function isOriginalCompany() {
+  return BRAND.name === "Cosmetics.lk";
+}
+
+/**
+ * What a save merges onto: this company's saved rules. rules.json is only the starting
+ * point for the original company, and only until its first save.
+ */
+async function loadBaseRules(diskRules) {
+  let supabase;
+  try {
+    supabase = getServerSupabase();
+  } catch (_) {
+    return { rules: diskRules };
+  }
+  const { data, error } = await supabase
+    .from("settings")
+    .select("key, value")
+    .eq("key", "app_rules")
+    .maybeSingle();
+  if (error) return { error };
+  if (data?.value && typeof data.value === "object") return { rules: data.value };
+  return { rules: isOriginalCompany() ? diskRules : {} };
+}
+
 export async function GET() {
   try {
     let appRules = null;
@@ -186,18 +211,20 @@ export async function GET() {
     } catch (_) {}
 
     const env = parseEnv(envPath);
-    const rules = appRules || diskRules;
+    // rules.json and the built-in wording belong to the original company only.
+    const rules = appRules || (isOriginalCompany() ? diskRules : {});
+    const original = isOriginalCompany();
 
     const brand = rules.brand || {
       prohibitedClaims:
         rules.brand_rules?.prohibited_claims ||
-        "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure",
+        (original ? "cure, permanent cure, 100% cure cystic acne, clinical medicine, instant overnight cure" : ""),
       mandatoryCta:
         rules.brand_rules?.mandatory_cta ||
         `Shop at ${BRAND.domain}, Link in bio, Available in all stores`,
       transformationDisclaimer:
         rules.brand_rules?.transformation_disclaimer ||
-        "Individual results may vary. For external cosmetic use only.",
+        (original ? "Individual results may vary. For external cosmetic use only." : ""),
     };
 
     const platforms = rules.platforms || {
@@ -280,16 +307,20 @@ export async function POST(request) {
       }
     } catch (_) {}
 
+    const base = await loadBaseRules(diskRules);
+    if (base.error) return internalError(base.error, { route: "settings POST read" });
+    const baseRules = base.rules;
+
     // A partial POST must never blank out sections it did not include.
-    const fullRulesObject = { ...diskRules };
+    const fullRulesObject = { ...baseRules };
     if (sections.brand !== undefined) {
-      fullRulesObject.brand = { ...(diskRules.brand || {}), ...sections.brand };
+      fullRulesObject.brand = { ...(baseRules.brand || {}), ...sections.brand };
     }
     if (sections.platforms !== undefined) {
-      fullRulesObject.platforms = { ...(diskRules.platforms || {}), ...sections.platforms };
+      fullRulesObject.platforms = { ...(baseRules.platforms || {}), ...sections.platforms };
     }
     if (sections.cost !== undefined) {
-      fullRulesObject.cost = { ...(diskRules.cost || {}), ...sections.cost };
+      fullRulesObject.cost = { ...(baseRules.cost || {}), ...sections.cost };
     }
 
     if (sections.brand !== undefined) {
@@ -323,7 +354,7 @@ export async function POST(request) {
 
     let envUpdates = {};
     if (sections.cost !== undefined) {
-      const previousGuardrails = diskRules.budget_guardrails || {};
+      const previousGuardrails = baseRules.budget_guardrails || {};
       const cost = fullRulesObject.cost || {};
       fullRulesObject.budget_guardrails = {
         daily_spend_cap:
