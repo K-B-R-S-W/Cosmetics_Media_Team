@@ -596,7 +596,19 @@ export default function SettingsPage() {
   };
 
   const updateOwnBrand = (idx, patch) => {
-    setOwnBrands((prev) => prev.map((row, index) => (index === idx ? { ...row, ...patch } : row)));
+    setOwnBrands((prev) => prev.map((row, index) => {
+      if (index !== idx) return row;
+      const merged = { ...row, ...patch };
+      // Same rule as the competitor rows: an emptied field is an explicit removal.
+      const field = Object.keys(patch).find((key) => key === "website_domain" || LINK_FIELD_PLATFORMS[key]);
+      if (field) {
+        const cleared = new Set(merged.cleared || []);
+        if (String(merged[field] ?? "").trim()) cleared.delete(field);
+        else cleared.add(field);
+        merged.cleared = [...cleared];
+      }
+      return merged;
+    }));
   };
 
   const saveOwnBrands = async () => {

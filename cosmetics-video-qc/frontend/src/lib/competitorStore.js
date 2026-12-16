@@ -386,25 +386,25 @@ export function isRemovedRow(row) {
   return String(row?.platform || "").startsWith(REMOVED_PREFIX);
 }
 
-async function retireRows(supabase, name, platform) {
+async function retireRows(supabase, name, platform, isOwn) {
   const { error } = await supabase
     .from(COMPETITOR_TABLE)
     .update({ platform: `${REMOVED_PREFIX}${platform}`, is_active: false, website_domain: null })
     .eq("name", name)
     .eq("platform", platform)
-    .eq("is_own", false);
+    .eq("is_own", isOwn);
   if (error) throw new Error(`Failed to remove the ${platform} link: ${error.message}`);
 }
 
 /** A link added back takes its old row (and that row's history) instead of a new one. */
-export async function restoreRemovedRows(supabase, records) {
+export async function restoreRemovedRows(supabase, records, { isOwn = false } = {}) {
   for (const record of records || []) {
     const { error } = await supabase
       .from(COMPETITOR_TABLE)
       .update({ platform: record.platform })
       .eq("platform", `${REMOVED_PREFIX}${record.platform}`)
       .eq("handle", record.handle)
-      .eq("is_own", false);
+      .eq("is_own", isOwn);
     if (error) throw new Error(`Failed to restore a removed link: ${error.message}`);
   }
 }
@@ -415,26 +415,26 @@ export async function restoreRemovedRows(supabase, records) {
  * Call after the upsert, and only for entries that wrote at least one row, so a brand is
  * never left with no row at all.
  */
-export async function applyClearedFields(supabase, competitors) {
+export async function applyClearedFields(supabase, competitors, { isOwn = false } = {}) {
   for (const entry of Array.isArray(competitors) ? competitors : []) {
     const name = String(entry?.name ?? "").trim();
     if (!name) continue;
-    const built = buildCompetitorRecords([entry]);
+    const built = buildCompetitorRecords([entry], { isOwn });
     if (!built.records.length) continue;
     const cleared = new Set(Array.isArray(entry.cleared) ? entry.cleared : []);
     for (const [platform, field] of Object.entries(PLATFORM_LINK_FIELDS)) {
       if (cleared.has(field) && !String(entry[field] ?? "").trim()) {
-        await retireRows(supabase, name, platform);
+        await retireRows(supabase, name, platform, isOwn);
       }
     }
     const hasLink = built.records.some((record) => record.platform !== WEBSITE_PLATFORM);
-    if (hasLink) await retireRows(supabase, name, WEBSITE_PLATFORM);
+    if (hasLink && !isOwn) await retireRows(supabase, name, WEBSITE_PLATFORM, false);
     if (cleared.has("website_domain") && !String(entry.website_domain ?? "").trim()) {
       const { error } = await supabase
         .from(COMPETITOR_TABLE)
         .update({ website_domain: null })
         .eq("name", name)
-        .eq("is_own", false);
+        .eq("is_own", isOwn);
       if (error) throw new Error(`Failed to remove the website: ${error.message}`);
     }
     // Retired rows still take part in the most-restrictive switch rule, so they follow.
@@ -446,7 +446,7 @@ export async function applyClearedFields(supabase, competitors) {
         .from(COMPETITOR_TABLE)
         .update(switches)
         .eq("name", name)
-        .eq("is_own", false)
+        .eq("is_own", isOwn)
         .like("platform", `${REMOVED_PREFIX}%`);
       if (error && !isMissingSwitchColumn(error)) throw new Error(error.message);
     }

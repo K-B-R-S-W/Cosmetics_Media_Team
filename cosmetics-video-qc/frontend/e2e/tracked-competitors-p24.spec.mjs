@@ -28,8 +28,8 @@ const brand = (overrides = {}) => ({
   ...overrides,
 });
 
-async function openSettings(page, initial = [brand()]) {
-  const state = { brands: initial.map((row) => ({ ...row })), posts: [], seq: 0 };
+async function openSettings(page, initial = [brand()], own = []) {
+  const state = { brands: initial.map((row) => ({ ...row })), posts: [], ownPosts: [], seq: 0 };
   await page.route(/\/api\/settings$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(SETTINGS) }));
   await page.route(/\/api\/settings\/costs(\?.*)?$/, (route) =>
@@ -38,7 +38,11 @@ async function openSettings(page, initial = [brand()]) {
     const request = route.request();
     const url = new URL(request.url());
     if (url.searchParams.get("scope") === "own") {
-      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(own) });
+    }
+    if (request.method() === "POST" && request.postDataJSON()?.scope === "own") {
+      state.ownPosts.push(request.postDataJSON());
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, scope: "own" }) });
     }
     if (request.method() === "POST") {
       const body = request.postDataJSON();
@@ -152,6 +156,13 @@ test.describe("P24 Tracked Competitors", () => {
     await page.getByLabel("Janet Instagram link").fill("https://www.instagram.com/janet.other");
     await expect.poll(() => state.posts.length).toBeGreaterThan(0);
     expect(state.posts.at(-1)[0].cleared ?? []).toEqual([]);
+  });
+
+  test("clearing a link on Our brands sends it as an explicit removal", async ({ page }) => {
+    const state = await openSettings(page, [brand()], [brand({ id: "own-1", name: "Ours", is_own: true })]);
+    await page.getByLabel("Own brand 1 Facebook link").fill("");
+    await page.getByRole("button", { name: "Save our brands" }).click();
+    await expect.poll(() => state.ownPosts.at(-1)?.competitors?.[0]?.cleared).toEqual(["facebook_url"]);
   });
 
   test("an existing name is refused and the existing row is focused", async ({ page }) => {

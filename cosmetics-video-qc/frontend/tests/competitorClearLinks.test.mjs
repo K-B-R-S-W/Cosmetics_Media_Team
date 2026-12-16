@@ -113,3 +113,35 @@ test("retired rows follow the brand switches", async () => {
   await applyClearedFields(db, [entry({ facebook_url: "", show_ads: true })]);
   assert.equal(db.rows[1].show_ads, true);
 });
+
+test("our brands: a cleared link stays gone, and its row is kept", async () => {
+  const db = fakeDb([row("a", "instagram", IG, { is_own: true }), row("b", "facebook", FB, { is_own: true })]);
+  await applyClearedFields(db, [entry({ facebook_url: "", cleared: ["facebook_url"] })], { isOwn: true });
+  assert.equal(db.rows.length, 2);
+  assert.equal(db.rows[1].platform, "removed:facebook");
+  const [view] = buildBrandViews(db.rows, { isOwn: true });
+  assert.equal(view.facebook_url, "");
+  assert.equal(view.instagram_handle, IG);
+});
+
+test("our brands: a cleared website stays cleared", async () => {
+  const db = fakeDb([row("a", "instagram", IG, { is_own: true })]);
+  await applyClearedFields(db, [entry({ facebook_url: "", website_domain: "", cleared: ["website_domain"] })], { isOwn: true });
+  assert.equal(db.rows[0].website_domain, null);
+});
+
+test("a clear in one block never touches a same-named brand in the other", async () => {
+  const rows = () => [row("a", "facebook", FB), row("b", "facebook", `${FB}.ours`, { is_own: true })];
+  const own = fakeDb(rows());
+  await applyClearedFields(own, [entry({ facebook_url: "", cleared: ["facebook_url"] })], { isOwn: true });
+  assert.deepEqual(own.rows.map((r) => r.platform), ["facebook", "removed:facebook"]);
+  const tracked = fakeDb(rows());
+  await applyClearedFields(tracked, [entry({ facebook_url: "", cleared: ["facebook_url"] })]);
+  assert.deepEqual(tracked.rows.map((r) => r.platform), ["removed:facebook", "facebook"]);
+});
+
+test("our brands: the same link added back reuses its old row", async () => {
+  const db = fakeDb([row("b", "removed:facebook", FB, { is_own: true, is_active: false })]);
+  await restoreRemovedRows(db, [{ platform: "facebook", handle: FB }], { isOwn: true });
+  assert.equal(db.rows[0].platform, "facebook");
+});

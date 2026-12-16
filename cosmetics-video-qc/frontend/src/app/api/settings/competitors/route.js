@@ -150,7 +150,7 @@ export async function POST(request) {
       }
     }
 
-    if (scope === "tracked") await restoreRemovedRows(supabase, built.records);
+    await restoreRemovedRows(supabase, built.records, { isOwn: scope === "own" });
 
     // P33: never resurrect a superseded inactive duplicate through a stale save.
     const names = [...new Set(built.records.map((record) => record.name))];
@@ -196,7 +196,7 @@ export async function POST(request) {
     const store = createSupabaseCompetitorStore(supabase);
     const result = await store.save(competitors, { isOwn: scope === "own", inactiveKeys });
 
-    if (scope === "tracked") await applyClearedFields(supabase, competitors);
+    await applyClearedFields(supabase, competitors, { isOwn: scope === "own" });
 
     let syncedEnv = false;
     if (scope !== "own" && !process.env.VERCEL) {
