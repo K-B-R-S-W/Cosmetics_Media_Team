@@ -107,3 +107,25 @@ def test_prefix_guess_needs_enough_urls_and_a_clear_majority():
     langs = [f"https://a.lk/en/item/{i}" for i in range(4)]
     assert guess_product_prefix(langs, "a.lk")[0] == "item"
     assert guess_product_prefix([f"https://other.lk/p/{i}" for i in range(5)], "a.lk")[0] is None
+
+
+def test_products_published_under_shop_are_found_despite_an_image_sitemap():
+    urls = [f"https://factory.lk/shop/whey-{i}/" for i in range(20)] + [
+        f"https://factory.lk/wp-content/uploads/2026/whey-{i}.png" for i in range(60)
+    ]
+    assert guess_product_prefix(urls, "factory.lk")[0] == "shop"
+
+
+def test_shop_does_not_beat_a_real_product_prefix():
+    urls = [f"https://a.lk/shop/list-{i}" for i in range(30)] + [f"https://a.lk/product/p-{i}" for i in range(5)]
+    assert guess_product_prefix(urls, "a.lk")[0] == "product"
+
+
+def test_a_front_controller_is_not_a_product_prefix():
+    urls = [f"https://old.lk/index.php/page-{i}.html" for i in range(40)]
+    assert guess_product_prefix(urls, "old.lk")[0] is None
+
+
+def test_upload_folders_alone_are_not_a_product_prefix():
+    urls = [f"https://a.lk/wp-content/uploads/file-{i}" for i in range(40)]
+    assert guess_product_prefix(urls, "a.lk")[0] is None

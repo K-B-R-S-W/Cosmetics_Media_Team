@@ -35,6 +35,13 @@ ROUTE_WOO = "woo_store_api"
 ROUTE_CUSTOM = "custom_generic"
 
 LANGUAGE_PREFIXES = {"en", "si", "ta"}
+# Never a product path: theme/upload folders (an image sitemap is full of them) and a
+# front controller, under which product and category pages share the same shape.
+NEVER_PRODUCT_PREFIXES = {"wp-content", "wp-includes", "wp-json", "cdn-cgi", "uploads", "index.php"}
+# Usually a listing page, but some WooCommerce sites publish every product under it.
+# Used only when no other prefix qualifies.
+FALLBACK_PREFIX = "shop"
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".avif"}
 MIN_PREFIX_URLS = 3
 # A prefix has to account for at least this share of the candidate product URLs.
 MIN_PREFIX_SHARE = 0.5
@@ -138,6 +145,7 @@ def guess_product_prefix(urls: list[str], domain: str) -> tuple[str | None, int,
     host = domain.lower().lstrip(".")
     counts: Counter[str] = Counter()
     candidates = 0
+    fallback = 0
     for url in urls:
         parts = urlsplit(str(url or "").strip())
         netloc = parts.netloc.lower()
@@ -151,10 +159,18 @@ def guess_product_prefix(urls: list[str], domain: str) -> tuple[str | None, int,
         if len(segments) < 2:
             continue
         first = segments[0].lower()
+        if first in NEVER_PRODUCT_PREFIXES or parts.path.lower().endswith(tuple(ASSET_EXTENSIONS | IMAGE_EXTENSIONS)):
+            continue
+        if first == FALLBACK_PREFIX:
+            fallback += 1
+            continue
         if first in NON_PRODUCT_PREFIXES or ("." in first and "." + first.rsplit(".", 1)[-1] in ASSET_EXTENSIONS):
             continue
         candidates += 1
         counts[first] += 1
+    best = counts.most_common(1)[0][1] if counts else 0
+    if fallback >= MIN_PREFIX_URLS and best < MIN_PREFIX_URLS and fallback >= (candidates + fallback) * MIN_PREFIX_SHARE:
+        return FALLBACK_PREFIX, fallback, candidates + fallback
     if not counts:
         return None, 0, candidates
     prefix, used = counts.most_common(1)[0]
