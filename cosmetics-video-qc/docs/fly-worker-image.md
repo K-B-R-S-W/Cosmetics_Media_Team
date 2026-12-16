@@ -276,12 +276,15 @@ fly machine run registry.fly.io/<fly-app>:worker \
   --region <region> \
   --name media-worker \
   --restart no \
+  --metadata fly_process_group=worker \
   --vm-size performance-2x \
   --vm-memory 4096 \
   --env WORKER_IDLE_EXIT_SEC=60
 ```
 
 The start command comes from the image (`CMD ["python", "-m", "worker.runner"]` in `Dockerfile.worker`). Do not pass `--entrypoint`: Fly would append the image CMD to it and the worker exits with `unrecognized arguments: python -m worker.runner`.
+
+`--metadata fly_process_group=worker` is required: `scripts/ci/deploy_worker.sh` finds the Machine by that label and exits with code 3 without it.
 
 `--vm-size performance-2x --vm-memory 4096` is the owner's decision (2
 performance CPUs, 4 GB), **decided, pending: applied by the owner after all
