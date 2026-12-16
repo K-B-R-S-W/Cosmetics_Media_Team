@@ -166,3 +166,44 @@ def test_unreadable_profile_for_another_company_is_still_not_the_original(monkey
     company_profile.clear_cache()
     assert company_profile.get_profile() == {"name": "Acme Vitamins"}
     company_profile.clear_cache()
+
+
+def test_own_account_label(monkeypatch):
+    from scrapers import own_account
+
+    _use(monkeypatch, None)
+    assert own_account.own_account_label() == "cosmetics.lk"
+    _use(monkeypatch, PROFILE)
+    assert own_account.own_account_label() == "acme.example"
+
+
+def test_legacy_scheduler_has_no_jobs_for_another_company(monkeypatch):
+    from scrapers import scheduler
+
+    monkeypatch.delenv("SCRAPER_JOBS", raising=False)
+    _use(monkeypatch, None)
+    assert scheduler.get_jobs() == scheduler.DEFAULT_JOBS
+    _use(monkeypatch, PROFILE)
+    assert scheduler.get_jobs() == []
+
+
+def test_report_pdf_picks_the_own_row_by_company(monkeypatch):
+    from export import competitor_report_pdf as pdf
+
+    _use(monkeypatch, None)
+    assert pdf._is_own_brand({"name": "Cosmetics.lk"})
+    assert pdf._market_label() == "Sri Lanka cosmetics market"
+    _use(monkeypatch, PROFILE)
+    assert not pdf._is_own_brand({"name": "Cosmetics.lk"})
+    assert pdf._is_own_brand({"name": "Acme Vitamins"})
+    assert pdf._is_own_brand({"name": "anything", "is_own": True})
+    assert pdf._market_label() == "Sri Lanka dietary supplement market"
+
+
+def test_tiktok_sweep_has_the_beauty_filter_only_for_the_original_company(monkeypatch):
+    from competitors import tiktok_ads
+
+    _use(monkeypatch, None)
+    assert all(row["industries"] == [tiktok_ads.BEAUTY_INDUSTRY_ID] for row in tiktok_ads.sweep_inputs())
+    _use(monkeypatch, PROFILE)
+    assert all("industries" not in row for row in tiktok_ads.sweep_inputs())

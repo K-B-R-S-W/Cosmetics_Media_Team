@@ -7,6 +7,17 @@ from scrapers.config import get_own_account_handle
 
 OWN_ACCOUNT_LABEL = "cosmetics.lk"
 
+
+def own_account_label() -> str:
+    """This company's own label. ``OWN_ACCOUNT_LABEL`` belongs to the original company only."""
+    from config.company_profile import get_profile
+
+    profile = get_profile()
+    if profile is None:
+        return OWN_ACCOUNT_LABEL
+    websites = profile.get("websites") or []
+    return str((websites[0] if websites else profile.get("name")) or "").strip().lower()
+
 def _normalize_hashtags(raw):
     if isinstance(raw, list):
         return raw
@@ -78,7 +89,7 @@ def _write_own_snapshot(scraper_run_id: str, platform: str, posts: list[dict], p
             "id": str(uuid.uuid4()),
             "scraper_run_id": scraper_run_id,
             "platform": platform,
-            "competitor_name": OWN_ACCOUNT_LABEL,
+            "competitor_name": own_account_label(),
             "followers_count": followers,
             "following_count": (profile_stats or {}).get("following_count"),
             "post_count": (profile_stats or {}).get("post_count"),

@@ -43,6 +43,10 @@ def get_jobs() -> list[dict]:
             return json.loads(raw)
         except json.JSONDecodeError:
             print("  [Scheduler] Invalid SCRAPER_JOBS JSON - using DEFAULT_JOBS")
+    from config.company_profile import get_profile
+
+    if get_profile() is not None:
+        return []  # DEFAULT_JOBS are the original company's searches
     return DEFAULT_JOBS
 
 

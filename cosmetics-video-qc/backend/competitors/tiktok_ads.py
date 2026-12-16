@@ -122,12 +122,16 @@ def estimated_run_cost(max_items: int = MAX_ITEMS_PER_RUN) -> float:
 
 def sweep_inputs(max_items: int = MAX_ITEMS_PER_RUN) -> list[dict]:
     """The three ranked lists the WIDE sweep runs (reach, likes, CTR) — off by default."""
+    from config.company_profile import get_profile
+
+    # The Beauty & Personal Care filter is the original company's market.
+    industries = {"industries": [BEAUTY_INDUSTRY_ID]} if get_profile() is None else {}
     return [
         {
             "country": COUNTRY,
             "period": SEARCH_FIRST_PERIOD,
             "sortBy": sort,
-            "industries": [BEAUTY_INDUSTRY_ID],
+            **industries,
             "objective": "all",
             "maxItems": int(max_items),
             "includeDetails": True,
