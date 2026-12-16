@@ -95,56 +95,33 @@ test("the API rejects a scrape window that is not 7, 14 or 30", async ({ page })
   expect(body.error).toContain("7, 14 or 30");
 });
 
-test("the analyzer starting note appears after 10 seconds only when the flag is on", async ({ page }) => {
+test("a queued analysis shows no starting note and no step counter", async ({ page }) => {
   const errors = watchErrors(page);
   await page.clock.install({ time: new Date(NOW) });
   await installAnalyzerMocks(page, true);
   await page.goto("/analyzer");
   await expect(page.getByText(/Active Analysis in Progress/)).toBeVisible();
-  await expect(page.getByTestId("starting-note")).toHaveCount(0);
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("starting-note")).toContainText(
-    "Starting the analyzer… this can take up to a minute.",
-  );
-  await shotAtAllViewports(page, "on-demand", "analyzer-starting-note", async () => {
-    await page.getByTestId("starting-note").scrollIntoViewIfNeeded();
+  await expect(page.getByText(/Starting the analyzer/)).toHaveCount(0);
+  await expect(page.getByText(/step \d+ of \d+/)).toHaveCount(0);
+  await shotAtAllViewports(page, "on-demand", "analyzer-queued", async () => {
+    await page.getByTestId("analysis-progress-panel").scrollIntoViewIfNeeded();
   });
   await assertNoErrors(errors);
 });
 
-test("the analyzer shows no starting note when the flag is off", async ({ page }) => {
-  await page.clock.install({ time: new Date(NOW) });
-  await installAnalyzerMocks(page, false);
-  await page.goto("/analyzer");
-  await expect(page.getByText(/Active Analysis in Progress/)).toBeVisible();
-  await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("starting-note")).toHaveCount(0);
-});
-
-test("the competitor starting note appears after 10 seconds only when the flag is on", async ({ page }) => {
+test("a queued competitor scan shows its normal waiting text and no starting note", async ({ page }) => {
   const errors = watchErrors(page);
   await page.clock.install({ time: new Date(NOW) });
   await installApiMocks(page, { posts: competitorPosts(true, true) });
   await page.goto("/competitors");
   await expect(page.getByText("QUEUED", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("starting-note")).toHaveCount(0);
   await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("starting-note")).toContainText(
-    "Starting the analyzer… this can take up to a minute.",
-  );
-  await shotAtAllViewports(page, "on-demand", "competitor-starting-note", async () => {
-    await page.getByTestId("starting-note").scrollIntoViewIfNeeded();
+  await expect(page.getByText(/Starting the analyzer/)).toHaveCount(0);
+  await shotAtAllViewports(page, "on-demand", "competitor-queued", async () => {
+    await page.getByTestId("competitor-scan-progress").scrollIntoViewIfNeeded();
   });
   await assertNoErrors(errors);
-});
-
-test("the competitor shows no starting note when the flag is off", async ({ page }) => {
-  await page.clock.install({ time: new Date(NOW) });
-  await installApiMocks(page, { posts: competitorPosts(false, true) });
-  await page.goto("/competitors");
-  await expect(page.getByText("QUEUED", { exact: true })).toBeVisible();
-  await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("starting-note")).toHaveCount(0);
 });
 
 test("an upload still succeeds when the wake hook fails", async ({ page }) => {
@@ -198,6 +175,5 @@ test("an upload still succeeds when the wake hook fails", async ({ page }) => {
   await expect(page.getByText("Selected: clip.mp4")).toBeVisible();
   await page.getByRole("button", { name: /Run Deep Analysis/ }).click();
   await expect(page.getByText(/Active Analysis in Progress/)).toBeVisible();
-  await page.clock.fastForward(10_500);
-  await expect(page.getByTestId("starting-note")).toBeVisible();
+  await expect(page.getByText(/Starting the analyzer/)).toHaveCount(0);
 });

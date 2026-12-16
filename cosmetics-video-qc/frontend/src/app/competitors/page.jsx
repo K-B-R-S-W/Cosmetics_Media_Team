@@ -36,7 +36,6 @@ import { dismissKeyFor } from "@/lib/bannerDismissal";
 import { handleUnauthorized } from "@/lib/sessionFetch";
 import AdMediaTile from "./AdMediaTile";
 import AdRail from "./AdRail";
-import StartingNote from "../components/StartingNote";
 import PageStatus from "../components/PageStatus";
 import CompetitorPicker from "./CompetitorPicker";
 import ScheduleDialog from "./ScheduleDialog";
@@ -102,7 +101,6 @@ export default function CompetitorIntelligencePage() {
     status: "STANDBY",
     postsIngested: 0,
   });
-  const [onDemandWorker, setOnDemandWorker] = useState(false);
   const [queuedSince, setQueuedSince] = useState(null);
   // P6/V5: the real schedule comes from the settings row, not backend/.env.
   const [schedule, setSchedule] = useState(() => scheduleStatus(null));
@@ -166,7 +164,6 @@ export default function CompetitorIntelligencePage() {
   const [checkError, setCheckError] = useState(false);
   const [checkCooldown, setCheckCooldown] = useState(false);
   const [checkWakeFailed, setCheckWakeFailed] = useState(false);
-  const [checkQueuedSince, setCheckQueuedSince] = useState(null);
   const [checkStopDialogOpen, setCheckStopDialogOpen] = useState(false);
   const [checkStopBusy, setCheckStopBusy] = useState(false);
   const [checkStopError, setCheckStopError] = useState(null);
@@ -405,7 +402,6 @@ export default function CompetitorIntelligencePage() {
         status: data.status || "STANDBY",
         postsIngested: data.postsIngested || 0,
       }));
-      setOnDemandWorker(Boolean(data.onDemandWorker));
       setQueuedSince((current) => (
         (data.status || "STANDBY") === "QUEUED"
           ? (data.scan?.startedAt || current || new Date().toISOString())
@@ -737,7 +733,6 @@ export default function CompetitorIntelligencePage() {
     setCheckCooldown(false);
     setCheckWakeFailed(false);
     setCheckMessage("Starting the worker…");
-    setCheckQueuedSince(Date.now());
     setCheckStopMessage(null);
     setCheckStopError(null);
     try {
@@ -1110,17 +1105,9 @@ export default function CompetitorIntelligencePage() {
                     workerStalled: Boolean(scan?.workerStalled),
                   }
               }
-              onDemandWorker={onDemandWorker}
-              queuedSince={queuedSince}
               stopMessage={stopMessage}
             />
-          ) : (
-            <StartingNote
-              enabled={onDemandWorker}
-              queued={scraperStatus.status === "QUEUED"}
-              since={queuedSince}
-            />
-          )}
+          ) : null}
 
           {!scanActive && <ScanOutcomeCardCompetitors scan={scan} />}
 
@@ -1533,8 +1520,6 @@ export default function CompetitorIntelligencePage() {
           {!checkError && checkRun && ["queued", "running"].includes(String(checkRun.status || "").toLowerCase()) ? (
             <CheckRunProgressCard
               run={checkRun}
-              onDemandWorker={onDemandWorker}
-              queuedSince={checkQueuedSince}
               onRequestStop={openStopCheckDialog}
               stopDisabled={checkStopBusy}
               stopMessage={checkStopMessage}
