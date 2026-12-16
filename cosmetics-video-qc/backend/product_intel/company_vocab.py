@@ -86,6 +86,11 @@ def tokens_for_domains(domains: Iterable[Any]) -> frozenset[str]:
     return frozenset(tokens)
 
 
+def shop_only_tokens(domains: Iterable[Any]) -> frozenset[str]:
+    """Store-name tokens, minus the company's own brands: a shop may be named after a brand."""
+    return tokens_for_domains(domains) - {key for key, _label in company_brands()}
+
+
 def store_tokens() -> frozenset[str]:
     """Compact names of THIS company's stores, which are shops and never brands."""
     global _store_cache
@@ -96,7 +101,7 @@ def store_tokens() -> frozenset[str]:
         from db.client import get_db
 
         rows = get_db().table("product_intel_stores").select("domain").execute().data or []
-        tokens = tokens_for_domains(row.get("domain") for row in rows)
+        tokens = shop_only_tokens(row.get("domain") for row in rows)
     except Exception as exc:  # noqa: BLE001 - keep the last good answer
         logger.warning("store names could not be read (%s)", type(exc).__name__)
         return _store_cache[1] if _store_cache else frozenset()

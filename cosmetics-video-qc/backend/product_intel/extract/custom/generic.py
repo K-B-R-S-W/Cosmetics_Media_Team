@@ -9,6 +9,7 @@ exist in ``custom/base.py``; this module only chooses between them per page.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Callable, Iterable
 
 from product_intel.extract.custom.base import (
@@ -18,13 +19,27 @@ from product_intel.extract.custom.base import (
     read_tracked_urls,
 )
 from product_intel.models import ExtractionResult, StoreConfig
+from product_intel.normalise import slugify
 from product_intel.polite_http import PoliteHttp
 from product_intel.sitemap import rules_for_store
+
+
+def _distinct(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Some sites give every flavour of a product the same SKU; the title tells them apart."""
+    keys = Counter((o.get("external_product_id"), o.get("variant_key")) for o in offers)
+    out: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for offer in offers:
+        key = (offer.get("external_product_id"), offer.get("variant_key"))
+        if keys[key] > 1:
+            offer = {**offer, "variant_key": slugify(offer.get("title"))}
+        out.setdefault((offer.get("external_product_id"), offer.get("variant_key")), offer)
+    return list(out.values())
 
 
 def parse_auto(html: str, url: str, store: StoreConfig) -> tuple[list[dict[str, Any]], bool]:
     """JSON-LD first; the visible price only when JSON-LD gave no priced offer."""
     offers, priced = parse_jsonld_page(html, url, store)
+    offers = _distinct(offers)
     if offers and priced:
         return offers, True
     visible, visible_priced = parse_visible_page(html, url, store)

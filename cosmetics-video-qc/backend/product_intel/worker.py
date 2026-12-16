@@ -23,6 +23,8 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from db.client import get_db
+from product_intel import company_vocab
+from product_intel import store_scope
 from product_intel import (
     apify_fallback,
     brightdata_fallback,
@@ -833,6 +835,12 @@ def _resolve_brand(
     """
     direct = brand_key(row.get("brand_raw") or row.get("brand_key"))
     if direct:
+        if known_brands and company_vocab.other_company():
+            # A store with no brand field gives the first word of the title, so
+            # "Nature's Way Fish Oil" arrives as "natures". Complete it to the known brand.
+            found = brand_from_title(row.get("title"), known_brands)
+            if found and found[0] != direct and str(found[0]).startswith(direct):
+                return found[0]
         return direct
     if known_brands:
         found = brand_from_title(row.get("title"), known_brands)
@@ -1195,7 +1203,9 @@ def _persist_competitor_catalogue(
         progress.update(phase="matching", records_read=len(offer_result["rows"]))
     started = time.perf_counter()
     cpu_started = time.process_time()
-    own_variants = repo.list_own_variants(db=db)
+    own_variants = store_scope.own_variants_for_store(
+        repo.list_own_variants(db=db), store_row.get("domain"), db=db
+    )
     offers = repo.list_offers_for_store(store_id, db=db)
     timings["match_prepare_sec"] = round(time.perf_counter() - started, 3)
     timings["match_prepare_cpu_sec"] = round(time.process_time() - cpu_started, 3)

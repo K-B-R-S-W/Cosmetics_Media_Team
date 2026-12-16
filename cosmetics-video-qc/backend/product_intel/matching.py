@@ -29,6 +29,7 @@ import json
 import re
 from typing import Any, Iterable
 
+from product_intel import supplement_rules
 from product_intel import experiments
 from product_intel.normalise import (
     brand_key,
@@ -1460,6 +1461,7 @@ def build_candidate(ours: dict[str, Any], theirs: dict[str, Any]) -> dict[str, A
         or form_conflict
         or size_state is False
         or numbers_conflict(number_state)
+        or supplement_rules.strength_conflict(_title(ours), _title(theirs))
     ):
         return None
 
