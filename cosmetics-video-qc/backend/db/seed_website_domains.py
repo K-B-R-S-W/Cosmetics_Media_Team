@@ -15,6 +15,7 @@ import sys
 
 from db.client import get_db
 from db.manage_competitors import collect_competitors, save_competitors
+from db.seed import other_company_owner
 
 # The confirmed list (P5 STEP 1). Spa Ceylon and watsan.lk carry their alternates too.
 SEEDS = {
@@ -64,7 +65,11 @@ def main(argv=None) -> int:
     parser.add_argument("--apply", action="store_true", help="Write the seeds (default: dry run)")
     args = parser.parse_args(argv)
 
-    db = get_db()  # noqa: F841 - proves the connection before the dry run
+    db = get_db()
+    owner = other_company_owner(db)
+    if owner:
+        print(f"Refusing: these websites belong to Cosmetics' competitors and this is '{owner}'.")
+        return 1
     current = collect_competitors(include_id=False)
     entries, filled, missing = plan(current)
 
