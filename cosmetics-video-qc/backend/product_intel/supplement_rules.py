@@ -103,3 +103,23 @@ def one_sided_ingredients(ours: Any, theirs: Any) -> list[str]:
     left = {m.lower() for m in _INGREDIENT_RE.findall(str(ours or ""))}
     right = {m.lower() for m in _INGREDIENT_RE.findall(str(theirs or ""))}
     return sorted(left ^ right)
+
+
+_TABLET_RE = re.compile(r"(?<![a-z])(?:tablets?|tabs?|caplets?)(?![a-z])", re.I)
+_CAPSULE_RE = re.compile(r"(?<![a-z])(?:v?caps(?:ules?)?|capsules?|soft\s*gels?|gel\s*caps?)(?![a-z])", re.I)
+
+
+def form_disagrees(ours: Any, theirs: Any) -> bool:
+    """One title says tablets and the other says capsules."""
+    if not active():
+        return False
+
+    def form(title: Any) -> str | None:
+        tablet = bool(_TABLET_RE.search(str(title or "")))
+        capsule = bool(_CAPSULE_RE.search(str(title or "")))
+        if tablet == capsule:
+            return None
+        return "tablet" if tablet else "capsule"
+
+    left, right = form(ours), form(theirs)
+    return left is not None and right is not None and left != right

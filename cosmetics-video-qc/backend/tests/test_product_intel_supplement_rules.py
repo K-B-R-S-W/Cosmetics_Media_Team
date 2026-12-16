@@ -128,3 +128,17 @@ def test_a_first_word_brand_is_completed_to_the_known_brand(other, raw, title, e
         [{"brand_key": key} for key in ["naturesway", "naturesbounty", "healthycare", "swisse"] for _ in range(5)]
     )
     assert _resolve_brand({"brand_raw": raw, "title": title}, known) == expected
+
+
+def test_tablets_against_capsules_waits_for_a_person(other):
+    assert _state("Ashwagandha 60 Tablets", "Ashwagandha 60 Caps") != "accepted"
+
+
+def test_a_shop_named_after_a_brand_does_not_hide_that_brand(other, monkeypatch):
+    monkeypatch.setattr(
+        company_profile, "get_profile",
+        lambda: {"name": "Other Co", "brand_catalog": ["Healthy Care", "Swisse"]},
+    )
+    tokens = company_vocab.shop_only_tokens(["healthycare.lk", "libertystore.lk"])
+    assert "healthycare" not in tokens
+    assert "libertystore" in tokens

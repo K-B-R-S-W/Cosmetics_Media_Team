@@ -550,6 +550,17 @@ def _guard_accept(
                 ),
             )
 
+    if not equal_barcode and supplement_rules.form_disagrees(
+        own_variant.get("title"), offer.get("title")
+    ):
+        return RuleOutcome(
+            "pending",
+            rule=RULE_REVIEW,
+            reason=_legacy_reason("ambiguous_name"),
+            detail="review_variant_line_word",
+            note=f"{SYSTEM_PREFIX}{RULE_REVIEW}: one side says tablets and the other capsules",
+        )
+
     gap = _gap_pct(own_variant, offer)
     if gap is not None and abs(gap) > LARGE_GAP_PCT:
         if not equal_barcode:
