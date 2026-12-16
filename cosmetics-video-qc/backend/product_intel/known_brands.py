@@ -17,9 +17,10 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
+from product_intel import company_vocab
 from product_intel.normalise import (
-    STORE_BRAND_TOKENS,
     brand_key,
+    brand_tables,
     normalise_text,
 )
 from product_intel.priority_brands import PRIORITY_BRANDS, label_for
@@ -103,25 +104,28 @@ def build_known_brands(
         raws_by_key.setdefault(key, []).append(str(row.get("brand_raw") or ""))
 
     entries: list[tuple[str, str, str]] = []
-    priority_keys = [key for key, _label in PRIORITY_BRANDS]
+    other = company_vocab.other_company()
+    store_tokens = brand_tables()[1]
+    priority = company_vocab.company_brands() if other else [
+        (key, label_for(key)) for key, _label in PRIORITY_BRANDS
+    ]
 
-    for key in priority_keys:
-        label = label_for(key)
+    for key, label in priority:
         for form in _spellings(key, [label]):
             entries.append((form, key, label))
 
     # A brand store sells its own label, so that label is a real brand even
     # though the same words are also the store's name.
-    for key in ("spaceylon", "dove", "nivea", "niveamen"):
+    for key in () if other else ("spaceylon", "dove", "nivea", "niveamen"):
         label = label_for(key)
         for form in _spellings(key, [label]):
             entries.append((form, key, label))
 
     for key, raws in raws_by_key.items():
         # A store name is not a brand even when it is stored as a key.
-        if key in STORE_BRAND_TOKENS:
+        if key in store_tokens:
             continue
-        if re.sub(r"[^a-z0-9]+", "", key) in STORE_BRAND_TOKENS:
+        if re.sub(r"[^a-z0-9]+", "", key) in store_tokens:
             continue
         # A key seen on very few rows, or a bare product descriptor, is not a
         # brand. Both would otherwise turn a title word into a brand.
@@ -130,7 +134,7 @@ def build_known_brands(
         if key in DESCRIPTOR_NOT_BRANDS:
             continue
         canonical = brand_key(key) or brand_key(raws[0] if raws else "")
-        if not canonical or canonical in STORE_BRAND_TOKENS:
+        if not canonical or canonical in store_tokens:
             continue
         if canonical in DESCRIPTOR_NOT_BRANDS:
             continue

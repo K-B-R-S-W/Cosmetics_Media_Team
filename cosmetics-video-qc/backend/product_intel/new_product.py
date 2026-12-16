@@ -158,11 +158,12 @@ def register(store_id: str, product: dict, *, db: Any) -> str:
 def _brand_spellings(brands: set[str]) -> list[str]:
     """Every stored ``brand_key`` a scan would treat as one of ``brands``, plus
     the values it treats as no brand."""
-    aliases = {**normalise.DEFAULT_BRAND_ALIASES, **normalise.BRAND_STORE_ALIASES}
+    store_aliases, store_tokens, code_aliases = normalise.brand_tables()
+    aliases = {**code_aliases, **store_aliases}
     spellings = set(brands)
     spellings.update(alias for alias, key in aliases.items() if key in brands)
     spellings.update(normalise.GENERIC_BRANDS)
-    spellings.update(normalise.STORE_BRAND_TOKENS)
+    spellings.update(store_tokens)
     spellings.add("")
     return sorted(spellings)
 

@@ -16,6 +16,7 @@ import {
   loadStores,
   restrictToAnalysisStores,
 } from "./data.js";
+import { brandKeysFromProfile, otherCompany } from "./companyVocab.js";
 import { normaliseTrustMode } from "./kpi.js";
 
 /**
@@ -68,30 +69,47 @@ export const DEFAULT_PRIORITY_BRANDS = [
  * the fallback so a fresh environment still renders Brand Presence. A read
  * failure is not fatal: the default list is a valid answer.
  */
-export async function loadPriorityBrands(supabase) {
+export async function loadPriorityBrands(supabase, other = otherCompany()) {
+  const stored = await storedPriorityBrands(supabase);
+  if (stored) return stored;
+  if (!other) return DEFAULT_PRIORITY_BRANDS;
+  // Another company never sees the built-in (beauty) list: its own brands, or none.
+  try {
+    const { data } = await supabase
+      .from("settings")
+      .select("value")
+      .eq("key", "company_profile")
+      .limit(1);
+    return brandKeysFromProfile(data?.[0]?.value);
+  } catch {
+    return [];
+  }
+}
+
+async function storedPriorityBrands(supabase) {
   try {
     const { data, error } = await supabase
       .from("settings")
       .select("value")
       .eq("key", "product_intel_priority_brands")
       .limit(1);
-    if (error || !data?.length) return DEFAULT_PRIORITY_BRANDS;
+    if (error || !data?.length) return null;
     let value = data[0].value;
     if (typeof value === "string") {
       try {
         value = JSON.parse(value);
       } catch {
-        return DEFAULT_PRIORITY_BRANDS;
+        return null;
       }
     }
     if (value && !Array.isArray(value) && Array.isArray(value.brands)) {
       value = value.brands;
     }
-    if (!Array.isArray(value)) return DEFAULT_PRIORITY_BRANDS;
+    if (!Array.isArray(value)) return null;
     const brands = value.map((item) => String(item).trim()).filter(Boolean);
-    return brands.length ? brands : DEFAULT_PRIORITY_BRANDS;
+    return brands.length ? brands : null;
   } catch {
-    return DEFAULT_PRIORITY_BRANDS;
+    return null;
   }
 }
 

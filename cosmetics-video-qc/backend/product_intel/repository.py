@@ -17,6 +17,7 @@ from typing import Any, Callable, Iterable
 from db.client import get_db
 from product_intel.errors import is_transient_error
 from product_intel.polite_http import normalise_host
+from product_intel import company_vocab
 from product_intel.priority_brands import DEFAULT_PRIORITY_BRANDS
 
 logger = logging.getLogger(__name__)
@@ -1586,14 +1587,14 @@ def record_review_decisions_bulk(
 
 
 def list_brand_aliases(*, db: Any = None) -> list[dict]:
-    return _data(_client(db).table(BRAND_ALIASES).select("*").execute())
+    return company_vocab.own_aliases(_data(_client(db).table(BRAND_ALIASES).select("*").execute()))
 
 
 def list_exclusion_rules(*, active_only: bool = True, db: Any = None) -> list[dict]:
     query = _client(db).table(EXCLUSION_RULES).select("*")
     if active_only:
         query = query.eq("is_active", True)
-    return _data(query.execute())
+    return company_vocab.own_rules(_data(query.execute()))
 
 
 def upsert_brand_listing(record: dict, *, db: Any = None) -> dict:
@@ -1640,13 +1641,18 @@ def get_priority_brands(*, db: Any = None) -> list[str]:
     rows = _data(
         _client(db).table("settings").select("value").eq("key", PRIORITY_BRANDS_KEY).limit(1).execute()
     )
-    if not rows:
+    def fallback() -> list[str]:
+        if company_vocab.other_company():
+            return [key for key, _label in company_vocab.company_brands()]
         return list(DEFAULT_PRIORITY_BRANDS)
+
+    if not rows:
+        return fallback()
     value = rows[0].get("value")
     if isinstance(value, dict):
         value = value.get("brands")
     if not isinstance(value, list):
-        return list(DEFAULT_PRIORITY_BRANDS)
+        return fallback()
     return [str(item).strip() for item in value if str(item).strip()]
 
 
