@@ -142,3 +142,7 @@ def test_a_shop_named_after_a_brand_does_not_hide_that_brand(other, monkeypatch)
     tokens = company_vocab.shop_only_tokens(["healthycare.lk", "libertystore.lk"])
     assert "healthycare" not in tokens
     assert "libertystore" in tokens
+
+
+def test_a_listing_that_does_not_state_its_pack_waits_for_a_person(other):
+    assert _state("Vitamin C 500mg 320 Chewable Tablets", "Vitamin C 500mg") != "accepted"

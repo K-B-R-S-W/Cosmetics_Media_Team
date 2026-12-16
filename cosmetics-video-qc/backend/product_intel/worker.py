@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from db.client import get_db
+from product_intel import page_fallback
 from product_intel import company_vocab
 from product_intel import store_scope
 from product_intel import (
@@ -486,6 +487,15 @@ def dispatch_extraction(
         # Fly Machine restart.
         host_cooldowns=DbHostCooldownStore(db),
     )
+    # Off unless this deployment turned it on; otherwise this is the same client.
+    client = page_fallback.wrap(
+        client,
+        store,
+        scan_id=str(job.get("scan_id") or "") or None,
+        db=db,
+        stop_check=control.should_stop,
+        deadline_remaining=getattr(control, "remaining_sec", None),
+    )
     stop = control.should_stop
     scope = str(job.get("scope") or "full_catalogue")
     route = store.extraction_route
@@ -793,6 +803,7 @@ def dispatch_extraction(
             fallback.close()
     # The scan row's request count is the truth about requests made, whichever
     # transport made them.
+    page_fallback.annotate(client, result)
     result.request_count = result_request_count + (
         fallback.requests_made if fallback is not None else 0
     )

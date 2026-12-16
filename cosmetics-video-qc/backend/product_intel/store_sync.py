@@ -63,6 +63,10 @@ def desired_brands(competitors: list[dict]) -> list[dict]:
 
 def _needs_setup(store: dict) -> bool:
     """A generic custom store with no product prefix cannot be scanned yet."""
+    from product_intel.extract.custom.registry import REGISTERED
+
+    if str(store.get("domain") or "").lower() in REGISTERED:
+        return False  # a shop with its own reader needs no URL prefix
     return str(store.get("extraction_route") or "") == GENERIC_ROUTE and not str(
         store.get("custom_product_prefix") or ""
     ).strip()
