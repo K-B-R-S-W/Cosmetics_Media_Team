@@ -26,6 +26,16 @@ def test_a_product_page_gives_its_own_price():
     assert [(o["title"], o["price_lkr"]) for o in offers] == [("LAC Vitamin C 500mg 90s", 7900.0)]
 
 
+def test_the_live_markup_has_no_h1_and_states_its_price_in_a_meta_tag():
+    html = ('''<html><head><meta property="product:price:amount" content="7900"/></head>
+    <body data-mage-init='{"loader": {}}' class="catalog-product-view product-lac">
+    <h3 class="page-title" > <span class="base" data-ui-id="page-title-wrapper" itemprop="name">LAC VITAMIN C 500MG CAP 90S</span> </h3>
+    <span data-price-amount="999" data-price-type="finalPrice"></span></body></html>''')
+    offers, priced = healthguard.parse_product(html, "https://www.healthguard.lk/lac", STORE)
+    assert priced
+    assert [(o["title"], o["price_lkr"]) for o in offers] == [("LAC VITAMIN C 500MG CAP 90S", 7900.0)]
+
+
 def test_a_category_page_gives_nothing():
     assert healthguard.parse_product(_page("catalog-category-view", ""), "https://x/health", STORE) == ([], False)
 

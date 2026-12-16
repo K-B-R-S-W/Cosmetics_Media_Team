@@ -31,10 +31,14 @@ SITEMAP_URL = "https://www.healthguard.lk/sitemap/sitemap.xml"
 _RULES = SitemapRules("healthguard.lk", ())
 
 _PRODUCT_RE = re.compile(r"<body[^>]*class=\"[^\"]*\bcatalog-product-view\b", re.I)
+_TITLE_RES = (
+    re.compile(r"data-ui-id=\"page-title-wrapper\"[^>]*>(.*?)</span>", re.I | re.S),
+    H1_RE,
+)
 _FINAL_PRICE_RES = (
+    re.compile(r"<meta[^>]+property=\"product:price:amount\"[^>]+content=\"([\d.]+)\"", re.I),
     re.compile(r"data-price-amount=\"([\d.]+)\"[^>]*data-price-type=\"finalPrice\"", re.I),
     re.compile(r"data-price-type=\"finalPrice\"[^>]*data-price-amount=\"([\d.]+)\"", re.I),
-    re.compile(r"<meta[^>]+property=\"product:price:amount\"[^>]+content=\"([\d.]+)\"", re.I),
 )
 _TEXT_PRICE_RE = re.compile(r"(?:Rs\.?|LKR)\s*([\d,]+(?:\.\d+)?)", re.I)
 _IMAGE_RE = re.compile(r"<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"", re.I)
@@ -43,7 +47,7 @@ _IMAGE_RE = re.compile(r"<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\
 def parse_product(html: str, url: str, store: StoreConfig) -> tuple[list[dict[str, Any]], bool]:
     if not _PRODUCT_RE.search(html or ""):
         return [], False
-    heading = H1_RE.search(html)
+    heading = next((m for m in (p.search(html) for p in _TITLE_RES) if m), None)
     title = strip_tags(heading.group(1)) if heading else ""
     if not title:
         return [], False
