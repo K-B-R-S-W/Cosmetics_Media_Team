@@ -1,4 +1,7 @@
-const BRAND_ALIASES = {
+import { otherCompany } from "./companyVocab.js";
+
+// Cosmetics' own spelling merges; another company uses only its own alias rows.
+const BRAND_ALIASES = otherCompany() ? {} : {
   lorealparis: "loreal",
   lorealprofessionnel: "loreal",
   lorealprofessional: "loreal",

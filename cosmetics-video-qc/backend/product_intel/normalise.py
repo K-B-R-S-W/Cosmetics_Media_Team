@@ -439,13 +439,23 @@ def brand_key(raw: Any, aliases: dict[str, str] | None = None) -> str:
     value = re.sub(r"[^a-z0-9]+", "", normalise_text(raw))
     if not value:
         return ""
-    if value in BRAND_STORE_ALIASES:
-        return BRAND_STORE_ALIASES[value]
-    if value in GENERIC_BRANDS or value in STORE_BRAND_TOKENS:
+    store_aliases, store_tokens, code_aliases = brand_tables()
+    if value in store_aliases:
+        return store_aliases[value]
+    if value in GENERIC_BRANDS or value in store_tokens:
         return ""
-    table = dict(DEFAULT_BRAND_ALIASES)
+    table = dict(code_aliases)
     table.update(aliases or {})
     return table.get(value, value)
+
+
+def brand_tables():
+    """``(store-label aliases, store-name tokens, spelling aliases)`` for this company."""
+    from product_intel import company_vocab
+
+    if company_vocab.other_company():
+        return {}, company_vocab.store_tokens(), {}
+    return BRAND_STORE_ALIASES, STORE_BRAND_TOKENS, DEFAULT_BRAND_ALIASES
 
 
 def brand_display(key: str) -> str:

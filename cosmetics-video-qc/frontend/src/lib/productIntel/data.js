@@ -1,3 +1,4 @@
+import { ownAliases, ownRules } from "./companyVocab.js";
 import { computeKpis, availableOffersForRecord, acceptsMatch, recordStatus } from "./kpi.js";
 import {
   brandGroupRows,
@@ -534,13 +535,13 @@ export async function loadBrandListings(supabase) {
 }
 
 export async function loadBrandAliases(supabase) {
-  return fetchAll(supabase, "product_intel_brand_aliases");
+  return ownAliases(await fetchAll(supabase, "product_intel_brand_aliases"));
 }
 
 export async function loadExclusionRules(supabase) {
-  return fetchAll(supabase, "product_intel_exclusion_rules", {
+  return ownRules(await fetchAll(supabase, "product_intel_exclusion_rules", {
     filters: [["eq", "is_active", true]],
-  });
+  }));
 }
 
 export function buildStoreHealth(stores, storeScans) {
