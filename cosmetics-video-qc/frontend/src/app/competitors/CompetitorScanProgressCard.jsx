@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import {
   STALLED_SCRAPER_MESSAGE,
@@ -9,13 +9,10 @@ import {
   elapsedSeconds,
   formatElapsed,
 } from "@/lib/competitorProgress";
-import { STARTING_NOTE_TEXT, shouldShowStartingNote } from "@/lib/onDemandWorker";
 import ProgressCardFrame from "./ProgressCardFrame";
 
 export default function CompetitorScanProgressCard({
   scan,
-  onDemandWorker = false,
-  queuedSince = null,
   stopMessage = null,
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -36,13 +33,6 @@ export default function CompetitorScanProgressCard({
 
   const elapsed = formatElapsed(elapsedSeconds(scan, now));
   const stalled = Boolean(scan?.workerStalled);
-  const showStarting = !stalled && shouldShowStartingNote({
-    enabled: onDemandWorker,
-    queued: status === "queued",
-    since: queuedSince || scan?.startedAt,
-    now,
-  });
-
   const defaultDetail = progress.isFollowers
     ? (status === "queued"
       ? "Waiting for the worker to start refreshing follower counts."
@@ -67,14 +57,6 @@ export default function CompetitorScanProgressCard({
       style={{ color: "#fcd34d", fontWeight: 600 }}
     >
       {stopMessage || progress.stoppingText}
-    </span>
-  ) : showStarting ? (
-    <span
-      data-testid="starting-note"
-      style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#93c5fd" }}
-    >
-      <Info size={14} aria-hidden="true" />
-      <span>{STARTING_NOTE_TEXT}</span>
     </span>
   ) : (
     <span data-testid="competitor-scan-detail">

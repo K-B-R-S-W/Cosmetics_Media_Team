@@ -1,19 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Info, Square } from "lucide-react";
+import { ChevronDown, ChevronRight, Square } from "lucide-react";
 
 import { checkRunProgressModel } from "@/lib/checkRunProgress";
 import { elapsedSeconds, formatElapsed } from "@/lib/competitorProgress";
-import { STARTING_NOTE_TEXT, shouldShowStartingNote } from "@/lib/onDemandWorker";
 import ProgressCardFrame from "./ProgressCardFrame";
 
 const DEFAULT_VISIBLE_ROWS = 3;
 
 export default function CheckRunProgressCard({
   run,
-  onDemandWorker = false,
-  queuedSince = null,
   onRequestStop = null,
   stopDisabled = false,
   stopMessage = null,
@@ -52,27 +49,12 @@ export default function CheckRunProgressCard({
   }
 
   const elapsed = formatElapsed(elapsedSeconds(run, now));
-  const showStarting = shouldShowStartingNote({
-    enabled: onDemandWorker,
-    queued: status === "queued",
-    since: queuedSince || run?.started_at,
-    now,
-  });
-
   const detailContent = stopMessage ? (
     <span
       data-testid="stop-check-state"
       style={{ color: "#fcd34d", fontWeight: 600 }}
     >
       {stopMessage}
-    </span>
-  ) : showStarting ? (
-    <span
-      data-testid="check-starting-note"
-      style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#93c5fd" }}
-    >
-      <Info size={14} aria-hidden="true" />
-      <span>{STARTING_NOTE_TEXT}</span>
     </span>
   ) : (
     <span data-testid="check-progress-detail">{progress.detailText}</span>
