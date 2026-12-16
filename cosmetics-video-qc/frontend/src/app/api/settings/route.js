@@ -169,7 +169,7 @@ async function loadBaseRules(diskRules) {
   let supabase;
   try {
     supabase = getServerSupabase();
-  } catch (_) {
+  } catch {
     return { rules: diskRules };
   }
   const { data, error } = await supabase

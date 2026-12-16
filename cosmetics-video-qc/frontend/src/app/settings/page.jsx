@@ -454,7 +454,7 @@ export default function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cosmetics-competitors-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `${BRAND.isDefault ? "cosmetics" : BRAND.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-competitors-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

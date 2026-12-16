@@ -19,6 +19,7 @@ import {
   SCANNABLE_PLATFORMS,
 } from "@/lib/trends/constants.js";
 import { categoryLabel } from "@/lib/trends/format.js";
+import { BRAND } from "@/lib/brand";
 import TrendsCategoriesPanel from "./TrendsCategoriesPanel";
 import {
   FOCUSABLE_SELECTOR,
@@ -474,7 +475,9 @@ export default function TrendsSourcesCard() {
                 value={newSeed.term}
                 onChange={(event) => setNewSeed((prev) => ({ ...prev, term: event.target.value }))}
                 onKeyDown={(event) => { if (event.key === "Enter") addSeed(); }}
-                placeholder={platform === "instagram" ? "One word, e.g. skincare" : "e.g. makeup counter skit"}
+                placeholder={platform === "instagram"
+                  ? `One word, e.g. ${BRAND.isDefault ? "skincare" : "review"}`
+                  : `e.g. ${BRAND.isDefault ? "makeup counter skit" : "shop assistant skit"}`}
                 maxLength={80}
                 data-testid="trends-seed-new-term"
                 style={FIELD}

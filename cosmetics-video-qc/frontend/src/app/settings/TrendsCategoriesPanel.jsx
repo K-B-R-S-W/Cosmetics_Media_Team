@@ -337,7 +337,7 @@ function CategoryForm({ testPrefix, draft, setDraft, busy, onSave, onCancel, sav
           value={draft.label}
           onChange={(event) => setDraft((prev) => ({ ...prev, label: event.target.value }))}
           maxLength={40}
-          placeholder="e.g. Skincare skits"
+          placeholder={BRAND.isDefault ? "e.g. Skincare skits" : "e.g. Product reviews"}
           data-testid={`${testPrefix}-label`}
           style={FIELD}
         />
@@ -348,7 +348,7 @@ function CategoryForm({ testPrefix, draft, setDraft, busy, onSave, onCancel, sav
           value={draft.include}
           onChange={(event) => setDraft((prev) => ({ ...prev, include: event.target.value }))}
           rows={3}
-          placeholder="skincare, serum, spf"
+          placeholder={BRAND.isDefault ? "skincare, serum, spf" : "review, unboxing, worth it"}
           data-testid={`${testPrefix}-include`}
           style={{ ...FIELD, resize: "vertical" }}
         />
