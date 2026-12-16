@@ -17,6 +17,8 @@ import PageStatus from "./components/PageStatus";
 import SocialReportButton from "./components/SocialReportDialog";
 import { verdictDisplay, verdictTone, deriveVerdict } from "@/lib/reportMapping";
 import { displayReportFilename } from "@/lib/reportFilename";
+import { useAccess } from "./components/AccessContext";
+import { can } from "@/lib/access";
 
 function median(values) {
   const clean = (values || []).filter((value) => Number.isFinite(Number(value))).map(Number).sort((a, b) => a - b);
@@ -75,6 +77,26 @@ function WhereWeStand({ rows = [] }) {
 }
 
 export default function DashboardPage() {
+  const access = useAccess();
+  if (!can(access, "dashboard_marketing")) return <ProductDashboard />;
+  return <FullDashboard showProductIntel={can(access, "dashboard_product")} />;
+}
+
+function ProductDashboard() {
+  return (
+    <div>
+      <div style={{ marginBottom: "32px" }}>
+        <h1 style={{ fontSize: "28px", fontWeight: "800", letterSpacing: "-0.5px" }}>Product Intelligence Dashboard</h1>
+        <p style={{ color: "var(--text-secondary)", fontSize: "14px", marginTop: "4px" }}>
+          Tracked products, store prices and recent price changes.
+        </p>
+      </div>
+      <ProductIntelDashboardSection />
+    </div>
+  );
+}
+
+function FullDashboard({ showProductIntel }) {
   const [loading, setLoading] = useState(true);
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
   const [dashboardError, setDashboardError] = useState(null);
@@ -376,7 +398,7 @@ export default function DashboardPage() {
       {/* CHECKPOINT 12 G: ONE new section, below Presenter & Talent Leaderboard
           and Forecast Calibration. It loads itself only when scrolled near, keeps
           its own skeleton and error state, and cannot affect any other card. */}
-      <ProductIntelDashboardSection />
+      {showProductIntel && <ProductIntelDashboardSection />}
       {/* Recent Video Reports Strip */}
       <div className="glass-panel" style={{ padding: "24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
