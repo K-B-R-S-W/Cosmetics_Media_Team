@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from config.company_profile import localise
 from agents.base import call_gemini, resolve_model
 from preprocessor.qc_checks import build_overlays, has_sinhala, normalise_sinhala
 
@@ -107,7 +108,7 @@ def proofread_sinhala_overlays(
     model_name = model or resolve_model(STAGE) or DEFAULT_MODEL
     prompt_template = load_prompt()
     lines_json = json.dumps([item["line"] for item in lines], ensure_ascii=False, indent=2)
-    prompt = prompt_template.format(lines_json=lines_json)
+    prompt = localise(prompt_template, for_format=True).format(lines_json=lines_json)
     line_meta = {item["line"]: item for item in lines}
 
     try:

@@ -37,10 +37,18 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_USER_AGENT = (
-    "ProductIntel/1.0 (Cosmetics.lk own-company price research; "
-    "polite, 1 request/second/host, obeys robots.txt)"
-)
+def _default_user_agent() -> str:
+    company = "Cosmetics.lk"
+    key = (os.getenv("COMPANY_KEY") or "").strip().lower()
+    if key and not key.startswith("cosmetics"):
+        company = (os.getenv("BRAND_NAME") or "").strip() or key
+    return (
+        f"ProductIntel/1.0 ({company} own-company price research; "
+        "polite, 1 request/second/host, obeys robots.txt)"
+    )
+
+
+DEFAULT_USER_AGENT = _default_user_agent()
 DEFAULT_TIMEOUT_SEC = 30.0
 DEFAULT_MAX_BYTES = 6_000_000
 BLOCKED_STATUSES = {401, 403, 429}

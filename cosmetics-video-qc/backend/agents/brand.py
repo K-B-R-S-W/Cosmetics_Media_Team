@@ -21,7 +21,9 @@ from pathlib import Path
 from PIL import Image
 
 from agents.base import call_gemini
+from agents.rules_compat import brand_block
 from agents.rules_lookup import find_product_rules
+from config.company_profile import get_profile, localise
 
 logger = logging.getLogger("agents.brand")
 
@@ -32,6 +34,37 @@ INVALID_SHAPE_WARNING = "brand_response_invalid_shape"
 # A finding that calls a rules.json product "wrong" is a spelling false positive
 # (P3.3 B2, A6): normalisation decides, not the model's wording.
 WRONG_PRODUCT_PATTERN = re.compile(r"wrong product|incorrect product|product mismatch", re.IGNORECASE)
+
+
+def compliance_block(rules: dict | None) -> str:
+    """The company's claim, CTA and disclaimer rules as prompt text; "" when it has none."""
+    block = brand_block(rules)
+    detail = str((get_profile() or {}).get("claim_rules") or "").strip()
+    lines: list[str] = []
+    if detail:
+        lines.append(detail)
+    for label, key in (
+        ("Prohibited claims", "prohibited_claims"),
+        ("Approved calls to action (any one of them is enough)", "mandatory_cta"),
+        ("Required disclaimer for videos showing results or health effects",
+         "transformation_disclaimer"),
+    ):
+        value = str(block.get(key) or "").strip()
+        if value:
+            lines.append(f"{label}: {value}")
+    if not lines:
+        return ""
+    return (
+        "\n\nSECOND RESPONSIBILITY: advertising rules for this company.\n"
+        "Also check what is said (in English, Sinhala or Tamil), what is written on screen and "
+        "what is shown against the rules below. Report each breach as its own item with "
+        '"kind": "claim". These items do not count towards the 3-item limit (report at most 5). '
+        "Quote the exact words or describe the exact shot in the evidence, name the rule it "
+        "breaks, and suggest the replacement wording when the rules give one. Start the title "
+        "with Remove, Reword, Add, Show or Verify. For something missing from the whole video "
+        "(a disclaimer), use timestamp 0. Report nothing when you are not sure.\n\n"
+        "Rules:\n" + "\n".join(lines)
+    )
 
 
 def _load_images(keyframes: list[dict]) -> list:
@@ -72,7 +105,9 @@ def _normalise_findings(raw_findings: list, rules: dict | None = None) -> list:
             # P3.3 B2 (A6): a rules.json product in any spelling is not a wrong product.
             logger.info("Brand finding %r dropped: it names a rules.json product", title)
             continue
+        kind = {"kind": "claim"} if f.get("kind") == "claim" else {}
         out.append({
+            **kind,
             "agent": "brand",
             "title": title,
             "description": description,
@@ -112,11 +147,11 @@ def review_brand(keyframes: list[dict], transcript: str, rules: dict, video=None
         ],
     }
 
-    prompt = _PROMPT_TEMPLATE.format(
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(
         rules_json_contents=json.dumps(rules_summary, ensure_ascii=False, indent=2),
         transcript=transcript or "(no transcript)",
         measured_facts=measured_facts or "(none measured)",
-    )
+    ) + compliance_block(rules)
 
     images = _load_images(keyframes)
     if video is not None:

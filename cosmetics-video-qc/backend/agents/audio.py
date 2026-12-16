@@ -16,6 +16,7 @@ is a warning (``audio_response_invalid_shape``), never a silent empty list (P3.3
 import logging
 from pathlib import Path
 
+from config.company_profile import localise
 from agents.base import call_gemini
 
 logger = logging.getLogger("agents.audio")
@@ -84,7 +85,7 @@ def review_audio(transcript: dict, loudness: dict, content_type: str = "product"
         if isinstance(s, dict)
     ) or transcript.get("text", "(no transcript)")
 
-    prompt = _PROMPT_TEMPLATE.format(
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(
         content_type=content_type,
         transcript_segments=segments_text,
         measured_facts=measured_facts or "(none measured)",

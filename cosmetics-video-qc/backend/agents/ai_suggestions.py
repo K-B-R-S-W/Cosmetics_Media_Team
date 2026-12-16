@@ -20,6 +20,9 @@ AI_FINDER_STAGES = ("visual_review", "brand_review", "audio_review")
 # place of a good one.
 MAX_SUGGESTIONS_PER_REVIEWER = 5
 MAX_SUGGESTIONS_PER_VIDEO = 3
+# Breaches of the company's advertising rules have their own allowance: they must not be
+# crowded out by craft tips, and words like "guaranteed" or "link in bio" are their subject.
+MAX_CLAIM_SUGGESTIONS = 5
 # A timestamp this far past the end of the video cannot describe anything in it.
 OUTSIDE_VIDEO_TOLERANCE_SEC = 1.0
 AI_FINDERS_MAX_COST_ENV = "AI_FINDERS_MAX_COST_USD"
@@ -355,9 +358,10 @@ def dedupe_ai_suggestions(
             reviewer_totals = dropped.setdefault(reviewer, {})
             reviewer_totals["duplicate"] = reviewer_totals.get("duplicate", 0) + 1
 
-    if max_items is not None and len(kept) > max_items:
+    other_count = sum(1 for row in kept if row.get("kind") != "claim")
+    if max_items is not None and other_count > max_items:
         scored = sorted(
-            range(len(kept)),
+            [idx for idx, row in enumerate(kept) if row.get("kind") != "claim"],
             key=lambda idx: (
                 -len(kept[idx].get("also_flagged_by") or []),
                 rank.get(str(kept[idx].get("agent") or ""), len(rank)),
@@ -367,7 +371,7 @@ def dedupe_ai_suggestions(
         keep_indices = set(scored[:max_items])
         trimmed: list[dict[str, Any]] = []
         for idx, item in enumerate(kept):
-            if idx in keep_indices:
+            if idx in keep_indices or item.get("kind") == "claim":
                 trimmed.append(item)
             elif dropped is not None:
                 reviewer = str(item.get("agent") or "ai")
@@ -387,6 +391,7 @@ def build_ai_suggestions_with_drops(
     """Normalise one finder's findings into suggestions plus per-reason drop counts."""
     out: list[dict[str, Any]] = []
     dropped: dict[str, int] = {}
+    claims = 0
 
     def drop(reason: str) -> None:
         dropped[reason] = dropped.get(reason, 0) + 1
@@ -408,18 +413,23 @@ def build_ai_suggestions_with_drops(
             continue
         title = str(finding.get("title") or "").strip()
         description = _text(finding.get("description")) or ""
-        forbidden = never_raise_reason(" ".join((title, description, evidence)))
+        is_claim = agent == "brand" and finding.get("kind") == "claim"
+        forbidden = None if is_claim else never_raise_reason(" ".join((title, description, evidence)))
         if forbidden:
             drop(forbidden)
             continue
         if not is_actionable_title(title):
             drop("not_actionable")
             continue
-        if len(out) >= MAX_SUGGESTIONS_PER_REVIEWER:
+        over = (claims >= MAX_CLAIM_SUGGESTIONS if is_claim
+                else len(out) - claims >= MAX_SUGGESTIONS_PER_REVIEWER)
+        if over:
             drop("over_limit")
             continue
+        claims += int(is_claim)
         end = _timestamp(finding.get("timestamp_end_sec"))
         out.append({
+            **({"kind": "claim"} if is_claim else {}),
             "id": f"ai-{agent}-{len(out) + 1}",
             "source": "ai_finder",
             "agent": agent,

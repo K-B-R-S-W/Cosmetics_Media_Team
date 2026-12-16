@@ -20,6 +20,8 @@ from pathlib import Path
 from PIL import Image
 
 from agents.base import call_gemini
+from config.company_profile import categories as company_categories
+from config.company_profile import localise
 from config.env_numbers import env_float, env_int
 
 logger = logging.getLogger("agents.classifier")
@@ -53,6 +55,34 @@ _PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
 VALID_TYPES = {"product", "trend", "educational", "testimonial", "other"}
 VALID_PRODUCT_CATEGORIES = {"skincare", "haircare", "makeup", "fragrance", "bodycare", "tools", "general"}
 VALID_FORMATS = {"ugc_review", "tutorial", "transformation", "product_showcase", "behind_the_scenes", "entertainment"}
+
+
+def valid_product_categories() -> set[str]:
+    own = {key for key, _ in company_categories()}
+    return own | {"general"} if own else VALID_PRODUCT_CATEGORIES
+
+
+def prompt_template() -> str:
+    """The classifier prompt, with this company's own categories when it has them."""
+    template = localise(_PROMPT_TEMPLATE, for_format=True)
+    own = company_categories()
+    if not own:
+        return template
+    if "general" not in {key for key, _ in own}:
+        own.append(("general", "brand awareness or several categories together"))
+
+    def safe(value: str) -> str:
+        return value.replace("{", "{{").replace("}", "}}")
+
+    start = template.index("2. Product Category")
+    end = template.index("3. Creative Format")
+    listing = "".join(f"- {safe(key)}: {safe(text)}\n" for key, text in own)
+    template = (template[:start] + "2. Product Category (classify into exactly ONE):\n"
+                + listing + "\n" + template[end:])
+    return template.replace(
+        "skincare | haircare | makeup | fragrance | bodycare | tools | general",
+        " | ".join(safe(key) for key, _ in own),
+    )
 
 
 def _load_images(keyframes: list[dict]) -> list:
@@ -149,7 +179,7 @@ def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
         "needs_manual_review": bool
     }
     """
-    prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
+    prompt = prompt_template().format(transcript=transcript or "(no transcript)")
 
     result = _unwrap_single_object(_call_classifier(prompt, keyframes, video))
     if not _has_usable_shape(result):
@@ -176,7 +206,7 @@ def classify(keyframes: list[dict], transcript: str, video=None) -> dict:
         content_type = "other"
 
     product_cat = str(result.get("product_category") or "general").lower().strip()
-    if product_cat not in VALID_PRODUCT_CATEGORIES:
+    if product_cat not in valid_product_categories():
         product_cat = "general"
 
     creative_fmt = str(result.get("creative_format") or "ugc_review").lower().strip()

@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Optional
+from config.company_profile import localise
 from agents.base import call_gemini
 from agents.content_types import apply_content_type_filter
 from db.client import get_db
@@ -50,7 +51,7 @@ def analyze_trends(db_path: Optional[str] = None, content_type: str = "", platfo
         for p in posts
     )
 
-    prompt = _PROMPT_TEMPLATE.format(
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(
         platform=platform,
         content_type=content_type,
         top_posts_summary=posts_summary,

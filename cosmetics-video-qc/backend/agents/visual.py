@@ -16,6 +16,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from config.company_profile import localise
 from agents.base import call_gemini
 
 logger = logging.getLogger("agents.visual")
@@ -91,7 +92,7 @@ def review_visual(keyframes: list[dict], content_type: str, video=None, known_ev
 
     Returns: {"findings": [...], "warnings": [...], "degraded": bool}
     """
-    prompt = _PROMPT_TEMPLATE.format(
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(
         content_type=content_type,
         known_events=_format_known_events(known_events),
         measured_facts=measured_facts or "(none measured)",
