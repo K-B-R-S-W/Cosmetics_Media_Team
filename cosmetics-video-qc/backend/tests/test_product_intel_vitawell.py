@@ -52,7 +52,9 @@ def test_a_full_read_keeps_each_product_once_and_skips_retired_pages():
             return FakeResponse(status_code=404, body=b"")
         return FakeResponse(status_code=200, body=CATEGORY.encode(), headers={"content-type": "text/html"})
 
-    client = PoliteHttp(session=FakeSession(router), robots_enabled=False, min_interval_sec=0, sleep=lambda _s: None)
+    now = [0.0]
+    client = PoliteHttp(session=FakeSession(router), robots_enabled=False, min_interval_sec=0,
+                        sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
     result = vitawell.read(client, STORE)
     assert result.status == "complete"
     assert sorted(o["external_product_id"] for o in result.offers) == ["11", "12"]

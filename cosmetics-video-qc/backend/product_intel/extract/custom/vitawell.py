@@ -19,6 +19,8 @@ from product_intel.polite_http import PoliteHttp
 
 MAX_PAGE_BYTES = 6_000_000
 MAX_CONSECUTIVE_FAILURES = 8
+# The site's firewall refused us after about 27 pages at one per second.
+SECONDS_PER_PAGE = 4.0
 
 _CATEGORY_RE = re.compile(r"<body[^>]*class=\"[^\"]*\bcatalog-category-view\b", re.I)
 _ID_RE = re.compile(r"id=\"product-price-(\d+)\"")
@@ -94,6 +96,8 @@ def read(
 ) -> ExtractionResult:
     result = ExtractionResult(store_domain=store.domain, route=store.extraction_route, scope=scope)
     result.status = ""
+    for host in ("vitawell.lk", "www.vitawell.lk"):
+        client.set_host_interval_override(host, SECONDS_PER_PAGE)
     urls, stats, errors, blocked = collect_sitemap_urls(client, store.base_url)
     result.errors.extend(errors)
     pages = _candidate_pages(urls)

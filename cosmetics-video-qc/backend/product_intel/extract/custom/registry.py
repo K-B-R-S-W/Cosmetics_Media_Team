@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from product_intel.extract.custom import beautyharbour, generic, hibeauty, vitawell, watsans
+from product_intel.extract.custom import beautyharbour, generic, healthguard, hibeauty, vitawell, watsans
 
 REGISTERED = {
     "beautyharbour.lk": beautyharbour,
     "watsans.lk": watsans,
     "hibeauty.lk": hibeauty,
     "vitawell.lk": vitawell,
+    "healthguard.lk": healthguard,
 }
 
 

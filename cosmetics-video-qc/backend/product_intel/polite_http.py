@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 import os
 import random
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -76,6 +77,22 @@ CAPTCHA_MARKERS = (
     "checking your browser",
     "enable javascript and cookies",
 )
+
+
+# A challenge page is a small interstitial. A full shop page that merely contains the
+# word (a reCAPTCHA on its contact form, a CSS class) is not one.
+CHALLENGE_MAX_CHARS = 30_000
+_TITLE_TAG_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
+
+
+def is_challenge_page(text: str, status: int) -> bool:
+    lowered = (text or "")[:200_000].lower()
+    if not any(marker in lowered for marker in CAPTCHA_MARKERS):
+        return False
+    if status == 503 or len(lowered) < CHALLENGE_MAX_CHARS:
+        return True
+    title = _TITLE_TAG_RE.search(lowered)
+    return bool(title and any(marker in title.group(1) for marker in CAPTCHA_MARKERS))
 
 
 def _positive_float(raw: str | None, default: float, *, name: str = "") -> float:
@@ -742,7 +759,6 @@ class PoliteHttp:
                 elapsed_sec=self._clock() - started,
             )
 
-            lowered = text[:200_000].lower()
             if status == 429:
                 raw = response_headers.get("retry-after")
                 retry_after_header = raw
@@ -943,7 +959,7 @@ class PoliteHttp:
                 result.blocked = True
                 result.error_class = f"http_{status}"
                 result.error = f"blocked with HTTP {status}"
-            elif any(marker in lowered for marker in CAPTCHA_MARKERS):
+            elif is_challenge_page(text, status):
                 result.blocked = True
                 result.error_class = "captcha"
                 result.error = "CAPTCHA or challenge page"
