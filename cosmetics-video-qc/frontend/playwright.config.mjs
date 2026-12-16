@@ -91,6 +91,10 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
       SUPABASE_URL: FAKE_SUPABASE_URL,
       SUPABASE_ANON_KEY: "e2e-anon-key",
+      // Dummy: the middleware reads the department switch from the fake provider with
+      // it, and a present value stops .env.local from supplying the real key.
+      SUPABASE_SERVICE_ROLE_KEY: "e2e-service-role-key",
+      OWNER_EMAILS: "owner@media.cosmetics.lk",
       NEXT_TELEMETRY_DISABLED: "1",
       ...E2E_STORAGE_ENV,
     },
