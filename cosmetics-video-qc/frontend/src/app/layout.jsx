@@ -2,6 +2,7 @@ import "./globals.css";
 import Image from "next/image";
 import { headers } from "next/headers";
 import { AccessProvider } from "./components/AccessContext";
+import ActivityHeartbeat from "./components/ActivityHeartbeat";
 import { ACCESS_HEADER, decodeAccess } from "@/lib/access";
 import NavLinks from "./components/NavLinks";
 import SystemStatusBadge from "./components/SystemStatusBadge";
@@ -21,6 +22,7 @@ export default async function RootLayout({ children }) {
       <body>
         {BRAND.css ? <style>{BRAND.css}</style> : null}
         <AccessProvider access={access}>
+        <ActivityHeartbeat />
         <div className="app-container">
           <aside className="sidebar">
             <div style={{ marginBottom: "36px", paddingLeft: "8px" }}>
