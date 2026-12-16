@@ -156,3 +156,41 @@ def test_switched_on_it_wraps_a_custom_shop(monkeypatch):
         monkeypatch.setenv(name, value)
     wrapped = pf.wrap(Inner([]), STORE, scan_id=None, db=None)
     assert isinstance(wrapped, pf.FallbackClient)
+
+
+def test_one_dropped_paid_request_is_retried():
+    class Flaky(Transport):
+        def fetch_document(self, url, decode):
+            self.fail = not self.urls
+            return super().fetch_document(url, decode)
+
+    transport = Flaky()
+    client = pf.FallbackClient(Inner(["http_403"]), transport)
+    assert client.fetch("https://a.lk/1").ok
+    assert transport.urls == ["https://a.lk/1"] * 2
+
+
+def test_union_chemists_reads_only_its_product_sitemaps():
+    from product_intel.extract.custom import registry, unionchemists
+    from product_intel.models import StoreConfig
+
+    seen = []
+
+    class Client:
+        def fetch(self, url, **_kw):
+            seen.append(url)
+            return FetchResult(url=url, status=500, error="x", error_class="http_500")
+
+    store = StoreConfig(id="s", domain="unionchemistspharmacy.lk", display_name="Union", is_own=False,
+                        platform="custom", extraction_route="custom_generic", base_url=unionchemists.BASE)
+    result = unionchemists.read(Client(), store)
+    assert registry.module_for(store.domain) is unionchemists
+    assert seen == list(unionchemists.SITEMAP_URLS)
+    assert result.status == "failed"
+
+
+def test_one_unreadable_page_is_not_a_block_but_a_run_of_them_is():
+    client, _inner, _transport = _client(["http_403"], fail=True)
+    results = [client.fetch(f"https://a.lk/{n}") for n in range(8)]
+    assert not results[0].ok and not results[0].blocked
+    assert results[-1].blocked

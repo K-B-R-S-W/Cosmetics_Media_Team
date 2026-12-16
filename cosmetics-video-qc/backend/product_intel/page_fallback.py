@@ -31,7 +31,7 @@ ALL_STORES_ENV = "PRODUCT_INTEL_BRIGHTDATA_ALL_STORES"
 MAX_PAGES_ENV = "PRODUCT_INTEL_BRIGHTDATA_MAX_PAGES_PER_SITE"
 DEFAULT_MAX_PAGES = 400
 TRANSIENT_BEFORE_SWITCH = 3
-MAX_PAID_FAILURES_IN_A_ROW = 5
+MAX_PAID_FAILURES_IN_A_ROW = 10
 
 _REFUSED = {"http_401", "http_403", "http_429", "http_429_cooldown", "captcha"}
 _TRANSIENT = {"network", "read", "http_500", "http_502", "http_503", "http_504"}
@@ -61,12 +61,17 @@ class FallbackClient:
         self._inner.close()
 
     def _paid(self, url: str) -> FetchResult | None:
-        if self._paid_failures >= MAX_PAID_FAILURES_IN_A_ROW or not self._transport.can_spend():
-            return None
-        page = self._transport.fetch_document(url, _body)
-        if page.failure or page.document is None:
-            if page.failure != bd.REASON_STOPPED:
-                self._paid_failures += 1
+        # Bright Data drops the odd request, so a failed page is tried once more.
+        for _attempt in range(2):
+            if self._paid_failures >= MAX_PAID_FAILURES_IN_A_ROW or not self._transport.can_spend():
+                return None
+            page = self._transport.fetch_document(url, _body)
+            if not page.failure and page.document is not None:
+                break
+            if page.failure == bd.REASON_STOPPED:
+                return None
+            self._paid_failures += 1
+        else:
             return None
         self._paid_failures = 0
         self.paid_pages += 1
@@ -111,9 +116,14 @@ class FallbackClient:
             paid = self._paid(url)
             if paid is not None:
                 return paid
-        if direct is not None:
+        if direct is not None and not direct.blocked:
             return direct
-        return FetchResult(url=url, error="Bright Data could not read this page", error_class="brightdata", blocked=True)
+        # One page Bright Data could not load is a failed page. The shop only counts as
+        # blocked once the fallback itself has given up (failures in a row, cap, ceiling).
+        gave_up = self._paid_failures >= MAX_PAID_FAILURES_IN_A_ROW or not self._transport.can_spend()
+        if direct is not None and gave_up:
+            return direct
+        return FetchResult(url=url, error="Bright Data could not read this page", error_class="brightdata", blocked=gave_up)
 
 
 def wrap(
