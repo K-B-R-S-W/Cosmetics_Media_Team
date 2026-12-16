@@ -111,3 +111,20 @@ def test_flavours_that_share_a_sku_are_kept_as_separate_offers():
     offers, priced = parse_auto(html, "https://shop.lk/shop/whey-2kg/", store)
     keys = [(o["external_product_id"], o["variant_key"]) for o in offers]
     assert priced and len(keys) == len(set(keys)) == 2
+
+
+@pytest.mark.parametrize("raw,title,expected", [
+    ("natures", "Nature's Way Fish Oil 1000mg 200 Capsules", "naturesway"),
+    ("natures", "Nature's Bounty Milk Thistle 50 Softgels", "naturesbounty"),
+    ("healthy", "Healthy Care Cod Liver Oil 200 Capsules", "healthycare"),
+    ("swisse", "Swisse Ultiboost Magnesium", "swisse"),
+    ("natures", "Natures Aid Zinc", "natures"),
+])
+def test_a_first_word_brand_is_completed_to_the_known_brand(other, raw, title, expected):
+    from product_intel.known_brands import build_known_brands
+    from product_intel.worker import _resolve_brand
+
+    known = build_known_brands(
+        [{"brand_key": key} for key in ["naturesway", "naturesbounty", "healthycare", "swisse"] for _ in range(5)]
+    )
+    assert _resolve_brand({"brand_raw": raw, "title": title}, known) == expected

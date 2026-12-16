@@ -23,6 +23,7 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from db.client import get_db
+from product_intel import company_vocab
 from product_intel import store_scope
 from product_intel import (
     apify_fallback,
@@ -834,6 +835,12 @@ def _resolve_brand(
     """
     direct = brand_key(row.get("brand_raw") or row.get("brand_key"))
     if direct:
+        if known_brands and company_vocab.other_company():
+            # A store with no brand field gives the first word of the title, so
+            # "Nature's Way Fish Oil" arrives as "natures". Complete it to the known brand.
+            found = brand_from_title(row.get("title"), known_brands)
+            if found and found[0] != direct and str(found[0]).startswith(direct):
+                return found[0]
         return direct
     if known_brands:
         found = brand_from_title(row.get("title"), known_brands)
