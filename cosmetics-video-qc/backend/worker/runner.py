@@ -872,7 +872,9 @@ class WorkerService:
         """The un-cached gate read, shared by the cached and bare paths."""
         try:
             result = db.table("settings").select("value").eq("key", "__system_deploy_paused").maybe_single().execute()
-            value = (result.data or {}).get("value")
+            # maybe_single() returns None when the row is absent (a fresh database that
+            # has never been through a deploy drain). No row means not paused.
+            value = (getattr(result, "data", None) or {}).get("value")
             return is_pause_value(value)
         except Exception as exc:
             if is_transient_error(exc):

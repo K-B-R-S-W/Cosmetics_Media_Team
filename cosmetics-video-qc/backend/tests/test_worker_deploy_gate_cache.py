@@ -123,3 +123,35 @@ def test_the_cache_is_reset_by_a_new_service():
 
     fresh = WorkerService.__new__(WorkerService)
     assert fresh.__dict__.get("_deploy_paused_cache") is None
+
+
+class _NoRowDb:
+    """A fresh database: maybe_single().execute() returns None, not an empty response."""
+
+    def table(self, name):
+        assert name == "settings"
+        return self
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def eq(self, *_args, **_kwargs):
+        return self
+
+    def maybe_single(self):
+        return self
+
+    def execute(self):
+        return None
+
+
+def test_a_database_with_no_gate_row_is_not_paused():
+    service, _clock = _service()
+    assert service._deploy_paused(_NoRowDb()) is False
+
+
+def test_deploy_gate_status_on_a_database_with_no_gate_row(monkeypatch):
+    from worker import deploy_gate
+
+    monkeypatch.setattr(deploy_gate, "get_db", lambda: _NoRowDb())
+    assert deploy_gate.is_paused() is False

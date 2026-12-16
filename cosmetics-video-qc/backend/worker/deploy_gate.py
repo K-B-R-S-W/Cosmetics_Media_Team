@@ -37,7 +37,8 @@ def set_pause(paused: bool) -> None:
 
 def is_paused() -> bool:
     result = get_db().table("settings").select("value").eq("key", KEY).maybe_single().execute()
-    return is_pause_value((result.data or {}).get("value"))
+    # maybe_single() returns None when the row is absent: not paused.
+    return is_pause_value((getattr(result, "data", None) or {}).get("value"))
 
 
 def active_work() -> dict[str, list[dict[str, Any]]]:
