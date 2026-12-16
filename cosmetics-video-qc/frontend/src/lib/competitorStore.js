@@ -370,6 +370,89 @@ export function websiteFields(entry) {
   return { websiteDomain: domain, alternateDomains: alternates };
 }
 
+/**
+ * A tracked brand exists only as its `competitors` rows, so a brand with a website and
+ * no social link is stored as one row on this placeholder platform (handle = domain).
+ */
+export const WEBSITE_PLATFORM = "website";
+
+/**
+ * A link the user cleared keeps its row under `removed:<platform>`, switched off. The row
+ * is never deleted: follower history references it with ON DELETE CASCADE.
+ */
+export const REMOVED_PREFIX = "removed:";
+
+export function isRemovedRow(row) {
+  return String(row?.platform || "").startsWith(REMOVED_PREFIX);
+}
+
+async function retireRows(supabase, name, platform) {
+  const { error } = await supabase
+    .from(COMPETITOR_TABLE)
+    .update({ platform: `${REMOVED_PREFIX}${platform}`, is_active: false, website_domain: null })
+    .eq("name", name)
+    .eq("platform", platform)
+    .eq("is_own", false);
+  if (error) throw new Error(`Failed to remove the ${platform} link: ${error.message}`);
+}
+
+/** A link added back takes its old row (and that row's history) instead of a new one. */
+export async function restoreRemovedRows(supabase, records) {
+  for (const record of records || []) {
+    const { error } = await supabase
+      .from(COMPETITOR_TABLE)
+      .update({ platform: record.platform })
+      .eq("platform", `${REMOVED_PREFIX}${record.platform}`)
+      .eq("handle", record.handle)
+      .eq("is_own", false);
+    if (error) throw new Error(`Failed to restore a removed link: ${error.message}`);
+  }
+}
+
+/**
+ * Apply what the user cleared on the Settings page. Only fields listed in `entry.cleared`
+ * AND still empty are touched, so a stale page that merely lacks a link removes nothing.
+ * Call after the upsert, and only for entries that wrote at least one row, so a brand is
+ * never left with no row at all.
+ */
+export async function applyClearedFields(supabase, competitors) {
+  for (const entry of Array.isArray(competitors) ? competitors : []) {
+    const name = String(entry?.name ?? "").trim();
+    if (!name) continue;
+    const built = buildCompetitorRecords([entry]);
+    if (!built.records.length) continue;
+    const cleared = new Set(Array.isArray(entry.cleared) ? entry.cleared : []);
+    for (const [platform, field] of Object.entries(PLATFORM_LINK_FIELDS)) {
+      if (cleared.has(field) && !String(entry[field] ?? "").trim()) {
+        await retireRows(supabase, name, platform);
+      }
+    }
+    const hasLink = built.records.some((record) => record.platform !== WEBSITE_PLATFORM);
+    if (hasLink) await retireRows(supabase, name, WEBSITE_PLATFORM);
+    if (cleared.has("website_domain") && !String(entry.website_domain ?? "").trim()) {
+      const { error } = await supabase
+        .from(COMPETITOR_TABLE)
+        .update({ website_domain: null })
+        .eq("name", name)
+        .eq("is_own", false);
+      if (error) throw new Error(`Failed to remove the website: ${error.message}`);
+    }
+    // Retired rows still take part in the most-restrictive switch rule, so they follow.
+    const switches = Object.fromEntries(
+      SWITCH_FIELDS.filter((field) => entry[field] !== undefined).map((field) => [field, Boolean(entry[field])]),
+    );
+    if (Object.keys(switches).length) {
+      const { error } = await supabase
+        .from(COMPETITOR_TABLE)
+        .update(switches)
+        .eq("name", name)
+        .eq("is_own", false)
+        .like("platform", `${REMOVED_PREFIX}%`);
+      if (error && !isMissingSwitchColumn(error)) throw new Error(error.message);
+    }
+  }
+}
+
 /** The per-brand switches added by migration 072 (all default ON / direct). */
 export const SWITCH_FIELDS = ["is_direct", "show_social", "show_ads", "show_product_intel"];
 
@@ -451,6 +534,10 @@ export function buildCompetitorRecords(competitors, { isOwn = false, inactiveKey
     if (youtube) {
       records.push(withWebsite({ name, platform: "youtube", handle: youtube, profile_url: youtube, is_active: isActive && !forcedOff("youtube", youtube) }));
       keys.add(`youtube:${youtube}`);
+    }
+    if (!isOwn && websiteDomain && !(instagram || tiktok || facebook || youtube)) {
+      records.push(withWebsite({ name, platform: WEBSITE_PLATFORM, handle: websiteDomain, profile_url: null, is_active: isActive }));
+      keys.add(`${WEBSITE_PLATFORM}:${websiteDomain}`);
     }
   }
 

@@ -71,6 +71,8 @@ export function buildBrandViews(rows = [], { isOwn = false } = {}) {
   for (const row of rows || []) {
     const key = normalizeBrandName(row?.name);
     if (!key) continue;
+    // A link the user cleared (see REMOVED_PREFIX in competitorStore.js) is not shown.
+    if (String(row?.platform || "").startsWith("removed:")) continue;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }

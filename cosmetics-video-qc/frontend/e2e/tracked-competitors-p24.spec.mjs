@@ -132,7 +132,26 @@ test.describe("P24 Tracked Competitors", () => {
     await openSettings(page, []);
     await page.getByRole("button", { name: /Add Competitor/i }).click();
     await page.getByLabel("Row 1 name").fill("No Links Ltd");
-    await expect(page.getByTestId("competitor-row-status")).toContainText("Add at least one platform link to store this brand");
+    await expect(page.getByTestId("competitor-row-status")).toContainText("add a website or at least one platform link");
+    for (const [width, height] of [[1440, 900], [820, 1180], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.getByTestId("competitor-row-status").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/screens/competitor-clear-links/no-links-${width}.png` });
+    }
+  });
+
+  test("clearing a link sends it as an explicit removal", async ({ page }) => {
+    const state = await openSettings(page);
+    await page.getByLabel("Janet TikTok link").fill("");
+    await expect.poll(() => state.posts.at(-1)?.[0]?.cleared).toEqual(["tiktok_handle"]);
+    expect(state.posts.at(-1)[0].tiktok_handle).toBe("");
+  });
+
+  test("an ordinary edit sends no removals", async ({ page }) => {
+    const state = await openSettings(page);
+    await page.getByLabel("Janet Instagram link").fill("https://www.instagram.com/janet.other");
+    await expect.poll(() => state.posts.length).toBeGreaterThan(0);
+    expect(state.posts.at(-1)[0].cleared ?? []).toEqual([]);
   });
 
   test("an existing name is refused and the existing row is focused", async ({ page }) => {

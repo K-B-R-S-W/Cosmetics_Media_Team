@@ -449,7 +449,7 @@ export default function SettingsPage() {
   };
 
   const handleExportCompetitors = () => {
-    const exportData = competitors.map(({ id, ...rest }) => rest);
+    const exportData = competitors.map(({ id, cleared, ...rest }) => rest);
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -489,7 +489,7 @@ export default function SettingsPage() {
       const result = await competitorStore().save([row]);
       // P24: a named row with no links writes nothing; never claim "Saved".
       if (Number(result?.rowsWritten) === 0) {
-        setCompetitorRowState(id, "error", "Add at least one platform link to store this brand");
+        setCompetitorRowState(id, "error", "Not saved: add a website or at least one platform link. To remove this brand, use Delete.");
         return;
       }
       setCompetitorRowState(id, "saved");
@@ -566,6 +566,14 @@ export default function SettingsPage() {
           return next;
         }
         merged.website_domain = normalizeDomain(raw) || "";
+      }
+      // An emptied field is sent as an explicit removal; a field that is merely absent is not.
+      const clearable = linkField || (Object.prototype.hasOwnProperty.call(patch, "website_domain") ? "website_domain" : null);
+      if (clearable) {
+        const cleared = new Set(merged.cleared || []);
+        if (String(merged[clearable] ?? "").trim()) cleared.delete(clearable);
+        else cleared.add(clearable);
+        merged.cleared = [...cleared];
       }
       scheduleCompetitorSave(merged);
       return next;
