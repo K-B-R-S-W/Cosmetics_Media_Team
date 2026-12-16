@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Activity, AlertTriangle, Clock, ShieldCheck } from "lucide-react";
+import { useAccess } from "./AccessContext";
+import { can } from "@/lib/access";
 
 const THEMES = {
   online: { color: "#10b981", bg: "rgba(16, 185, 129, 0.04)", border: "1px solid rgba(16, 185, 129, 0.2)", icon: ShieldCheck, label: "SYSTEM ONLINE" },
@@ -92,6 +94,7 @@ function displayStateOf(health) {
 
 export default function SystemStatusBadge() {
   const clickCountRef = useRef(0);
+  const canAdminSettings = can(useAccess(), "settings_admin");
   const [unlockedNotice, setUnlockedNotice] = useState(false);
   const [health, setHealth] = useState({
     status: "error",
@@ -147,6 +150,7 @@ export default function SystemStatusBadge() {
   const recentFailures = Number(health.consecutiveDegradedOrFailedJobs) || 0;
 
   const handleModelClick = () => {
+    if (!canAdminSettings) return;
     clickCountRef.current += 1;
     if (clickCountRef.current >= 5) {
       if (typeof window !== "undefined") {
