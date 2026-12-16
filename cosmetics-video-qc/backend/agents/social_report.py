@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from config.company_profile import localise
 logger = logging.getLogger("agents.social_report")
 
 PROMPT_PATH = Path(__file__).resolve().parent.parent / "prompts" / "social_report_prompt.txt"
@@ -268,7 +269,7 @@ def generate_narrative(data: dict, *, call=None) -> dict:
                                    response_schema=RESPONSE_SCHEMA)
         else:
             model = "injected"
-        prompt = PROMPT_PATH.read_text(encoding="utf-8").replace(
+        prompt = localise(PROMPT_PATH.read_text(encoding="utf-8")).replace(
             "{facts_json}", json.dumps(prompt_facts(data), ensure_ascii=False, indent=1, default=str)
         )
         raw = call(prompt)

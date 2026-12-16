@@ -26,6 +26,7 @@ import {
   SMALL_SAMPLE_LABEL,
 } from "@/lib/whatIfEngine";
 import { evaluateEstimateStrength } from "@/lib/forecastStrength";
+import { BRAND } from "@/lib/brand";
 import { formatUtcBucketToSriLanka } from "@/lib/timingBucket";
 import { formatUsedPoolTier } from "../analyzer/analyzerHelpers";
 
@@ -69,13 +70,14 @@ export default function WhatIfSimulator({
       { id: "product", label: "Product showcase" },
     ],
     formatNote: null,
-    productCategories: [
+    // Another company's list arrives with the options request.
+    productCategories: BRAND.isDefault ? [
       { id: "skincare", label: "Skincare" },
       { id: "haircare", label: "Haircare" },
       { id: "makeup", label: "Makeup" },
       { id: "fragrance", label: "Fragrance" },
       { id: "bodycare", label: "Bodycare" },
-    ],
+    ] : [{ id: "general", label: "General" }],
     talentOptions: BUILTIN_PRESENTER_OPTIONS,
     timingWindows: [],
   });
@@ -84,7 +86,7 @@ export default function WhatIfSimulator({
   const initialPresenter = deriveDefaultPresenter(baseContext, BUILTIN_PRESENTER_OPTIONS);
   const [platform, setPlatform] = useState(baseContext?.platform || "instagram");
   const [contentType, setContentType] = useState(baseContext?.contentType || "product");
-  const [productCategory, setProductCategory] = useState(baseContext?.productCategory || "skincare");
+  const [productCategory, setProductCategory] = useState(baseContext?.productCategory || (BRAND.isDefault ? "skincare" : "general"));
   const [selectedTalentId, setSelectedTalentId] = useState(initialPresenter.id);
   const [unmatchedPresenterNote, setUnmatchedPresenterNote] = useState(null);
   const [optionsLoaded, setOptionsLoaded] = useState(false);
@@ -115,7 +117,14 @@ export default function WhatIfSimulator({
             timingWindows: data.timingWindows || [],
             contentTypes: loadedContentTypes,
             formatNote: data.formatNote || null,
+            productCategories: !BRAND.isDefault && data.productCategories?.length
+              ? data.productCategories
+              : prev.productCategories,
           }));
+          if (!BRAND.isDefault && data.productCategories?.length
+            && !data.productCategories.some((cat) => cat.id === productCategory)) {
+            setProductCategory(data.productCategories[0].id);
+          }
           if (!loadedContentTypes.some((ct) => ct.id === contentType)) {
             setContentType(loadedContentTypes[0].id);
           }

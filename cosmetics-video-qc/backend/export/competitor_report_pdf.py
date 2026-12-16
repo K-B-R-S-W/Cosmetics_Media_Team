@@ -246,12 +246,27 @@ def _daily_series(history: list[dict] | None) -> list[tuple[str, float]]:
     return [(day, by_day[day][1]) for day in sorted(by_day.keys())]
 
 
+def get_profile():
+    from config.company_profile import get_profile as read
+
+    return read()
+
+
 def _is_own_brand(item: dict | None) -> bool:
     if not isinstance(item, dict):
         return False
     if item.get("is_own") is True:
         return True
-    return str(item.get("name") or "").strip().lower() == "cosmetics.lk"
+    profile = get_profile()
+    own_name = "cosmetics.lk" if profile is None else str(profile.get("name") or "")
+    name = str(item.get("name") or "").strip().lower()
+    return bool(name) and name == own_name.strip().lower()
+
+
+def _market_label() -> str:
+    profile = get_profile()
+    sector = "cosmetics" if profile is None else str(profile.get("sector") or "retail")
+    return f"Sri Lanka {sector} market"
 
 
 def _is_ai_verdict(verdict: dict | None) -> bool:
@@ -589,7 +604,7 @@ def _render_cover(
     pdf.ln(2)
     pdf.set_font(PDF_FONT_FAMILY, size=12)
     pdf.set_text_color(*_hex(COLORS["muted"]))
-    pdf.cell(cw, 7, "Ad library and profile progress  ·  Sri Lanka cosmetics market", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(cw, 7, f"Ad library and profile progress  ·  {_market_label()}", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(10)
 
     # Metadata accent block.

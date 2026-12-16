@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { isUuid } from "@/lib/ids";
+import { BRAND } from "@/lib/brand";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   BUILTIN_PRESENTER_OPTIONS,
@@ -33,6 +34,35 @@ const STORED_FORMAT_OPTIONS = [
   { id: "testimonial", label: "Testimonial" },
   { id: "trend", label: "Trend" },
 ];
+
+const ORIGINAL_PRODUCT_CATEGORIES = [
+  { id: "skincare", label: "Skincare" },
+  { id: "haircare", label: "Haircare" },
+  { id: "makeup", label: "Makeup" },
+  { id: "fragrance", label: "Fragrance" },
+  { id: "bodycare", label: "Bodycare" },
+];
+const DEFAULT_PRODUCT_CATEGORY = BRAND.isDefault ? "skincare" : "general";
+
+/** Another company's categories come from the company_profile row in its own database. */
+async function loadProductCategories(supabase) {
+  if (BRAND.isDefault) return ORIGINAL_PRODUCT_CATEGORIES;
+  let rows = [];
+  try {
+    const { data } = await supabase
+      .from("settings")
+      .select("value")
+      .eq("key", "company_profile")
+      .maybeSingle();
+    rows = Array.isArray(data?.value?.categories) ? data.value.categories : [];
+  } catch {
+    rows = [];
+  }
+  const categories = rows
+    .filter((row) => String(row?.key || "").trim())
+    .map((row) => ({ id: String(row.key), label: String(row.label || row.key) }));
+  return categories.length ? categories : [{ id: "general", label: "General" }];
+}
 
 async function fetchQualifyingFormats(supabase, platform, productCategory) {
   const normPlat = normalizePlatform(platform);
@@ -104,7 +134,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const platform = normalizePlatform(searchParams.get("platform") || "instagram");
     const contentType = searchParams.get("contentType") || "product";
-    const productCategory = searchParams.get("productCategory") || "skincare";
+    const productCategory = searchParams.get("productCategory") || DEFAULT_PRODUCT_CATEGORY;
 
     const supabase = getServerSupabase();
     const { data: clusters } = await supabase
@@ -154,13 +184,7 @@ export async function GET(request) {
       minTimingSample: MIN_TIMING_SAMPLE,
       platforms: Object.entries(PLATFORM_LABELS).map(([id, label]) => ({ id, label })),
       contentTypes: contentTypes.length > 0 ? contentTypes : STORED_FORMAT_OPTIONS.slice(0, 1),
-      productCategories: [
-        { id: "skincare", label: "Skincare" },
-        { id: "haircare", label: "Haircare" },
-        { id: "makeup", label: "Makeup" },
-        { id: "fragrance", label: "Fragrance" },
-        { id: "bodycare", label: "Bodycare" },
-      ],
+      productCategories: await loadProductCategories(supabase),
     });
   } catch (err) {
     return internalError(err, { route: "what-if" });
@@ -231,7 +255,7 @@ export async function POST(request) {
       videoId = null,
       platform = "instagram",
       contentType = "product",
-      productCategory = "skincare",
+      productCategory = DEFAULT_PRODUCT_CATEGORY,
       presenterSignature = null,
       noveltyRisk = "LOW",
       noveltyScore = 85.0,

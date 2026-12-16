@@ -20,7 +20,7 @@ logger = logging.getLogger("music.songfinder")
 SONGFINDER_HOST = "songfinder-file-recognition.p.rapidapi.com"
 SONGFINDER_PATH = "/api/rapidapi/recognize/file"
 SONGFINDER_URL = f"https://{SONGFINDER_HOST}{SONGFINDER_PATH}?startTime=0"
-SONGFINDER_USER_AGENT = "cosmetics-video-qc/1.0"
+SONGFINDER_USER_AGENT = "video-qc/1.0"
 SONGFINDER_TIMEOUT_SEC = 12
 
 

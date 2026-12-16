@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from PIL import Image
 
+from config.company_profile import localise
 from agents.base import call_gemini
 
 logger = logging.getLogger("agents.narrative_features")
@@ -92,7 +93,9 @@ def extract_narrative_features(keyframes: list[dict], transcript: str, video=Non
         "confidence": float
     }
     """
-    prompt = _PROMPT_TEMPLATE.format(transcript=transcript or "(no transcript)")
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(
+        transcript=transcript or "(no transcript)"
+    )
     images = None if video is not None else _load_images(keyframes)
 
     def _invoke():

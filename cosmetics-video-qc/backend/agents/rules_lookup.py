@@ -56,6 +56,12 @@ def load_rules(path: str = "rules.json", force_refresh: bool = False) -> dict:
     except Exception as e:
         logger.debug("Failed to fetch rules from Supabase settings: %s", e)
 
+    from config.company_profile import get_profile
+
+    if get_profile() is not None:
+        # rules.json belongs to the original company. Another company has its own row or none.
+        return _cached_rules or {}
+
     try:
         resolved = _resolve_rules_path(path)
         if resolved.exists():

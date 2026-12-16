@@ -170,7 +170,29 @@ def load_thresholds(path: str | Path | None = None) -> dict[str, Any]:
         data = json.load(handle)
     if not isinstance(data, dict) or not isinstance(data.get("checks"), dict):
         raise ValueError(f"{target} has no 'checks' object")
+    if path is None:
+        _apply_company_profile(data)
     return data
+
+
+def _apply_company_profile(data: dict[str, Any]) -> None:
+    """Replace the original company's contacts, phrases and catalogues with this company's."""
+    from config.company_profile import get_profile
+
+    profile = get_profile()
+    if profile is None:
+        return
+
+    def strings(key: str) -> list[str]:
+        return [str(value) for value in profile.get(key) or [] if str(value or "").strip()]
+
+    contacts = dict(data.get("allowed_contacts") or {})
+    contacts["websites"] = strings("websites")
+    contacts["phones"] = strings("phones")
+    contacts["own_watermark_texts"] = strings("own_watermark_texts")
+    data["allowed_contacts"] = contacts
+    data["approved_phrases"] = strings("approved_phrases")
+    data["catalogues"] = {"brand": strings("brand_catalog"), "term": strings("term_catalog")}
 
 
 def check_config(check_id: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1579,20 +1601,24 @@ def run_qc_checks(
     return result
 
 
-def load_catalogue(path: str | Path | None, catalogue: str) -> list[dict[str, Any]]:
+def load_catalogue(path: str | Path | list[str] | None, catalogue: str) -> list[dict[str, Any]]:
     """Read one catalogue file ("Entry | variant | variant"), one entry per line.
 
     A missing file is EMPTY, never an error: that catalogue is then disabled.
     """
     default = BRAND_CATALOG_PATH if catalogue == "brand" else TERM_CATALOG_PATH
-    target = Path(path) if path else default
-    key = (str(target), catalogue)
+    inline = path if isinstance(path, list) else None
+    target = Path(path) if path and inline is None else default
+    key = (str(target) if inline is None else repr(inline), catalogue)
     if key in _CATALOGUE_CACHE:
         return _CATALOGUE_CACHE[key]
-    try:
-        lines = target.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
+    if inline is not None:
+        lines = list(inline)
+    else:
+        try:
+            lines = target.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
     entries: list[dict[str, Any]] = []
     for line in lines:
         raw = line.strip()
@@ -1629,7 +1655,8 @@ def load_catalogue(path: str | Path | None, catalogue: str) -> list[dict[str, An
             "letters": len(_letters_only(normalised)),
         })
     _CATALOGUE_CACHE[key] = entries
-    logger.info("Text catalogue %s: %d entries (%s)", catalogue, len(entries), target.name)
+    logger.info("Text catalogue %s: %d entries (%s)", catalogue, len(entries),
+                target.name if inline is None else "company profile")
     return entries
 
 

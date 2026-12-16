@@ -2,6 +2,7 @@ import json
 import uuid
 from pathlib import Path
 from typing import Optional
+from config.company_profile import localise
 from agents.base import call_gemini
 from competitors.scope import drop_excluded, excluded_social_names
 from db.client import get_db
@@ -114,7 +115,7 @@ def build_run_analysis_markdown() -> str:
 
 def generate_competitor_analysis(scraper_run_id: str, db_path: Optional[str] = None) -> dict:
     markdown = build_run_analysis_markdown()
-    prompt = _PROMPT_TEMPLATE.format(run_data=markdown)
+    prompt = localise(_PROMPT_TEMPLATE, for_format=True).format(run_data=markdown)
     result = call_gemini(prompt)
 
     executive_summary = str(result.get("executive_summary", "")).strip()

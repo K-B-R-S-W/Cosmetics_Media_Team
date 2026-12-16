@@ -1,7 +1,12 @@
 import { ACTIVE_SCAN_STATUSES, TERMINAL_SCAN_STATUSES } from "./constants.js";
 import { plural } from "./format.js";
+import { BRAND } from "../brand.js";
 
-export const MAX_RECORDS = {
+// The per-store figures below were measured for the original company's scans. Another
+// company starts with none and gets its own numbers from its own scan history.
+const measuredFor = (figures) => (BRAND.isDefault ? figures : {});
+
+export const MAX_RECORDS = measuredFor({
   "cosmetics.lk": 1239,
   "angelsbeauty.lk": 510,
   "beautyharbour.lk": 771,
@@ -19,9 +24,9 @@ export const MAX_RECORDS = {
   "runrabbit.lk": 216,
   "lk.spaceylon.com": 1202,
   "watsans.lk": 2786,
-};
+});
 
-export const TEST_DURATIONS_SEC = {
+export const TEST_DURATIONS_SEC = measuredFor({
   "cosmetics.lk": 120,
   "angelsbeauty.lk": 90,
   "beautyharbour.lk": 810,
@@ -39,7 +44,7 @@ export const TEST_DURATIONS_SEC = {
   "runrabbit.lk": 90,
   "lk.spaceylon.com": 180,
   "watsans.lk": 4860,
-};
+});
 
 export function storeScopeFor(store, requestedScope) {
   const scope = String(requestedScope || "full_catalogue");
@@ -61,7 +66,7 @@ export function storeDeadlines(store, mode, scope) {
 }
 
 /** First-run measurements of 26 Nov 2026, used until a local scan is recorded. */
-export const MEASURED_DURATIONS_SEC = {
+export const MEASURED_DURATIONS_SEC = measuredFor({
   "cosmetics.lk": 10,
   "angelsbeauty.lk": 4,
   "beautyharbour.lk": 552,
@@ -79,7 +84,7 @@ export const MEASURED_DURATIONS_SEC = {
   "runrabbit.lk": 3,
   "lk.spaceylon.com": 9,
   "watsans.lk": 4769,
-};
+});
 
 export const LONG_SCAN_SEC = 600;
 

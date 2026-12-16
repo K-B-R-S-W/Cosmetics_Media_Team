@@ -35,12 +35,22 @@ from google.genai import types
 
 from agents.base import GeminiExhaustedError, _looks_like_rate_limit, _record_usage, resolve_model
 from config.api_keys import GEMINI_KEY
+from config.company_profile import get_profile
 from worker.subprocess_flags import no_window_creationflags
 
 COSMETICS_PROMPT_HINT = (
     "Cosmetics.lk beauty review: skincare, makeup, serum, cleanser, Anua, Cerave, "
     "La Roche-Posay, moisturiser, SPF, Sinhala English code-switching."
 )
+
+
+
+def prompt_hint() -> str:
+    profile = get_profile()
+    if profile is None:
+        return COSMETICS_PROMPT_HINT
+    return str(profile.get("transcript_hint") or "Sinhala English code-switching.")
+
 
 INLINE_LIMIT_BYTES = 20 * 1024 * 1024
 TIMESTAMP_TOLERANCE_SEC = 0.75
@@ -177,7 +187,7 @@ def transcribe(audio_path: str, language_hint: str | None = None) -> dict:
 
     model_name = resolve_model("transcribe")
     duration = _audio_duration_sec(audio_path)
-    prompt = PROMPT_TEMPLATE.format(hint=COSMETICS_PROMPT_HINT)
+    prompt = PROMPT_TEMPLATE.format(hint=prompt_hint())
     if language_hint:
         prompt += f"\nThe audio is mostly {language_hint}."
 

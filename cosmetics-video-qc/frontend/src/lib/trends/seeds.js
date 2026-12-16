@@ -116,7 +116,7 @@ export function validateSeed({ term, kind, platform }) {
     return { ok: false, error: "That source type does not belong to this platform" };
   }
   if (kind === "instagram_search" && !isSingleWordTerm(normalised)) {
-    return { ok: false, error: "Instagram sources are one word, like skincare or grwm" };
+    return { ok: false, error: "Instagram sources are one word, with no spaces" };
   }
   if (kind === "youtube_chart" && !YOUTUBE_CHART_CATEGORIES.some((cat) => cat.id === normalised)) {
     return { ok: false, error: "Choose a YouTube category" };

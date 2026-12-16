@@ -55,9 +55,9 @@ def _clean_own_handle(value) -> str:
 def _brand_own_label() -> str:
     """The brand's own label, reused from the (now unused) own-account scraper."""
     try:
-        from scrapers.own_account import OWN_ACCOUNT_LABEL
+        from scrapers.own_account import own_account_label
 
-        return _clean_own_handle(OWN_ACCOUNT_LABEL)
+        return _clean_own_handle(own_account_label())
     except Exception:
         return ""
 
