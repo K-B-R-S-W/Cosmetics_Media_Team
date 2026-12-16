@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from product_intel.extract.custom import beautyharbour, generic, hibeauty, watsans
+from product_intel.extract.custom import beautyharbour, generic, hibeauty, vitawell, watsans
 
 REGISTERED = {
     "beautyharbour.lk": beautyharbour,
     "watsans.lk": watsans,
     "hibeauty.lk": hibeauty,
+    "vitawell.lk": vitawell,
 }
 
 
 def module_for(domain: str):
-    """The original module for the three registered stores, else the generic reader."""
+    """The original module for a registered store, else the generic reader."""
     return REGISTERED.get(str(domain or "").lower(), generic)
