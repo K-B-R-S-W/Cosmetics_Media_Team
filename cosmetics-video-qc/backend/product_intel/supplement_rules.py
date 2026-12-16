@@ -20,7 +20,7 @@ _STRENGTH_RE = re.compile(
 )
 _COUNT_RE = re.compile(
     r"(?<![a-z0-9.])(\d+)\s*(?:"
-    r"(?:veg(?:an|gie|etarian)?\s*)?(?:soft\s*gels?|gel\s*caps?|v?caps(?:ules?)?|capsules?)"
+    r"(?:(?:veg(?:an|gie|etarian)?|soft)\s*)?(?:soft\s*gels?|gel\s*caps?|v?caps(?:ules?)?|capsules?|caplets?)"
     r"|(?:chewable\s*)?(?:tablets?|tabs?)|chewables?|gummies|gummy|sachets?|sticks?|servings?"
     r"|'?s)(?![a-z0-9])",
     re.I,

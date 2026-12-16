@@ -50,6 +50,8 @@ def test_different_products_are_never_offered_as_a_match(other, ours, theirs):
         ("Fish Oil 1000mg 400 Capsules", "Fish Oil 1000mg 400 Caps"),
         ("Fish Oil 1000mg 400 Capsules", "Fish Oil 1,000 mg 400s"),
         ("Super Collagen 250 Tablets", "Super Collagen 250 Tabs"),
+        ("Cod Liver Oil 1000mg 200 Soft Capsules", "Cod Liver Oil 1000mg 200 Softgels"),
+        ("Marine Collagen 180 Caplets", "Marine Collagen 180 Tablets"),
         ("Biotin 5000mcg 120 Softgels", "Biotin 5mg 120 Soft Gels"),
     ],
 )
