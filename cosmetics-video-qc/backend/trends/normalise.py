@@ -494,15 +494,24 @@ def should_keep(
     window_days: int,
     min_views: int,
     min_engagement: int | None = None,
+    keep_unmeasured: bool = False,
 ) -> tuple[bool, str]:
     """Filter decision plus a short reason used for the run's counters/logs.
 
     ``min_engagement`` is set for Instagram/Facebook scans: a reel with no view count
     (0 = unknown) is judged on likes + comments + shares instead of being dropped.
+
+    ``keep_unmeasured`` is set for Facebook, whose search often returns a reel with no
+    counts and no date at all. Nothing is known against such a reel, so it is kept and
+    left to the relevance score; a reel that has a count or a date is judged as usual.
     """
     if row.get("is_ad"):
         return False, "ad"
     views = int(row.get("views") or 0)
+    if keep_unmeasured and not row.get("posted_at") and not any(
+        int(row.get(key) or 0) for key in ("views", "likes", "comments", "shares")
+    ):
+        return True, "kept"
     if views <= 0 and min_engagement is not None:
         engagement = sum(int(row.get(key) or 0) for key in ("likes", "comments", "shares"))
         if engagement < int(min_engagement):

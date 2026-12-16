@@ -47,7 +47,7 @@ export default function ScanProgressCard({
   const measureText = progress.savedText || progress.collectedText;
   const detail = showBannerDetail && wakeMessage
     ? wakeMessage
-    : "The worker is scanning TikTok. New reels appear as soon as it finishes.";
+    : "The worker is scanning. New reels appear as soon as it finishes.";
   // A stalled or not-started scan is an inline notice, not a bare sentence. Both
   // use the page's one PageNotice component so the icon and alignment cannot drift.
   const inlineNotice = stalled

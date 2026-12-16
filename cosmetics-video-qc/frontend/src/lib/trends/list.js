@@ -96,10 +96,12 @@ export function filterItems(
     const viewCount = toNumber(item?.views);
     if (floor > 0 && viewCount > 0 && viewCount < floor) return false;
     if (ageLimitMs > 0) {
+      // Facebook search often gives no date at all; such a reel stays visible.
+      const undatedFacebook = !item?.posted_at && platformOf(item) === "facebook";
       const posted = Date.parse(item?.posted_at || "");
       // An unparseable date is not silently kept when an age limit is set.
-      if (!Number.isFinite(posted)) return false;
-      if (now - posted > ageLimitMs) return false;
+      if (!undatedFacebook && !Number.isFinite(posted)) return false;
+      if (!undatedFacebook && now - posted > ageLimitMs) return false;
     }
     return true;
   });

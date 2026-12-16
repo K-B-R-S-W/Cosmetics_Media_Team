@@ -94,3 +94,15 @@ test("running wins over a stale failed wake", () => {
   });
   assert.equal(banner.state, "running");
 });
+
+for (const [platform, label] of [["tiktok", "TikTok"], ["youtube", "YouTube"], ["instagram", "Instagram"], ["facebook", "Facebook"]]) {
+  test(`a running ${platform} scan names ${label}`, () => {
+    const banner = trendScanBanner({ active: { ...running, platform } });
+    assert.equal(banner.text, `The worker is scanning ${label}. New reels appear as soon as it finishes.`);
+  });
+}
+
+test("a running scan whose platform is unknown names none", () => {
+  const banner = trendScanBanner({ active: running });
+  assert.equal(banner.text, "The worker is scanning. New reels appear as soon as it finishes.");
+});

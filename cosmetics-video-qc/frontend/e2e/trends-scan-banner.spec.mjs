@@ -214,3 +214,27 @@ test("the recovered page holds at three widths", async ({ page }) => {
     });
   }
 });
+
+for (const [platform, label] of [
+  ["tiktok", "TikTok"],
+  ["youtube", "YouTube"],
+  ["instagram", "Instagram"],
+  ["facebook", "Facebook"],
+]) {
+  test(`a running ${label} scan is named on the card`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const state = newState({ active: { ...RUNNING, platform } });
+    await installTrendMocks(page, state);
+    await page.goto("/trends");
+
+    const detail = page.getByTestId("trends-scan-detail");
+    await expect(detail).toHaveText(
+      `The worker is scanning ${label}. New reels appear as soon as it finishes.`,
+      { timeout: 15000 },
+    );
+    await page.screenshot({
+      path: `test-results/screens/trends/running-${platform}-1440x900.png`,
+      animations: "disabled",
+    });
+  });
+}

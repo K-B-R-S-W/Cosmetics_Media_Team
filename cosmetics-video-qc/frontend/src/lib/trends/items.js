@@ -194,7 +194,27 @@ export async function activeScanRun(supabase, { now = Date.now() } = {}) {
   // writes nothing. The worker's startup recovery (and the stale-scraper reaper)
   // do the actual closing; until then the page must not offer a scan that the
   // dead run would refuse.
-  return (await withoutOrphanedRunningScans(supabase, rows, { now }))[0] || null;
+  const active = (await withoutOrphanedRunningScans(supabase, rows, { now }))[0] || null;
+  return active ? withScanPlatform(supabase, active) : null;
+}
+
+/**
+ * trend_runs has no platform column; the queue row that points at the run does. Best
+ * effort: without it the banner simply names no platform.
+ */
+async function withScanPlatform(supabase, run) {
+  try {
+    const { data, error } = await supabase
+      .from(SCRAPER_RUNS_TABLE)
+      .select("details")
+      .eq("run_type", TRENDS_SCAN_RUN_TYPE)
+      .eq("details->>trend_run_id", String(run.id))
+      .limit(1);
+    const platform = error ? null : data?.[0]?.details?.platform;
+    return platform ? { ...run, platform: String(platform) } : run;
+  } catch {
+    return run;
+  }
 }
 
 /** A queued scan this old with no live queue row is a lost enqueue, not work. */
