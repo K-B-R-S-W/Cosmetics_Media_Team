@@ -87,3 +87,19 @@ def strength_one_sided(ours: Any, theirs: Any) -> bool:
     if not active():
         return False
     return bool(strengths(ours)) != bool(strengths(theirs))
+
+
+_INGREDIENTS = (
+    "ashwagandha", "biotin", "calcium", "collagen", "creatine", "glucosamine", "glutathione",
+    "hyaluronic", "iron", "keratin", "magnesium", "probiotic", "selenium", "turmeric", "zinc",
+)
+_INGREDIENT_RE = re.compile(rf"(?<![a-z])({'|'.join(_INGREDIENTS)})s?(?![a-z])", re.I)
+
+
+def one_sided_ingredients(ours: Any, theirs: Any) -> list[str]:
+    """Main ingredients named in exactly one of the two titles."""
+    if not active():
+        return []
+    left = {m.lower() for m in _INGREDIENT_RE.findall(str(ours or ""))}
+    right = {m.lower() for m in _INGREDIENT_RE.findall(str(theirs or ""))}
+    return sorted(left ^ right)

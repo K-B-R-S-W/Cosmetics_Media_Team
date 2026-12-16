@@ -993,6 +993,10 @@ def upsert_matches_bulk(
     chunk_size: int = MATCH_CHUNK_SIZE,
     stop_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
+    # ``edition_tie`` is a flag on an in-memory candidate; the table has no such column.
+    records = [
+        {key: value for key, value in row.items() if key != "edition_tie"} for row in records
+    ]
     return bulk_upsert(
         MATCHES,
         records,

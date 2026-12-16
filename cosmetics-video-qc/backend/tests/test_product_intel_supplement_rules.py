@@ -77,3 +77,37 @@ def test_the_original_company_keeps_the_generic_size_handling(monkeypatch, key):
     sizes = [(s["value"], s["unit"]) for s in normalise.parse_sizes("Fish Oil 1000mg 400 Capsules")]
     assert sizes == [(1.0, "g"), (400.0, "count")]
     assert normalise.parse_sizes("Whey 2lb") == []
+
+
+def test_an_ingredient_named_on_one_side_only_waits_for_a_person(other):
+    assert _state(
+        "Super Collagen Vitamin C & Biotin 360 Caplets", "Super Collagen + Vitamin C 360 Tablets"
+    ) != "accepted"
+
+
+def test_the_edition_flag_is_not_written_to_the_matches_table(monkeypatch):
+    from product_intel import repository
+
+    seen = {}
+    monkeypatch.setattr(repository, "bulk_upsert", lambda table, records, **_kw: seen.update(rows=records))
+    repository.upsert_matches_bulk([{"id": "1", "state": "pending", "edition_tie": True}])
+    assert seen["rows"] == [{"id": "1", "state": "pending"}]
+
+
+def test_flavours_that_share_a_sku_are_kept_as_separate_offers():
+    import json
+    from types import SimpleNamespace
+
+    from product_intel.extract.custom.generic import parse_auto
+
+    nodes = [
+        {"@type": "Product", "name": f"Whey 2kg - {flavour}", "sku": "51851",
+         "offers": {"@type": "Offer", "price": "29000", "priceCurrency": "LKR"}}
+        for flavour in ["Cookies N Cream", "White Choc Pistachio", "Cookies N Cream"]
+    ]
+    html = f'<script type="application/ld+json">{json.dumps(nodes)}</script>'
+    store = SimpleNamespace(domain="shop.lk", display_name="Shop", brand_source="title_derived",
+                            extraction_route="custom_generic")
+    offers, priced = parse_auto(html, "https://shop.lk/shop/whey-2kg/", store)
+    keys = [(o["external_product_id"], o["variant_key"]) for o in offers]
+    assert priced and len(keys) == len(set(keys)) == 2

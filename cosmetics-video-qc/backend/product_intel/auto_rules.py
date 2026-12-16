@@ -534,6 +534,22 @@ def _guard_accept(
             note=f"{SYSTEM_PREFIX}{RULE_REVIEW}: only one side states the strength (mg, mcg or IU)",
         )
 
+    if not equal_barcode:
+        ingredients = supplement_rules.one_sided_ingredients(
+            own_variant.get("title"), offer.get("title")
+        )
+        if ingredients:
+            return RuleOutcome(
+                "pending",
+                rule=RULE_REVIEW,
+                reason=_legacy_reason("ambiguous_name"),
+                detail="review_variant_line_word",
+                note=(
+                    f"{SYSTEM_PREFIX}{RULE_REVIEW}: ingredient named on one side only "
+                    f"({', '.join(ingredients)})"
+                ),
+            )
+
     gap = _gap_pct(own_variant, offer)
     if gap is not None and abs(gap) > LARGE_GAP_PCT:
         if not equal_barcode:
