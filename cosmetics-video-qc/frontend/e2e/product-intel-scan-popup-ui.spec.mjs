@@ -374,7 +374,7 @@ async function installHarness(page, state) {
             ? [{ id: "scan-failed", status: "running", created_at: "2026-12-04T09:00:00Z" }]
             : [];
       return json(route, {
-        stores: STORES,
+        stores: state.stores || STORES,
         tracked_urls: {},
         tracked_note: "tracked from verified matches only",
         counts: { verified_matches: 668, competitors: STORES.length - 1 },
@@ -383,7 +383,7 @@ async function installHarness(page, state) {
     }
     if (pathname.endsWith("/api/product-intel/scans/estimate")) {
       return json(route, {
-        stores: STORES,
+        stores: state.stores || STORES,
         first_scan: false,
         apify_cap_usd: 0,
         wake: { enabled: true, provider: "fly" },
@@ -517,3 +517,72 @@ test("Capture Scan popup UI states: idle, Bright Data, failed, Details, running 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+const NEEDS_SETUP_STORES = [
+  {
+    domain: "ubuy.com.lk",
+    note: "Needs setup: not scanned. Ubuy refuses automated requests (HTTP 403 on its homepage, sitemap and robots.txt, checked 17 Dec).",
+  },
+  {
+    domain: "lk.iherb.com",
+    note: "Needs setup: not scanned. No single product URL pattern was found in its 78,719 sitemap URLs, and its homepage refused our request (HTTP 403, checked 17 Dec). Reference only: not used in price comparisons.",
+    counts_in_analysis: false,
+  },
+].map(({ domain, note, counts_in_analysis = true }) => ({
+  id: `s-${domain}`,
+  domain,
+  display_name: domain,
+  is_own: false,
+  is_enabled: false,
+  counts_in_analysis,
+  needs_setup: true,
+  setup_note: note,
+  platform: "custom",
+  extraction_route: "custom_generic",
+  brand_scope_available: false,
+  estimate: { duration_sec: 120, duration_source: "default", max_records: 0, cost_usd: 0 },
+  latest: null,
+  last_complete: null,
+  products: 0,
+  tracked_urls: 0,
+}));
+
+for (const [width, height] of [[1440, 900], [820, 1000], [390, 844]]) {
+  test(`A store that needs setup shows its reason in the row at ${width}px`, async ({ page }) => {
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => pageErrors.push(String(err)));
+
+    await page.setViewportSize({ width, height });
+    await installHarness(page, {
+      mode: "idle",
+      stores: [STORE_OWN, ...NEEDS_SETUP_STORES, STORE_LIBERTY],
+    });
+    await page.goto("/product-intel?tab=prices");
+    await expect(page.getByTestId("product-intel-status-card")).toBeVisible({ timeout: 30000 });
+    await page.getByTestId("product-scan-open").click();
+    const dialog = page.getByTestId("product-scan-dialog");
+    await expect(dialog).toBeVisible();
+
+    for (const store of NEEDS_SETUP_STORES) {
+      const row = page.getByTestId(`scan-row-${store.domain}`);
+      const note = page.getByTestId(`scan-setup-note-${store.domain}`);
+      await note.scrollIntoViewIfNeeded();
+      await expect(note).toHaveText(store.setup_note);
+      await expect(row).not.toContainText(/est\./);
+      await expect(page.getByTestId(`scan-one-${store.domain}`)).toBeDisabled();
+      expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await row.screenshot({ path: path.join(OUT, `09-needs-setup-${store.domain}-${width}.png`) });
+    }
+
+    const liberty = page.getByTestId("scan-row-libertystore.lk");
+    await expect(liberty).toContainText(/est\./);
+    await expect(liberty.locator('[data-testid^="scan-setup-note-"]')).toHaveCount(0);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+}

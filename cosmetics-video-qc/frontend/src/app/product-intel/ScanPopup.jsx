@@ -583,7 +583,7 @@ export default function ScanPopup({
             {!hideQueuedZero ? (
               <span data-testid={`scan-count-${store.domain}`}>{countText}</span>
             ) : null}
-            {estimateSec > 0 ? (
+            {estimateSec > 0 && !needsSetup ? (
               <span
                 title={
                   mode === "tracked"
@@ -601,6 +601,15 @@ export default function ScanPopup({
               </span>
             ) : null}
           </div>
+          {needsSetup && store.setup_note ? (
+            <p
+              className="pi-small"
+              style={{ margin: "6px 0 0", color: "var(--text-secondary)", lineHeight: 1.45, overflowWrap: "anywhere" }}
+              data-testid={`scan-setup-note-${store.domain}`}
+            >
+              {store.setup_note}
+            </p>
+          ) : null}
           <ScanStoreNotice
             latest={noticeRow}
             rateLimit={store.rate_limit}
