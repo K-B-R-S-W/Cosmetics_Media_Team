@@ -65,6 +65,10 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
+# How long before the job's hard deadline (which kills the process) writes stop.
+WRITE_STOP_MARGIN_SEC = 120
+
+
 class JobControl:
     def __init__(self, job: dict[str, Any], scan: dict[str, Any], *, db: Any, check_every: float = 10.0):
         self.job = job
@@ -77,6 +81,12 @@ class JobControl:
         self.scan_stopped = False
         self.reason: str | None = None
         self.soft_deadline = int(job.get("soft_deadline_sec") or 3600)
+        hard = int(job.get("hard_deadline_sec") or 0)
+        if hard <= self.soft_deadline:
+            hard = self.soft_deadline + 600
+        # The soft deadline ends the reading. Saving what was read may continue
+        # until shortly before the hard deadline.
+        self.write_deadline = max(self.soft_deadline, hard - WRITE_STOP_MARGIN_SEC)
 
     def _refresh(self) -> None:
         now = time.monotonic()
@@ -116,18 +126,18 @@ class JobControl:
         return False
 
     def should_abort_write(self) -> bool:
-        """Shutdown or the deadline only; a user Stop never cancels the write.
+        """Shutdown or the write deadline; a user Stop never cancels the write.
 
         The rows of a page are already in memory when persistence starts. A
-        Stop that arrives now must not drop them while the cursor is ahead, so
-        the bounded write finishes. A shutdown or a deadline is different: the
-        machine is going away, and the cursor rollback plus the Complete-time
+        Stop or the soft deadline ends the reading, and must not drop them. A
+        shutdown, or being close to the hard deadline, is different: the
+        process is going away, and the cursor rollback plus the Complete-time
         coverage check handle whatever the interruption leaves behind.
         """
         if SHUTDOWN.is_set():
             self.reason = "shutdown"
             return True
-        if time.monotonic() - self.started >= self.soft_deadline:
+        if time.monotonic() - self.started >= self.write_deadline:
             self.reason = "deadline"
             return True
         return False

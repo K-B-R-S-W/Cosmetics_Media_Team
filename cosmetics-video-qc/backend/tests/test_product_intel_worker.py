@@ -1317,3 +1317,78 @@ def test_progress_counts_direct_and_fallback_pages_together():
     assert progress.progress["pages_read"] == 9
     progress.request_tick({"status": 429, "request_ordinal": 11})
     assert progress.progress["pages_read"] == 9
+
+
+def _control(seconds_in, **job):
+    control = worker.JobControl(
+        {"id": "j1", "scan_id": "scan-1", **job}, _scan("scan-1"), db=None, check_every=9999
+    )
+    control.started -= seconds_in
+    control.last_check = worker.time.monotonic()
+    return control
+
+
+def test_writes_continue_past_the_soft_deadline_and_stop_before_the_hard_one():
+    worker.SHUTDOWN.clear()
+    job = {"soft_deadline_sec": 5400, "hard_deadline_sec": 6000}
+    assert _control(5401, **job).should_stop() is True
+    assert _control(5401, **job).should_abort_write() is False
+    assert _control(5870, **job).should_abort_write() is False
+    assert _control(5881, **job).should_abort_write() is True
+    # A row without a hard deadline gets the runner's default of soft + 600.
+    assert _control(4070, soft_deadline_sec=3600).should_abort_write() is False
+    assert _control(4081, soft_deadline_sec=3600).should_abort_write() is True
+
+
+def test_shutdown_still_aborts_a_write_at_once():
+    worker.SHUTDOWN.set()
+    try:
+        assert _control(1, soft_deadline_sec=5400).should_abort_write() is True
+    finally:
+        worker.SHUTDOWN.clear()
+
+
+def test_a_scan_that_hits_the_soft_deadline_saves_what_it_read(monkeypatch):
+    worker.SHUTDOWN.clear()
+    unread = _offer("offer-old", external_product_id="not-read", variant_key="old")
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "queued", "scope": "full_catalogue"}
+            ],
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1", "scan_id": "scan-1", "store_id": "s1", "status": "running",
+                    "worker_id": "worker-1", "soft_deadline_sec": 3600, "hard_deadline_sec": 4200,
+                }
+            ],
+            "product_intel_offers": [dict(unread)],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    offers = [
+        _offer(f"offer-{n}", external_product_id=f"p{n}") for n in range(450)
+    ]
+
+    def out_of_time(*_args, control, **_kwargs):
+        control.started -= 3601
+        assert control.should_stop() is True
+        return ExtractionResult(
+            store_domain="shop1.lk", route="shopify_feed", status="partial",
+            scope="full_catalogue", offers=offers, pages_attempted=450, pages_read=450,
+            expected_records=2786, records_read=450, price_parse_rate=100.0,
+        )
+
+    monkeypatch.setattr(worker, "dispatch_extraction", out_of_time)
+    assert worker.process_job("j1", "worker-1", db=db) is True
+    stored = db.tables["product_intel_offers"]
+    assert len(stored) == 451
+    assert db.tables["product_intel_store_scans"][0]["status"] == "partial"
+    # Absence still means nothing until a Complete full scan.
+    old = next(row for row in stored if row["external_product_id"] == "not-read")
+    assert not old.get("missing_full_scans") and not old.get("removed_at")
+    assert db.tables["product_intel_events"] == []
