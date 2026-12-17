@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { ACCESS_HEADER, encodeAccess, isBanned, resolveAccess } from "@/lib/access";
+import { departmentAccessEnabled } from "@/lib/departmentSwitch";
 import {
   createMiddlewareSupabase,
   evaluateRequest,
@@ -10,8 +12,11 @@ import {
 export async function middleware(request) {
   const { pathname, search } = request.nextUrl;
 
+  // Only this middleware may say what the caller is allowed to do.
+  request.headers.delete(ACCESS_HEADER);
+
   if (isPublicPath(pathname)) {
-    const response = NextResponse.next();
+    const response = NextResponse.next({ request: { headers: new Headers(request.headers) } });
     // The invite/reset token lives in this page's query string. Never send the
     // URL to another origin through the Referer header.
     if (pathname === "/auth/confirm") {
@@ -24,32 +29,42 @@ export async function middleware(request) {
     return NextResponse.json({ error: "Authentication is not configured" }, { status: 503 });
   }
 
-  let response = NextResponse.next({ request });
+  let refreshedCookies = [];
   const setCookies = (cookiesToSet) => {
     cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-    response = NextResponse.next({ request });
-    cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+    refreshedCookies = cookiesToSet;
   };
 
   // getUser() (never getSession): a user deleted in the dashboard is rejected at once.
-  const user = await resolveMiddlewareUser(request, {
+  let user = await resolveMiddlewareUser(request, {
     createClient: (incoming) => createMiddlewareSupabase(incoming, setCookies),
   });
+  // Blocked on the Team page: treated as signed out, even while an old token is valid.
+  if (user && isBanned(user)) user = null;
 
-  const decision = evaluateRequest({ pathname, search, user, hasEnv: true });
+  const access = user
+    ? resolveAccess(user, {
+      ownerEmails: process.env.OWNER_EMAILS,
+      enforced: await departmentAccessEnabled(),
+    })
+    : null;
 
-  if (decision.type === "next") return response;
+  const decision = evaluateRequest({ pathname, search, user, hasEnv: true, access });
 
-  if (decision.type === "json") {
-    return NextResponse.json(decision.body, { status: decision.status });
+  let response;
+  if (decision.type === "next") {
+    const headers = new Headers(request.headers);
+    if (access) headers.set(ACCESS_HEADER, encodeAccess(access));
+    response = NextResponse.next({ request: { headers } });
+  } else if (decision.type === "json") {
+    response = NextResponse.json(decision.body, { status: decision.status });
+  } else {
+    response = NextResponse.redirect(new URL(decision.to, request.url));
   }
-
-  const redirect = NextResponse.redirect(new URL(decision.to, request.url));
-  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
-  return redirect;
+  refreshedCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+  return response;
 }
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.png|login-background.jpg|Favicon.png|icon.png).*)"],
 };
-

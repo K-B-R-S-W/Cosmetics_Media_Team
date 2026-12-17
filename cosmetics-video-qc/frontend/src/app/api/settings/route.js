@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { internalError } from "@/lib/apiError";
+import { accessFromRequest, can } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -182,7 +183,7 @@ async function loadBaseRules(diskRules) {
   return { rules: isOriginalCompany() ? diskRules : {} };
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
     let appRules = null;
     try {
@@ -269,6 +270,10 @@ export async function GET() {
       monthlyBudgetEnforced: false,
     };
 
+    // Cost & Budget is IT-only; Digital Marketing shares this endpoint for the other tabs.
+    if (!can(accessFromRequest(request), "settings_admin")) {
+      return NextResponse.json({ brand, platforms });
+    }
     return NextResponse.json({ brand, platforms, cost, modelRouting });
   } catch (err) {
     return internalError(err, { route: "settings GET" });
@@ -280,6 +285,9 @@ export async function POST(request) {
     const body = await request.json();
     if (!isPlainObject(body)) {
       return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400 });
+    }
+    if (body.cost !== undefined && !can(accessFromRequest(request), "settings_admin")) {
+      return NextResponse.json({ error: "You do not have access to cost settings" }, { status: 403 });
     }
 
     const sections = {};

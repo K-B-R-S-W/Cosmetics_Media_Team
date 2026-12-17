@@ -1,5 +1,9 @@
 import "./globals.css";
 import Image from "next/image";
+import { headers } from "next/headers";
+import { AccessProvider } from "./components/AccessContext";
+import ActivityHeartbeat from "./components/ActivityHeartbeat";
+import { ACCESS_HEADER, decodeAccess } from "@/lib/access";
 import NavLinks from "./components/NavLinks";
 import SystemStatusBadge from "./components/SystemStatusBadge";
 import { BRAND } from "@/lib/brand";
@@ -10,11 +14,15 @@ export const metadata = {
   icons: BRAND.icons,
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // Set by the middleware for signed-in requests; absent on public pages.
+  const access = decodeAccess((await headers()).get(ACCESS_HEADER));
   return (
     <html lang="en">
       <body>
         {BRAND.css ? <style>{BRAND.css}</style> : null}
+        <AccessProvider access={access}>
+        <ActivityHeartbeat />
         <div className="app-container">
           <aside className="sidebar">
             <div style={{ marginBottom: "36px", paddingLeft: "8px" }}>
@@ -44,6 +52,7 @@ export default function RootLayout({ children }) {
             {children}
           </main>
         </div>
+        </AccessProvider>
       </body>
     </html>
   );

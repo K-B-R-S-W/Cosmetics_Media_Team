@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
+import { accessFromRequest, can } from "@/lib/access";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import {
   normalizeWeekday,
@@ -44,7 +45,10 @@ export async function POST(request) {
       scanOrganic: body.scanOrganic !== false,
       scanAds: body.scanAds === true,
       scanProfiles: body.scanProfiles === true,
-      scanProductIntel: body.scanProductIntel === true,
+      // The Product Intel flag belongs to another department: keep what is stored.
+      scanProductIntel: can(accessFromRequest(request), "product_intel")
+        ? body.scanProductIntel === true
+        : loaded.status.scanProductIntel === true,
       days: body.days,
       now: Date.now(),
     });

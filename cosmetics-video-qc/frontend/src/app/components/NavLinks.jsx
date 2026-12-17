@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Sparkles, TrendingUp, PackageSearch, Settings, LogOut, Flame } from "lucide-react";
+import { LayoutDashboard, Sparkles, TrendingUp, PackageSearch, Settings, LogOut, Flame, Users } from "lucide-react";
+import { useAccess } from "./AccessContext";
+import { authorizePath, can } from "@/lib/access";
 import { getBrowserSupabase } from "@/lib/supabaseBrowser";
 import { navigateHard } from "@/lib/loginNavigation";
 
@@ -17,6 +19,7 @@ import { navigateHard } from "@/lib/loginNavigation";
 export default function NavLinks() {
   const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
+  const access = useAccess();
 
   const links = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -25,7 +28,8 @@ export default function NavLinks() {
     { href: "/competitors", label: "Competitor Intel", icon: TrendingUp },
     { href: "/product-intel", label: "Product Intel", icon: PackageSearch },
     { href: "/settings", label: "Settings", icon: Settings },
-  ];
+    ...(can(access, "owner") ? [{ href: "/team", label: "Team", icon: Users }] : []),
+  ].filter((link) => !access || authorizePath(link.href, access).type === "next");
 
   async function handleSignOut() {
     setSigningOut(true);

@@ -24,6 +24,8 @@ import { MAX_OWN_BRANDS } from "@/lib/ownBrands";
 import { displayReportFilename } from "@/lib/reportFilename";
 // RUN 11 / F-06: an expired session signs out, shared with the other pages.
 import { loginRedirectPath } from "@/lib/sessionFetch";
+import { useAccess } from "../components/AccessContext";
+import { can } from "@/lib/access";
 
 // P4.1 STEP 2: which platform a competitor row link field belongs to.
 const LINK_FIELD_PLATFORMS = {
@@ -194,6 +196,8 @@ export default function SettingsPage() {
   // "password") falls back to the first tab instead of rendering an empty panel.
   const KNOWN_SECTIONS = ["brand", "platforms", "trends", "integrations", "cost"];
   const [activeSection, setActiveSection] = useState("brand");
+  // API Keys & Secrets and Cost & Budget are IT-only once department access is on.
+  const canAdminSettings = can(useAccess(), "settings_admin");
   const [isKeysUnlocked, setIsKeysUnlocked] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -343,6 +347,7 @@ export default function SettingsPage() {
     async function loadInitialData() {
       // The settings themselves first: its failure state decides whether Save works.
       await loadSettings();
+      if (!canAdminSettings) return;
       try {
         const [compRes, ownRes] = await Promise.all([
           fetch("/api/settings/competitors"),
@@ -370,7 +375,7 @@ export default function SettingsPage() {
       } catch (err) {}
     }
     loadInitialData();
-  }, [loadSettings]);
+  }, [loadSettings, canAdminSettings]);
 
   const handleUnlock = async (e) => {
     if (e) e.preventDefault();
@@ -763,7 +768,9 @@ export default function SettingsPage() {
       const res = await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settingsData),
+        body: JSON.stringify(canAdminSettings
+          ? settingsData
+          : { brand: settingsData.brand, platforms: settingsData.platforms }),
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
@@ -811,10 +818,10 @@ export default function SettingsPage() {
     { id: "brand", label: "Brand Safety Rules", icon: Shield },
     { id: "platforms", label: "Platform Thresholds", icon: Sliders },
     { id: "trends", label: "Trends Sources", icon: Flame },
-    ...(showIntegrationsTab
+    ...(showIntegrationsTab && canAdminSettings
       ? [{ id: "integrations", label: "API Keys & Secrets", icon: Key, badge: isKeysUnlocked ? "Admin (Unlocked)" : "Protected" }]
       : []),
-    { id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign },
+    ...(canAdminSettings ? [{ id: "cost", label: "Cost & Budget Guardrails", icon: DollarSign }] : []),
     // CHECKPOINT 14 D14.6: the "Password" tab is removed. Nothing in the app links
     // to it, redirects into it, or forces a password change — see the report's
     // reference search. The panel component and its API route are untouched; only

@@ -8,6 +8,8 @@ import {
   formatScheduleTimestamp,
   scheduleStatus,
 } from "@/lib/competitorSchedule";
+import { useAccess } from "@/app/components/AccessContext";
+import { can } from "@/lib/access";
 import { useDialogBehaviour } from "./useDialogBehaviour";
 
 const panelStyle = {
@@ -42,6 +44,7 @@ export default function ScheduleDialog({
   const [scanAds, setScanAds] = useState(false);
   const [scanProfiles, setScanProfiles] = useState(false);
   const [scanProductIntel, setScanProductIntel] = useState(false);
+  const showProductIntel = can(useAccess(), "product_intel");
   const [days, setDays] = useState(7);
 
   useEffect(() => {
@@ -198,6 +201,7 @@ export default function ScheduleDialog({
               Separate profiles-only capture for every active account. Uses Apify credit.
             </span>
           </label>
+          {showProductIntel && (
           <label style={{ display: "flex", alignItems: "center", gap: "9px", fontSize: "12px", color: "#fff", fontWeight: "600", cursor: "pointer", flexWrap: "wrap" }}>
             <input
               type="checkbox"
@@ -211,6 +215,7 @@ export default function ScheduleDialog({
               Refreshes the prices of tracked products in every enabled store.
             </span>
           </label>
+          )}
         </div>
 
         <div

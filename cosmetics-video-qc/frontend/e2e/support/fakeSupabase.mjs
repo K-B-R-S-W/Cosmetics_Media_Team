@@ -27,7 +27,9 @@ export const E2E_USER = {
   phone: "",
   confirmed_at: "2026-01-01T00:00:00Z",
   last_sign_in_at: "2026-01-01T00:00:00Z",
-  app_metadata: { provider: "email", providers: ["email"] },
+  // Department access is switched on for the whole suite; the original accounts are IT,
+  // so every existing spec keeps seeing every area.
+  app_metadata: { provider: "email", providers: ["email"], department: "it" },
   user_metadata: { full_name: "E2E Media Team" },
   identities: [],
   created_at: "2026-01-01T00:00:00Z",
@@ -69,7 +71,23 @@ export const E2E_TWO_USER = {
   user_metadata: { full_name: "E2E Second Reset" },
 };
 
+const withDepartment = (id, email, department) => ({
+  ...E2E_USER,
+  id,
+  email,
+  app_metadata: { provider: "email", providers: ["email"], ...(department ? { department } : {}) },
+});
+
+/** One account per access level, for department-access.spec.mjs. */
+export const E2E_DEPARTMENT_USERS = {
+  owner: withDepartment("77777777-7777-4777-8777-777777777771", "owner@media.cosmetics.lk", null),
+  marketing: withDepartment("77777777-7777-4777-8777-777777777772", "marketing@media.cosmetics.lk", "marketing"),
+  purchasing: withDepartment("77777777-7777-4777-8777-777777777773", "purchasing@media.cosmetics.lk", "purchasing"),
+  none: withDepartment("77777777-7777-4777-8777-777777777774", "nobody@media.cosmetics.lk", null),
+};
+
 export const E2E_USERS = [
+  ...Object.values(E2E_DEPARTMENT_USERS),
   E2E_USER,
   E2E_USER_B,
   E2E_INVITE_USER,
@@ -97,6 +115,7 @@ const USER_KEYS = new Map([
   [E2E_RECOVERY_USER.id, "reset"],
   [E2E_SETTINGS_USER.id, "settings"],
   [E2E_TWO_USER.id, "two"],
+  ...Object.entries(E2E_DEPARTMENT_USERS).map(([name, user]) => [user.id, name]),
 ]);
 
 // The invite account has no usable password until the invite token sets one.
@@ -107,6 +126,7 @@ const passwords = new Map([
   [E2E_RECOVERY_USER.id, E2E_RECOVERY_OLD_PASSWORD],
   [E2E_SETTINGS_USER.id, E2E_SETTINGS_OLD_PASSWORD],
   [E2E_TWO_USER.id, E2E_TWO_OLD_PASSWORD],
+  ...Object.values(E2E_DEPARTMENT_USERS).map((user) => [user.id, E2E_PASSWORD]),
 ]);
 
 const usedTokens = new Set();
@@ -129,6 +149,7 @@ export function resetFakeSupabaseState() {
   passwords.set(E2E_RECOVERY_USER.id, E2E_RECOVERY_OLD_PASSWORD);
   passwords.set(E2E_SETTINGS_USER.id, E2E_SETTINGS_OLD_PASSWORD);
   passwords.set(E2E_TWO_USER.id, E2E_TWO_OLD_PASSWORD);
+  for (const user of Object.values(E2E_DEPARTMENT_USERS)) passwords.set(user.id, E2E_PASSWORD);
 }
 
 function userKey(user) {
@@ -290,6 +311,9 @@ function handler(request, response) {
     return send(response, 200, user);
   }
 
+  if (url.pathname === "/rest/v1/settings" && url.searchParams.get("key") === "eq.department_access") {
+    return send(response, 200, [{ value: { enabled: true } }]);
+  }
   if (url.pathname === "/auth/v1/logout") return send(response, 204);
   if (url.pathname === "/auth/v1/health") return send(response, 200, { name: "fake-gotrue" });
   return send(response, 404, { error: "not_found", path: url.pathname });
