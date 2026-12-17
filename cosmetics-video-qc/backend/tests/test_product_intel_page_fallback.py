@@ -271,3 +271,18 @@ def test_direct_failures_are_recorded_in_the_scan_notes():
         "retrieved via Bright Data fallback: 3 pages",
         "direct read failures: network x2, http_503 x1",
     ]
+
+
+def test_each_paid_page_is_reported_and_the_robots_read_is_not():
+    ticks = []
+    client = pf.FallbackClient(Inner(["http_403"]), Transport(), page_tick=lambda: ticks.append(1))
+    for n in range(5):
+        assert client.fetch(f"https://a.lk/{n}").ok
+    assert len(ticks) == 5
+
+
+def test_a_page_the_fallback_could_not_read_is_not_reported():
+    ticks = []
+    client = pf.FallbackClient(Inner(["http_403"]), Transport(fail=True), page_tick=lambda: ticks.append(1))
+    assert not client.fetch("https://a.lk/1").ok
+    assert ticks == []

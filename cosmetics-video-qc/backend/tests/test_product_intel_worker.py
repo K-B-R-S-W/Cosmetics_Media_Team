@@ -1298,3 +1298,22 @@ def test_a_dispatch_which_finds_a_saved_cooldown_sends_no_request(monkeypatch):
     # Nothing was invented about a full catalogue read.
     assert result.is_full_catalogue_complete is False
     assert shopify_module.FEED_LIMIT == 250
+
+
+def test_progress_counts_direct_and_fallback_pages_together():
+    job, db = _progress_fixture()
+    progress = worker.ScanProgress(
+        job=job, scan=_scan("scan-1"), store_row=_store(), worker_id="w1", db=db
+    )
+    progress.request_tick({"status": 200, "request_ordinal": 1})  # robots.txt
+    for ordinal in range(2, 7):
+        progress.request_tick({"status": 200, "request_ordinal": ordinal})
+    assert progress.progress["pages_read"] == 5
+    for _ in range(3):
+        progress.page_tick()
+    assert progress.progress["pages_read"] == 8
+    # Direct again, after three attempts that got no answer: still one per page.
+    progress.request_tick({"status": 200, "request_ordinal": 10})
+    assert progress.progress["pages_read"] == 9
+    progress.request_tick({"status": 429, "request_ordinal": 11})
+    assert progress.progress["pages_read"] == 9

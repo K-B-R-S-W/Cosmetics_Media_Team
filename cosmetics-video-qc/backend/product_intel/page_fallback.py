@@ -56,7 +56,9 @@ class FallbackClient:
         transport: Any,
         *,
         clock: Callable[[], float] = time.monotonic,
+        page_tick: Callable[[], None] | None = None,
     ):
+        self._page_tick = page_tick
         self._inner = inner
         self._transport = transport
         self._clock = clock
@@ -95,6 +97,15 @@ class FallbackClient:
         return FetchResult(
             url=url, final_url=url, status=200, text=text, content=text.encode("utf-8", "replace")
         )
+
+    def _tick(self) -> None:
+        """A direct response reports itself; a paid page is reported here."""
+        if self._page_tick is None:
+            return
+        try:
+            self._page_tick()
+        except Exception:  # noqa: BLE001 - progress must never break a read
+            logger.warning("page tick failed", exc_info=True)
 
     def _robots_allow(self, url: str) -> bool:
         """For a site that refused us robots.txt itself: read it through Bright Data."""
@@ -143,6 +154,7 @@ class FallbackClient:
         if self._robots_allow(url) if (direct is None or direct.error_class == "robots_disallowed") else True:
             paid = self._paid(url)
             if paid is not None:
+                self._tick()
                 return paid
         if direct is not None and not direct.blocked:
             return direct
@@ -162,6 +174,7 @@ def wrap(
     db: Any,
     stop_check: Callable[[], bool] | None = None,
     deadline_remaining: Callable[[], float | None] | None = None,
+    page_tick: Callable[[], None] | None = None,
 ) -> Any:
     """``client`` itself, or the same client with the fallback attached."""
     if store.is_own or str(store.extraction_route or "").startswith("shopify"):
@@ -180,7 +193,7 @@ def wrap(
         stop_check=stop_check,
         deadline_remaining=deadline_remaining,
     )
-    return FallbackClient(client, _Capped(transport, config.max_pages))
+    return FallbackClient(client, _Capped(transport, config.max_pages), page_tick=page_tick)
 
 
 class _Capped:

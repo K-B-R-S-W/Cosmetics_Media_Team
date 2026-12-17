@@ -495,6 +495,7 @@ def dispatch_extraction(
         db=db,
         stop_check=control.should_stop,
         deadline_remaining=getattr(control, "remaining_sec", None),
+        page_tick=getattr(progress, "page_tick", None),
     )
     stop = control.should_stop
     scope = str(job.get("scope") or "full_catalogue")
@@ -1521,6 +1522,8 @@ class ScanProgress:
             "updated_at": _now(),
         }
         self._last_write = 0.0
+        self._direct_responses = 0
+        self._fallback_pages = 0
         self.write(force=True)
 
     def update(self, *, force: bool = False, **fields) -> None:
@@ -1553,7 +1556,19 @@ class ScanProgress:
     def request_tick(self, info: dict[str, Any]) -> None:
         if int(info.get("status") or 0) == 429:
             return
-        pages = max(0, int(info.get("request_ordinal") or 0) - 1)
+        # Counted here rather than taken from the request ordinal: the ordinal
+        # includes attempts that got no answer and excludes fallback pages.
+        self._direct_responses += 1
+        self._report_pages()
+
+    def page_tick(self) -> None:
+        """One page delivered by the Bright Data fallback."""
+        self._fallback_pages += 1
+        self._report_pages()
+
+    def _report_pages(self) -> None:
+        # The first direct response of a scan is robots.txt.
+        pages = max(0, self._direct_responses - 1) + self._fallback_pages
         if pages > int(self.progress.get("pages_read") or 0):
             self.update(phase="reading_catalogue", pages_read=pages)
 
