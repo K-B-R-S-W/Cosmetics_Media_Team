@@ -59,7 +59,7 @@ export function storeDeadlines(store, mode, scope) {
   if (domain === "watsans.lk") {
     if (mode === "tracked") soft = 3000;
     else if (scope === "brand_scoped") soft = 4200;
-    else if (scope === "full_catalogue") soft = 5400;
+    else if (scope === "full_catalogue") soft = 9000;
   }
   if (mode === "tracked") soft = Math.min(soft, 2400);
   return { soft, hard: soft + 600 };

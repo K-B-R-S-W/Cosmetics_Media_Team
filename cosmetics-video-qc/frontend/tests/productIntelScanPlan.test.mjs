@@ -38,7 +38,7 @@ test("brand scope applies only to stores that support it", () => {
 });
 
 test("deadlines use the per-run watsans values and never the global worker setting", () => {
-  assert.deepEqual(storeDeadlines(stores[1], "full_catalogue", "full_catalogue"), { soft: 5400, hard: 6000 });
+  assert.deepEqual(storeDeadlines(stores[1], "full_catalogue", "full_catalogue"), { soft: 9000, hard: 9600 });
   assert.deepEqual(storeDeadlines(stores[1], "full_catalogue", "brand_scoped"), { soft: 4200, hard: 4800 });
   assert.deepEqual(storeDeadlines(stores[0], "tracked", "tracked"), { soft: 2400, hard: 3000 });
 });

@@ -347,7 +347,7 @@ PRICE_CHECK_HARD_TIMEOUT_SEC = 600
 def product_intel_job_deadlines(job: dict[str, Any]) -> tuple[int, int]:
     """The deadlines stored on the job row, with the documented defaults.
 
-    watsans full catalogue is 5400/6000, brand-scoped 4200/4800 and tracked
+    watsans full catalogue is 9000/9600, brand-scoped 4200/4800 and tracked
     2400/3000; every other store is 3600/4200. The global worker timeouts are
     never read here.
     """

@@ -4,6 +4,7 @@ import inspect
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 
 from product_intel import apify_fallback
 from product_intel import worker
@@ -507,7 +508,7 @@ def test_process_job_marks_the_store_job_and_parent_complete(monkeypatch):
 
 
 def test_a_user_stop_during_result_persistence_still_writes_every_row(monkeypatch):
-    """A Stop ends the reading and the matching, never the bounded row write.
+    """A Stop ends the reading, never the bounded row write.
 
     The rows are already in memory and the cursor may be on the next page; a
     partial write would lose them for good.
@@ -575,7 +576,7 @@ def test_a_user_stop_during_result_persistence_still_writes_every_row(monkeypatc
     assert summary["stopped_mid_write"] is False
     assert summary["offers"] == 450
     assert len(db.tables["product_intel_offers"]) == 450
-    # Matching may stop, but every observed offer must be stored.
+    # No own variants here, so there is nothing to match.
     assert summary["matches"] == 0
     assert db.tables["product_intel_events"] == []
 
@@ -1298,3 +1299,138 @@ def test_a_dispatch_which_finds_a_saved_cooldown_sends_no_request(monkeypatch):
     # Nothing was invented about a full catalogue read.
     assert result.is_full_catalogue_complete is False
     assert shopify_module.FEED_LIMIT == 250
+
+
+def test_progress_counts_direct_and_fallback_pages_together():
+    job, db = _progress_fixture()
+    progress = worker.ScanProgress(
+        job=job, scan=_scan("scan-1"), store_row=_store(), worker_id="w1", db=db
+    )
+    progress.request_tick({"status": 200, "request_ordinal": 1})  # robots.txt
+    for ordinal in range(2, 7):
+        progress.request_tick({"status": 200, "request_ordinal": ordinal})
+    assert progress.progress["pages_read"] == 5
+    for _ in range(3):
+        progress.page_tick()
+    assert progress.progress["pages_read"] == 8
+    # Direct again, after three attempts that got no answer: still one per page.
+    progress.request_tick({"status": 200, "request_ordinal": 10})
+    assert progress.progress["pages_read"] == 9
+    progress.request_tick({"status": 429, "request_ordinal": 11})
+    assert progress.progress["pages_read"] == 9
+
+
+def _control(seconds_in, **job):
+    control = worker.JobControl(
+        {"id": "j1", "scan_id": "scan-1", **job}, _scan("scan-1"), db=None, check_every=9999
+    )
+    control.started -= seconds_in
+    control.last_check = worker.time.monotonic()
+    return control
+
+
+def test_writes_continue_past_the_soft_deadline_and_stop_before_the_hard_one():
+    worker.SHUTDOWN.clear()
+    job = {"soft_deadline_sec": 5400, "hard_deadline_sec": 6000}
+    assert _control(5401, **job).should_stop() is True
+    assert _control(5401, **job).should_abort_write() is False
+    assert _control(5870, **job).should_abort_write() is False
+    assert _control(5881, **job).should_abort_write() is True
+    # A row without a hard deadline gets the runner's default of soft + 600.
+    assert _control(4070, soft_deadline_sec=3600).should_abort_write() is False
+    assert _control(4081, soft_deadline_sec=3600).should_abort_write() is True
+
+
+def test_shutdown_still_aborts_a_write_at_once():
+    worker.SHUTDOWN.set()
+    try:
+        assert _control(1, soft_deadline_sec=5400).should_abort_write() is True
+    finally:
+        worker.SHUTDOWN.clear()
+
+
+def test_a_scan_that_hits_the_soft_deadline_saves_what_it_read(monkeypatch):
+    worker.SHUTDOWN.clear()
+    unread = _offer("offer-old", external_product_id="not-read", variant_key="old")
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_store_scans": [
+                {"id": "ss1", "scan_id": "scan-1", "store_id": "s1", "status": "queued", "scope": "full_catalogue"}
+            ],
+            "product_intel_scan_jobs": [
+                {
+                    "id": "j1", "scan_id": "scan-1", "store_id": "s1", "status": "running",
+                    "worker_id": "worker-1", "soft_deadline_sec": 3600, "hard_deadline_sec": 4200,
+                }
+            ],
+            "product_intel_offers": [dict(unread)],
+            "product_intel_own_variants": [],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    offers = [
+        _offer(f"offer-{n}", external_product_id=f"p{n}") for n in range(450)
+    ]
+
+    def out_of_time(*_args, control, **_kwargs):
+        control.started -= 3601
+        assert control.should_stop() is True
+        return ExtractionResult(
+            store_domain="shop1.lk", route="shopify_feed", status="partial",
+            scope="full_catalogue", offers=offers, pages_attempted=450, pages_read=450,
+            expected_records=2786, records_read=450, price_parse_rate=100.0,
+        )
+
+    monkeypatch.setattr(worker, "dispatch_extraction", out_of_time)
+    assert worker.process_job("j1", "worker-1", db=db) is True
+    stored = db.tables["product_intel_offers"]
+    assert len(stored) == 451
+    assert db.tables["product_intel_store_scans"][0]["status"] == "partial"
+    # Absence still means nothing until a Complete full scan.
+    old = next(row for row in stored if row["external_product_id"] == "not-read")
+    assert not old.get("missing_full_scans") and not old.get("removed_at")
+    assert db.tables["product_intel_events"] == []
+
+
+@pytest.mark.parametrize("abort_write,expect_matches", [(False, True), (True, False)],
+                         ids=["user-stop", "shutdown-or-deadline"])
+def test_matching_follows_the_write_check_not_the_stop(monkeypatch, abort_write, expect_matches):
+    seen = {}
+
+    def fake_build(*_args, stop_check=None, **_kwargs):
+        seen["cancelled"] = bool(stop_check())
+        return [] if seen["cancelled"] else [{"id": "m1"}]
+
+    monkeypatch.setattr(worker.matching_service, "build_and_persist", fake_build)
+    monkeypatch.setattr(
+        worker.repo, "upsert_offers_bulk",
+        lambda rows, **_kw: {"rows": list(rows), "stopped": False},
+    )
+    db = FakeDb(
+        {
+            "product_intel_stores": [_store()],
+            "product_intel_scans": [_scan("scan-1")],
+            "product_intel_offers": [],
+            "product_intel_own_variants": [_own_variant()],
+            "product_intel_matches": [],
+            "product_intel_events": [],
+        }
+    )
+    result = ExtractionResult(
+        store_domain="shop1.lk", route="shopify_feed", status="partial",
+        scope="full_catalogue", offers=[_offer()], records_read=1,
+    )
+    summary = worker.handle_result(
+        job={"id": "j1", "scan_id": "scan-1", "store_id": "s1"},
+        scan=_scan("scan-1"),
+        store_row=_store(),
+        result=result,
+        db=db,
+        stop_check=lambda: True,
+        write_stop_check=lambda: abort_write,
+    )
+    assert seen["cancelled"] is abort_write
+    assert summary["matches"] == (1 if expect_matches else 0)

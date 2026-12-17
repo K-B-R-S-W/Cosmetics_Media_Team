@@ -50,8 +50,8 @@ def test_enqueue_creates_one_store_result_and_job_per_selected_store():
     watsans_job = next(
         row for row in db.tables["product_intel_scan_jobs"] if row["store_id"] == "s2"
     )
-    assert watsans_job["soft_deadline_sec"] == 5400
-    assert watsans_job["hard_deadline_sec"] == 6000
+    assert watsans_job["soft_deadline_sec"] == 9000
+    assert watsans_job["hard_deadline_sec"] == 9600
 
 
 def test_brand_scope_is_only_applied_where_the_store_supports_it():
@@ -151,3 +151,25 @@ def test_deadlines_tracked_and_defaults():
         4200,
         4800,
     )
+
+
+def test_scan_deadlines_match_the_frontend_copy():
+    """The frontend inserts the job rows, so its numbers are the ones production uses."""
+    import re
+    from pathlib import Path
+
+    from product_intel import queue
+
+    source = (
+        Path(__file__).resolve().parents[2] / "frontend/src/lib/productIntel/scanPlan.js"
+    ).read_text(encoding="utf-8")
+    body = source[source.index("export function storeDeadlines"):]
+    body = body[: body.index("\n}")]
+
+    def number(pattern):
+        return int(re.search(pattern, body).group(1))
+
+    assert number(r"let soft = (\d+);") == queue.DEFAULT_SOFT_DEADLINE
+    assert number(r'"brand_scoped"\) soft = (\d+);') == queue.WATSANS_BRAND_SOFT
+    assert number(r'"full_catalogue"\) soft = (\d+);') == queue.WATSANS_FULL_SOFT
+    assert number(r"hard: soft \+ (\d+)") == queue.HARD_MARGIN

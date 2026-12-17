@@ -194,3 +194,95 @@ def test_one_unreadable_page_is_not_a_block_but_a_run_of_them_is():
     results = [client.fetch(f"https://a.lk/{n}") for n in range(8)]
     assert not results[0].ok and not results[0].blocked
     assert results[-1].blocked
+
+
+def _timed(answers):
+    now = {"t": 0.0}
+    inner = Inner(answers)
+    transport = Transport()
+    client = pf.FallbackClient(inner, transport, clock=lambda: now["t"])
+    return client, inner, transport, now
+
+
+def test_after_network_failures_direct_is_retried_and_resumed():
+    client, inner, transport, now = _timed(["network"] * 3 + ["ok"] * 3)
+    for n in range(3):
+        client.fetch(f"https://a.lk/{n}")
+    now["t"] = pf.DIRECT_RETRY_SEC - 1
+    assert client.fetch("https://a.lk/early").text == "<p>paid</p>"
+    assert len(inner.calls) == 3
+    now["t"] = pf.DIRECT_RETRY_SEC
+    for n in range(3):
+        assert client.fetch(f"https://a.lk/back{n}").text == "direct"
+    assert [url for url in transport.urls if "robots" not in url] == [
+        "https://a.lk/0", "https://a.lk/1", "https://a.lk/2", "https://a.lk/early",
+    ]
+
+
+def test_a_failed_retry_waits_another_interval():
+    client, inner, _transport, now = _timed(["network"] * 4 + ["ok"])
+    for n in range(3):
+        client.fetch(f"https://a.lk/{n}")
+    now["t"] = pf.DIRECT_RETRY_SEC
+    assert client.fetch("https://a.lk/probe").text == "<p>paid</p>"
+    now["t"] += pf.DIRECT_RETRY_SEC - 1
+    assert client.fetch("https://a.lk/wait").text == "<p>paid</p>"
+    assert len(inner.calls) == 4
+    now["t"] += 1
+    assert client.fetch("https://a.lk/again").text == "direct"
+
+
+def test_a_missing_page_on_the_retry_counts_as_the_site_answering():
+    client, _inner, _transport, now = _timed(["network"] * 3 + ["http_404", "ok"])
+    for n in range(3):
+        client.fetch(f"https://a.lk/{n}")
+    now["t"] = pf.DIRECT_RETRY_SEC
+    assert client.fetch("https://a.lk/gone").error_class == "http_404"
+    assert client.fetch("https://a.lk/next").text == "direct"
+
+
+@pytest.mark.parametrize("kind", ["http_401", "http_403", "captcha", "http_429"])
+def test_a_refusal_is_never_retried_directly(kind):
+    client, inner, _transport, now = _timed([kind])
+    client.fetch("https://a.lk/1")
+    now["t"] = pf.DIRECT_RETRY_SEC * 100
+    assert client.fetch("https://a.lk/2").text == "<p>paid</p>"
+    assert len(inner.calls) == 1
+
+
+def test_a_refusal_on_the_retry_stops_further_retries():
+    client, inner, _transport, now = _timed(["network"] * 3 + ["http_403"])
+    for n in range(3):
+        client.fetch(f"https://a.lk/{n}")
+    now["t"] = pf.DIRECT_RETRY_SEC
+    client.fetch("https://a.lk/probe")
+    now["t"] *= 100
+    client.fetch("https://a.lk/later")
+    assert len(inner.calls) == 4
+
+
+def test_direct_failures_are_recorded_in_the_scan_notes():
+    client, _inner, _transport, _now = _timed(["network", "http_503", "network"])
+    for n in range(3):
+        client.fetch(f"https://a.lk/{n}")
+    result = SimpleNamespace(notes=[])
+    pf.annotate(client, result)
+    assert result.notes == [
+        "retrieved via Bright Data fallback: 3 pages",
+        "direct read failures: network x2, http_503 x1",
+    ]
+
+
+def test_each_paid_page_is_reported_and_the_robots_read_is_not():
+    ticks = []
+    client = pf.FallbackClient(Inner(["http_403"]), Transport(), page_tick=lambda: ticks.append(1))
+    for n in range(5):
+        assert client.fetch(f"https://a.lk/{n}").ok
+    assert len(ticks) == 5
+
+
+def test_a_page_the_fallback_could_not_read_is_not_reported():
+    ticks = []
+    client = pf.FallbackClient(Inner(["http_403"]), Transport(fail=True), page_tick=lambda: ticks.append(1))
+    assert not client.fetch("https://a.lk/1").ok
+    assert ticks == []

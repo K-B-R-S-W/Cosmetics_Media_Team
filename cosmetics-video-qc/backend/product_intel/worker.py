@@ -65,6 +65,10 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
+# How long before the job's hard deadline (which kills the process) writes stop.
+WRITE_STOP_MARGIN_SEC = 120
+
+
 class JobControl:
     def __init__(self, job: dict[str, Any], scan: dict[str, Any], *, db: Any, check_every: float = 10.0):
         self.job = job
@@ -77,6 +81,12 @@ class JobControl:
         self.scan_stopped = False
         self.reason: str | None = None
         self.soft_deadline = int(job.get("soft_deadline_sec") or 3600)
+        hard = int(job.get("hard_deadline_sec") or 0)
+        if hard <= self.soft_deadline:
+            hard = self.soft_deadline + 600
+        # The soft deadline ends the reading. Saving what was read may continue
+        # until shortly before the hard deadline.
+        self.write_deadline = max(self.soft_deadline, hard - WRITE_STOP_MARGIN_SEC)
 
     def _refresh(self) -> None:
         now = time.monotonic()
@@ -116,18 +126,18 @@ class JobControl:
         return False
 
     def should_abort_write(self) -> bool:
-        """Shutdown or the deadline only; a user Stop never cancels the write.
+        """Shutdown or the write deadline; a user Stop never cancels the write.
 
         The rows of a page are already in memory when persistence starts. A
-        Stop that arrives now must not drop them while the cursor is ahead, so
-        the bounded write finishes. A shutdown or a deadline is different: the
-        machine is going away, and the cursor rollback plus the Complete-time
+        Stop or the soft deadline ends the reading, and must not drop them. A
+        shutdown, or being close to the hard deadline, is different: the
+        process is going away, and the cursor rollback plus the Complete-time
         coverage check handle whatever the interruption leaves behind.
         """
         if SHUTDOWN.is_set():
             self.reason = "shutdown"
             return True
-        if time.monotonic() - self.started >= self.soft_deadline:
+        if time.monotonic() - self.started >= self.write_deadline:
             self.reason = "deadline"
             return True
         return False
@@ -495,6 +505,7 @@ def dispatch_extraction(
         db=db,
         stop_check=control.should_stop,
         deadline_remaining=getattr(control, "remaining_sec", None),
+        page_tick=getattr(progress, "page_tick", None),
     )
     stop = control.should_stop
     scope = str(job.get("scope") or "full_catalogue")
@@ -1227,7 +1238,9 @@ def _persist_competitor_catalogue(
         scan_id=scan_id,
         db=db,
         existing_matches=existing_matches,
-        stop_check=stop_check,
+        # The same bounded check as the offers: a Stop or the soft deadline has
+        # already ended the reading, and what was saved still has to be matched.
+        stop_check=write_stop_check,
         timings=timings,
         # A tracked scan re-reads a handful of pages, so the store's whole
         # catalogue does not need re-matching; only offers whose matching inputs
@@ -1521,6 +1534,8 @@ class ScanProgress:
             "updated_at": _now(),
         }
         self._last_write = 0.0
+        self._direct_responses = 0
+        self._fallback_pages = 0
         self.write(force=True)
 
     def update(self, *, force: bool = False, **fields) -> None:
@@ -1553,7 +1568,19 @@ class ScanProgress:
     def request_tick(self, info: dict[str, Any]) -> None:
         if int(info.get("status") or 0) == 429:
             return
-        pages = max(0, int(info.get("request_ordinal") or 0) - 1)
+        # Counted here rather than taken from the request ordinal: the ordinal
+        # includes attempts that got no answer and excludes fallback pages.
+        self._direct_responses += 1
+        self._report_pages()
+
+    def page_tick(self) -> None:
+        """One page delivered by the Bright Data fallback."""
+        self._fallback_pages += 1
+        self._report_pages()
+
+    def _report_pages(self) -> None:
+        # The first direct response of a scan is robots.txt.
+        pages = max(0, self._direct_responses - 1) + self._fallback_pages
         if pages > int(self.progress.get("pages_read") or 0):
             self.update(phase="reading_catalogue", pages_read=pages)
 
