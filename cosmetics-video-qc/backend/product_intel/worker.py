@@ -1238,7 +1238,9 @@ def _persist_competitor_catalogue(
         scan_id=scan_id,
         db=db,
         existing_matches=existing_matches,
-        stop_check=stop_check,
+        # The same bounded check as the offers: a Stop or the soft deadline has
+        # already ended the reading, and what was saved still has to be matched.
+        stop_check=write_stop_check,
         timings=timings,
         # A tracked scan re-reads a handful of pages, so the store's whole
         # catalogue does not need re-matching; only offers whose matching inputs
