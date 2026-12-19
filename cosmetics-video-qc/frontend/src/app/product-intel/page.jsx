@@ -12,6 +12,7 @@ import {
   unwrapCached,
 } from "@/lib/productIntel/api.js";
 import { invalidate } from "@/lib/productIntel/cache.js";
+import { downloadExport, exportSummary } from "@/lib/productIntel/exportDownload.js";
 import { PRODUCT_INTEL_TABS, resolveTab } from "@/lib/productIntel/constants.js";
 import { headerState, liveScanFromScans, liveScanIdFrom } from "@/lib/productIntel/liveScan.js";
 import { scanBannerState } from "@/lib/productIntel/scanBanner.js";
@@ -112,8 +113,10 @@ export default function ProductIntelPage() {
   const [loadError, setLoadError] = useState(null);
   const [toast, setToast] = useState(null);
   const [resultDetailsOpen, setResultDetailsOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(null);
 
-  const tab = resolveTab(params.get("tab"));
+  const tab =resolveTab(params.get("tab"));
   const { version } = useDataVersion({ enabled: true });
 
   const loadLastScan = useCallback(async () => {
@@ -210,6 +213,20 @@ export default function ProductIntelPage() {
     const timer = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  async function exportWorkbook() {
+    if (exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const { fileName, counts } = await downloadExport();
+      setToast({ tone: "ok", text: exportSummary(fileName, counts) });
+    } catch (failure) {
+      setExportError(failure?.message || "The export could not be built.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function refreshNow() {
     setRefreshing(true);
@@ -410,7 +427,21 @@ export default function ProductIntelPage() {
         onRefresh={refreshNow}
         refreshing={refreshing}
         onRefreshClick={refreshNow}
+        onExport={exportWorkbook}
+        exporting={exporting}
       />
+
+      {exportError && (
+        <div className="pi-notice pi-notice-error" style={{ marginTop: 12 }} role="alert" data-testid="export-error">
+          The Excel export failed. {exportError}{" "}
+          <button type="button" className="pi-link-button" onClick={exportWorkbook}>
+            Retry
+          </button>{" "}
+          <button type="button" className="pi-link-button" onClick={() => setExportError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {loadError && (
         <div className="pi-notice pi-notice-error" style={{ marginTop: 12 }} role="alert">
