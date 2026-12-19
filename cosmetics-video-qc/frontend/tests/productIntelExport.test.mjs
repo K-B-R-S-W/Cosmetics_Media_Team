@@ -279,8 +279,11 @@ test("the workbook has 3 sheets, frozen headers, filters and real numbers", asyn
 
   const compare = book.getWorksheet("Product vs Competitors");
   const headers = compare.getRow(1).values.slice(1).map(String);
-  for (const expected of ["Our product", "Competitor store", "Gap vs ours (%)", "Position", "Latest price move (30 days)", "Latest stock move (30 days)", "Suspect match flags"]) {
+  for (const expected of ["Our product", "Competitor store", "Gap vs ours (%)", "Position", "Latest price move (30 days)", "Latest stock move (30 days)"]) {
     assert.ok(headers.some((header) => header.startsWith(expected)), `header ${expected}`);
+  }
+  for (const removed of ["Match confidence", "Suspect match flags", "Edition", "Record status"]) {
+    assert.ok(!headers.some((header) => header.startsWith(removed)), `${removed} is removed`);
   }
   const col = (name) => headers.findIndex((header) => header.startsWith(name)) + 1;
 
