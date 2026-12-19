@@ -172,3 +172,21 @@ def test_select_all_pages_past_the_rest_cap(monkeypatch):
     assert len(result) == 2500
     limited = repo.select_all("product_intel_offers", db=db, page_size=1000, max_rows=1500)
     assert len(limited) == 1500
+
+
+def test_the_same_offer_twice_in_one_scan_is_saved_once_and_the_last_read_wins():
+    first = _offers(3)
+    again = dict(first[1], title="Offer 1 (read again)", effective_price_lkr=1)
+    db = FakeDb({"product_intel_offers": []})
+    result = repo.upsert_offers_bulk(first + [again], db=db)
+    saved = db.tables["product_intel_offers"]
+    assert len(saved) == 3
+    assert len(result["rows"]) == 3
+    assert {row["title"] for row in saved} == {"Offer 0", "Offer 1 (read again)", "Offer 2"}
+
+
+def test_offers_that_differ_only_by_variant_are_not_merged():
+    rows = _offers(1) + [dict(_offers(1)[0], variant_key="500ml")]
+    db = FakeDb({"product_intel_offers": []})
+    repo.upsert_offers_bulk(rows, db=db)
+    assert len(db.tables["product_intel_offers"]) == 2
