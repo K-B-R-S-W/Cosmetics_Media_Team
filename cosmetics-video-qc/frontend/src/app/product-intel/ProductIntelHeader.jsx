@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Info, RefreshCw } from "lucide-react";
+import { AlertTriangle, Download, Info, Loader2, RefreshCw } from "lucide-react";
 
 import { formatDateTime } from "@/lib/productIntel/format.js";
 import RefreshIndicator from "./RefreshIndicator";
@@ -159,6 +159,8 @@ export default function ProductIntelHeader({
   onScan,
   onHowMatching,
   onRefresh = null,
+  onExport = null,
+  exporting = false,
   refreshIndicator = null,
   updatedAt = null,
   refreshing = false,
@@ -220,6 +222,39 @@ export default function ProductIntelHeader({
           </div>
           <p style={{ color: "var(--text-secondary)", fontSize: 14, marginTop: 4 }}>{subtitle}</p>
         </div>
+        {onExport ? (
+          // The export covers the whole page (brand presence, prices, price changes),
+          // so it lives with the page title and stays visible on every tab. It is a
+          // secondary button: "Scan stores" stays the one primary action.
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={exporting}
+            aria-busy={exporting}
+            data-testid="product-export"
+            title="Download an Excel workbook: brand presence, product vs competitor prices, and the last 30 days of price changes"
+            style={{
+              ...SECONDARY_BUTTON_STYLE,
+              // Competitor Intel's "Schedule" button is the reference for a secondary
+              // action: a faint fill, 10px 14px, weight 700. Copied here, never edited there.
+              background: "rgba(255,255,255,0.04)",
+              padding: "10px 14px",
+              fontWeight: 700,
+              // Same width idle and busy, so the button does not jump when it spins.
+              minWidth: 148,
+              justifyContent: "center",
+              cursor: exporting ? "progress" : "pointer",
+              opacity: exporting ? 0.75 : 1,
+            }}
+          >
+            {exporting ? (
+              <Loader2 size={14} style={{ animation: "pi-spin 0.8s linear infinite" }} />
+            ) : (
+              <Download size={14} />
+            )}
+            <span>{exporting ? "Preparing Excel…" : "Export Excel"}</span>
+          </button>
+        ) : null}
       </div>
 
       <div

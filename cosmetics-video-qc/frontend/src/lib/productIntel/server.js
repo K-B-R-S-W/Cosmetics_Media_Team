@@ -2,6 +2,7 @@ import {
   COLS,
   buildStoreHealth,
   exclusionReasonFor,
+  fetchAll,
   loadBrandListings,
   loadDecidedMatches,
   loadEvents,
@@ -366,6 +367,21 @@ export async function loadChangesData(supabase) {
   // returns without the 55,548 rejected rows this view never inspects.
   const matches = await loadMatches(supabase);
   return restrictToAnalysisStores({ stores, storeScans, matches, events, offers });
+}
+
+/**
+ * Change events observed since `sinceIso`, newest first, for stores that count in
+ * the analysis. The date filter runs in the database, so the export never reads the
+ * whole events table. Used by the Excel export only.
+ */
+export async function loadEventsSince(supabase, sinceIso, stores) {
+  const events = await fetchAll(supabase, "product_intel_events", {
+    select: COLS.events,
+    filters: [["gte", "observed_at", sinceIso]],
+    order: { column: "observed_at", ascending: false },
+    maxRows: 60000,
+  });
+  return restrictToAnalysisStores({ stores, events }).events;
 }
 
 /** One match and the rows it points at, for reviewing it on its own. */
