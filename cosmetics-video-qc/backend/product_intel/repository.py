@@ -139,6 +139,34 @@ def _with_retry(operation: Callable[[], Any], *, attempts: int = BULK_ATTEMPTS) 
     raise last_error or RuntimeError("bulk operation failed")
 
 
+def _one_per_key(records: list[dict], on_conflict: str) -> list[dict]:
+    """One record per conflict key; the last one read wins.
+
+    A store can list the same product twice in one scan (for example the same
+    page reached from two listings). Sending both in one upsert makes Postgres
+    refuse the whole batch ("ON CONFLICT DO UPDATE command cannot affect row a
+    second time"), which failed a complete watsans.lk scan at the save step.
+    """
+    columns = [column.strip() for column in str(on_conflict or "").split(",") if column.strip()]
+    if not columns:
+        return [dict(record) for record in records]
+    # Only records that carry every key column can be told apart here; a record
+    # whose key is filled in by the database is passed through untouched.
+    latest: dict[tuple, dict] = {}
+    out: list[dict] = []
+    for record in records:
+        key = tuple(record.get(column) for column in columns)
+        if any(part is None for part in key):
+            out.append(dict(record))
+            continue
+        if key in latest:
+            out[out.index(latest[key])] = latest[key] = dict(record)
+        else:
+            latest[key] = dict(record)
+            out.append(latest[key])
+    return out
+
+
 def bulk_upsert(
     table: str,
     records: list[dict],
@@ -153,7 +181,7 @@ def bulk_upsert(
     written: list[dict] = []
     chunks = 0
     stopped = False
-    for chunk in _chunks([dict(record) for record in records], chunk_size):
+    for chunk in _chunks(_one_per_key(records, on_conflict), chunk_size):
         if stop_check and stop_check():
             stopped = True
             break
