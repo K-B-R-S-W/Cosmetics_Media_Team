@@ -90,6 +90,8 @@ export const POSITION = {
   we_cheapest: POSITION_LABELS.we_cheapest,
   out_of_stock: "Competitor out of stock",
   removed: "Listing removed",
+  edition_unverified: "Edition not verified",
+  edition_differs: "Edition differs",
   no_offer: "No competitor offer",
   not_comparable: "Not comparable",
 };
@@ -105,6 +107,10 @@ export function offerPosition(offer) {
   if (!offer?.available) {
     if (offer?.removed_at) return POSITION.removed;
     if (String(offer?.stock_state || "") !== "in_stock") return POSITION.out_of_stock;
+    // In stock but still not counted: the app only compares offers whose edition
+    // (country / version) is the same or not stated. Say which it is.
+    if (offer?.edition_relation === "unverified") return POSITION.edition_unverified;
+    if (offer?.edition_relation === "mismatch") return POSITION.edition_differs;
     return POSITION.not_comparable;
   }
   const pct = finite(offer.difference_pct);

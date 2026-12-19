@@ -236,6 +236,8 @@ test("offerPosition: unavailable reasons are not all called out of stock", () =>
   assert.equal(offerPosition({ available: false, stock_state: "out_of_stock" }), POSITION.out_of_stock);
   assert.equal(offerPosition({ available: false, stock_state: "in_stock", removed_at: day(1) }), POSITION.removed);
   assert.equal(offerPosition({ available: false, stock_state: "in_stock" }), POSITION.not_comparable);
+  assert.equal(offerPosition({ available: false, stock_state: "in_stock", edition_relation: "unverified" }), POSITION.edition_unverified);
+  assert.equal(offerPosition({ available: false, stock_state: "in_stock", edition_relation: "mismatch" }), POSITION.edition_differs);
   assert.equal(offerPosition({ available: true, difference_pct: null }), POSITION.not_comparable);
   assert.equal(offerPosition({ available: true, difference_pct: -2 }), POSITION.tie);
   assert.equal(offerPosition({ available: true, difference_pct: -2.01 }), POSITION.competitor_cheaper);

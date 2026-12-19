@@ -42,6 +42,8 @@ const POSITION_TONE = {
   [POSITION.tie]: TONE.amber,
   [POSITION.out_of_stock]: TONE.grey,
   [POSITION.removed]: TONE.grey,
+  [POSITION.edition_unverified]: TONE.amber,
+  [POSITION.edition_differs]: TONE.amber,
   [POSITION.no_offer]: TONE.grey,
   [POSITION.not_comparable]: TONE.grey,
 };
