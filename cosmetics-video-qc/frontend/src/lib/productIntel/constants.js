@@ -73,11 +73,27 @@ export const EVENT_LABELS = {
   sold_out: "Sold out",
   back_in_stock: "Back in stock",
   removed_product: "Removed product",
+  out_30_days: "Out 30+ days",
+  gone_30_days: "Gone 30+ days",
+  preorder_started: "Pre-order started",
+  low_stock: "Low stock",
 };
 
 // Stock events carry no price change, so the UI shows the stock transition
 // instead of a meaningless "LKR 0 (0.0%)".
 export const STOCK_EVENT_TYPES = new Set(["sold_out", "back_in_stock"]);
+
+// Status changes: no price moved, so the UI shows what the status became.
+export const STATUS_EVENT_TYPES = new Set(["out_30_days", "gone_30_days", "preorder_started", "low_stock"]);
+
+export function statusEventText(event) {
+  const type = event?.event_type;
+  if (type === "low_stock") {
+    const left = event.current_value?.low_stock_left;
+    return left ? `${left} left` : EVENT_LABELS.low_stock;
+  }
+  return EVENT_LABELS[type] || "";
+}
 
 const STOCK_WORD = { in_stock: "In stock", out_of_stock: "Out of stock", unknown: "Unknown" };
 

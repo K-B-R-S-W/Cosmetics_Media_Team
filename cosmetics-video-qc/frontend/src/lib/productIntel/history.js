@@ -42,6 +42,7 @@ export function buildOfferHistory(offer, events = []) {
 
   if (hasDates && price !== null) points.push({ at: firstSeen, price, stock });
   for (const event of sorted) {
+    if (event.event_type === "gone_30_days") continue; // still removed: no new reading
     if (event.event_type === "removed_product") {
       removedAt = event.at;
       continue;

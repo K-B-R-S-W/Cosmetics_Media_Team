@@ -69,6 +69,7 @@ export async function GET(request) {
           matches: data.matches,
           stores: data.stores,
           storeScans: data.storeScans,
+          ownVariants: data.ownVariants,
         });
         // Stores whose tracked slice is small enough that an empty or short
         // Changes list is expected. Read-only; it never changes which URLs are

@@ -31,6 +31,7 @@ export async function GET(request, { params }) {
         storeHealth: data.storeHealth,
         trustMode: trustModeFrom(),
         exclusionReasons: data.exclusionReasons,
+        events: data.events,
       }),
     );
   } catch (error) {

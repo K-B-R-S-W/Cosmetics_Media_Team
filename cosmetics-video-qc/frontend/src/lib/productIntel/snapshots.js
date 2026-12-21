@@ -46,6 +46,9 @@ export async function computeDataVersion(supabase) {
   // The epoch catches writes that change no timestamp: deletes, rewrites and
   // terminal scan states with identical finish times.
   parts.push(`epoch:${epochResult.data?.[0]?.epoch ?? 0}`);
+  // Statuses such as "not enough data" change with the calendar, not with a write,
+  // so a payload is never reused on a later day (Sri Lanka time).
+  parts.push(`day:${new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)}`);
   return createHash("sha1").update(parts.join("|")).digest("hex").slice(0, 16);
 }
 
@@ -135,8 +138,9 @@ export function resetSnapshotMemo() {
  * 5 (2026-12-11): Price Comparison rows carry `suspect_matches`, and a flagged
  * cheapest offer carries its flags.
  * 6 (2026-12-11): a g/ml label difference within 10% is no longer "Different size".
+ * 7: Price Comparison rows carry `priority`.
  */
-export const SNAPSHOT_SCHEMA_VERSION = 6;
+export const SNAPSHOT_SCHEMA_VERSION = 7;
 
 /**
  * The Brand Presence row-selection rule, as a value rather than an assumption.

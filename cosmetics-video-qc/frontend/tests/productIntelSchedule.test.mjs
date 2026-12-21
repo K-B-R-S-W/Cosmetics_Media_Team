@@ -42,7 +42,7 @@ function fakeSupabase(stores, writes) {
   };
 }
 
-test("when due it queues one tracked scan over enabled competitor stores and stamps the slot", async () => {
+test("on the weekly day it queues one full scan over every enabled store and stamps the slot", async () => {
   const writes = [];
   const calls = [];
   const stores = [{ id: "own", is_own: true }, { id: "a" }, { id: "b" }];
@@ -51,8 +51,9 @@ test("when due it queues one tracked scan over enabled competitor stores and sta
     enqueue: async (args) => { calls.push(args); return { scan: { id: "s1" }, jobs_created: 2 }; },
   });
   assert.equal(result.enqueued, 1);
-  assert.deepEqual(calls[0].storeIds, ["a", "b"]);
-  assert.equal(calls[0].mode, "tracked");
+  assert.deepEqual(calls[0].storeIds, ["own", "a", "b"]);
+  assert.equal(calls[0].mode, "full_catalogue");
+  assert.equal(calls[0].scope, "full_catalogue");
   assert.equal(writes[0].row.key, "competitor_schedule");
   assert.ok(writes[0].row.value.last_product_intel_enqueued_at);
 });
@@ -97,6 +98,25 @@ test("daily stores are scanned on the other days, weekly stores only on the week
   };
   assert.deepEqual(await run(MONDAY), { reason: "enqueued", calls: [["d"]] });
   assert.deepEqual(await run(SUNDAY), { reason: "enqueued", calls: [["d", "w"]] });
+});
+
+test("a daily run stays a tracked scan of competitor stores only", async () => {
+  const calls = [];
+  await enqueueDueProductIntel({
+    supabase: withDaily([{ id: "own", is_own: true, domain: "daily.lk" }, ...mixed], ["daily.lk"]),
+    value: base,
+    now: MONDAY,
+    enqueue: async (args) => { calls.push(args); return {}; },
+  });
+  assert.deepEqual([calls[0].storeIds, calls[0].mode, calls[0].scope], [["d"], "tracked", "tracked"]);
+});
+
+test("our own store on its own queues nothing", async () => {
+  const result = await enqueueDueProductIntel({
+    supabase: fakeSupabase([{ id: "own", is_own: true }], []), value: base, now: SUNDAY,
+    enqueue: async () => ({}),
+  });
+  assert.equal(result.reason, "no_enabled_stores");
 });
 
 test("without daily stores nothing changes on the other days", async () => {

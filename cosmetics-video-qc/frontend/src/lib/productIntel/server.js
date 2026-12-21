@@ -17,6 +17,7 @@ import {
   loadStores,
   restrictToAnalysisStores,
 } from "./data.js";
+import { BACK_IN_STOCK_DAYS } from "./offerStatus.js";
 import { brandKeysFromProfile, otherCompany } from "./companyVocab.js";
 import { normaliseTrustMode } from "./kpi.js";
 
@@ -291,6 +292,19 @@ export async function loadProductOfferData(supabase, productId) {
     supabase,
     matches.map((match) => match.offer_id).filter(Boolean),
   );
+  // For the "back in stock" badge on these listings only.
+  let events = [];
+  if (offers.length) {
+    const since = new Date(Date.now() - BACK_IN_STOCK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const { data, error: eventError } = await supabase
+      .from("product_intel_events")
+      .select("offer_id,event_type,observed_at")
+      .in("offer_id", offers.map((offer) => String(offer.id)))
+      .eq("event_type", "back_in_stock")
+      .gte("observed_at", since);
+    if (eventError) throw eventError;
+    events = data || [];
+  }
 
   const exclusionReasons = {};
   for (const variant of variants) {
@@ -302,6 +316,7 @@ export async function loadProductOfferData(supabase, productId) {
     variants,
     matches,
     offers,
+    events,
     stores,
     storeHealth: buildStoreHealth(stores, storeScans),
     exclusionReasons,
@@ -358,15 +373,15 @@ export async function loadChangesData(supabase) {
     // `COLS.events` and no longer re-reads the 30 parent scans it never rendered.
     loadEvents(supabase),
   ]);
-  const offers = await loadOffersByIds(
-    supabase,
-    events.map((event) => event.offer_id).filter(Boolean),
-  );
-  // Changes only needs which offers are verified, for the "matched only" filter
-  // and the `matched` flag. That is the accepted set, which `loadMatches`
-  // returns without the 55,548 rejected rows this view never inspects.
-  const matches = await loadMatches(supabase);
-  return restrictToAnalysisStores({ stores, storeScans, matches, events, offers });
+  // The verified set drives the "matched only" filter and each row's priority.
+  // `loadMatches` returns it without the rejected rows this view never inspects.
+  const [matches, ownVariants] = await Promise.all([loadMatches(supabase), loadOwnVariants(supabase)]);
+  // Priority looks at every confirmed listing of a product, not only changed ones.
+  const offers = await loadOffersByIds(supabase, [
+    ...events.map((event) => event.offer_id),
+    ...matches.filter((match) => String(match.state) === "accepted").map((match) => match.offer_id),
+  ]);
+  return { ...restrictToAnalysisStores({ stores, storeScans, matches, events, offers }), ownVariants };
 }
 
 /**

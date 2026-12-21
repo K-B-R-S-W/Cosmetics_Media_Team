@@ -163,6 +163,7 @@ function fakeSupabase(seedData) {
           const wanted = args[1].map(String);
           rows = rows.filter((row) => wanted.includes(String(row[args[0]])));
         }
+        if (method === "gte") rows = rows.filter((row) => String(row[args[0]] ?? "") >= String(args[1]));
         if (method === "not") rows = rows.filter((row) => row[args[0]] != null);
       }
       if (ordered) {
@@ -199,6 +200,10 @@ function fakeSupabase(seedData) {
       },
       in(column, values) {
         filters.push(["in", [column, values]]);
+        return api;
+      },
+      gte(column, value) {
+        filters.push(["gte", [column, value]]);
         return api;
       },
       not(column, operator, value) {

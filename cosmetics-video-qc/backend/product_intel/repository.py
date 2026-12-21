@@ -257,7 +257,8 @@ OFFER_MATCH_COLUMNS = (
     "country_edition,source_url,stock_state,regular_price_text,sale_price_text,"
     "original_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,"
     "observed_at,removed_at,missing_full_scans,first_missing_scan_id,"
-    "first_seen_scan_id,last_seen_scan_id,extraction_route,image_url"
+    "first_seen_scan_id,last_seen_scan_id,extraction_route,image_url,"
+    "out_of_stock_since,preorder,low_stock_left,gone_confirmed_at"
 )
 
 OWN_VARIANT_MATCH_COLUMNS = (
@@ -1147,6 +1148,7 @@ def mark_offer_missing(
     missing_full_scans: int,
     first_missing_scan_id: str | None,
     removed_at: str | None = None,
+    gone_confirmed_at: str | None = None,
     db: Any = None,
 ) -> bool:
     payload = {
@@ -1156,6 +1158,8 @@ def mark_offer_missing(
     }
     if removed_at is not None:
         payload["removed_at"] = removed_at
+    if gone_confirmed_at is not None:
+        payload["gone_confirmed_at"] = gone_confirmed_at
     rows = _data(
         _client(db)
         .table(OFFERS)

@@ -12,9 +12,16 @@ import {
 import PriceHistory from "./PriceHistory";
 import { getChanges } from "@/lib/productIntel/api.js";
 import {
+  STATUS_EVENT_TYPES,
   STOCK_EVENT_TYPES,
+  statusEventText,
   stockTransition,
 } from "@/lib/productIntel/constants.js";
+import {
+  OFFER_STATUS_LABELS,
+  PRIORITY_LABELS,
+  PRIORITY_ORDER,
+} from "@/lib/productIntel/offerStatus.js";
 import {
   eventLabel,
   formatDateTime,
@@ -26,6 +33,7 @@ import {
 import ProductIntelNotice from "./ProductIntelNotice";
 import ProductThumb from "./ProductThumb";
 import SearchInput from "./SearchInput";
+import { OfferStatusTag, PriorityTag } from "./StatusTags";
 import useCachedResource from "./useCachedResource";
 
 /**
@@ -57,6 +65,10 @@ const EVENT_CHIPS = [
   { value: "price_increase", label: "Price increases" },
   { value: "sold_out", label: "Sold out" },
   { value: "back_in_stock", label: "Back in stock" },
+  { value: "low_stock", label: "Low stock" },
+  { value: "preorder_started", label: "Pre-order" },
+  { value: "out_30_days", label: "Out 30+ days" },
+  { value: "gone_30_days", label: "Gone 30+ days" },
 ];
 
 const DATE_PRESETS = [
@@ -72,6 +84,10 @@ const EVENT_TONE = {
   price_increase: { color: "#fca5a5", background: "rgba(239,68,68,0.10)", borderColor: "rgba(239,68,68,0.28)" },
   sold_out: { color: "#fcd34d", background: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.28)" },
   back_in_stock: { color: "#67e8f9", background: "rgba(6,182,212,0.10)", borderColor: "rgba(6,182,212,0.28)" },
+  low_stock: { color: "#fcd34d", background: "rgba(245,158,11,0.10)", borderColor: "rgba(245,158,11,0.28)" },
+  preorder_started: { color: "#c4b5fd", background: "rgba(var(--accent-2-rgb),0.10)", borderColor: "rgba(var(--accent-2-rgb),0.28)" },
+  out_30_days: { color: "#fca5a5", background: "rgba(239,68,68,0.10)", borderColor: "rgba(239,68,68,0.28)" },
+  gone_30_days: { color: "#fca5a5", background: "rgba(239,68,68,0.10)", borderColor: "rgba(239,68,68,0.28)" },
   new: { color: "#c4b5fd", background: "rgba(var(--accent-2-rgb),0.10)", borderColor: "rgba(var(--accent-2-rgb),0.28)" },
 };
 
@@ -118,6 +134,9 @@ function ChangeValue({ row, testId }) {
       </span>
     );
   }
+  if (STATUS_EVENT_TYPES.has(row.event_type)) {
+    return <span data-testid={testId}>—</span>; // the After column already says it
+  }
   if (row.change_lkr === null || row.change_lkr === undefined) return <>—</>;
   return <>{formatGap(row.change_lkr, row.change_pct)}</>;
 }
@@ -142,8 +161,20 @@ function EventPill({ type }) {
   );
 }
 
+/** A status change moved no price, so it shows none. */
+function priceBefore(row) {
+  if (STATUS_EVENT_TYPES.has(row.event_type)) return "—";
+  return row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—";
+}
+
+function priceAfter(row) {
+  if (STOCK_EVENT_TYPES.has(row.event_type)) return stockLabel(row.current_stock) || "—";
+  if (STATUS_EVENT_TYPES.has(row.event_type)) return statusEventText(row);
+  return row.current_value?.price !== undefined ? formatLkr(row.current_value.price) : "—";
+}
+
 /** The 40px thumb + one-line name + muted store · size line. */
-function ProductCell({ row }) {
+function ProductCell({ row, children = null }) {
   return (
     <div className="pi-product-cell">
       <ProductThumb name={row.title} url={row.image_url} size={40} />
@@ -154,6 +185,7 @@ function ProductCell({ row }) {
         <div className="pi-product-sub">
           {[row.store_domain, row.size_text].filter(Boolean).join(" · ") || "—"}
         </div>
+        {children}
       </div>
     </div>
   );
@@ -246,7 +278,9 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
   const store = params.get("store") || "";
   const brand = params.get("brand") || "";
   const q = params.get("q") || "";
-  const hasFilters = ["event", "store", "brand", "from", "to", "matchedOnly", "q"].some((key) =>
+  const priority = params.get("priority") || "";
+  const theirStatus = params.get("theirStatus") || "";
+  const hasFilters = ["event", "store", "brand", "from", "to", "matchedOnly", "q", "priority", "theirStatus"].some((key) =>
     params.get(key),
   );
 
@@ -274,13 +308,15 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
       if (event && row.event_type !== event) return false;
       if (store && String(row.store_id) !== String(store)) return false;
       if (brand && String(row.brand_key || "") !== brand) return false;
+      if (priority && row.priority !== priority) return false;
+      if (theirStatus && row.their_status?.key !== theirStatus) return false;
       if (needle) {
         const haystack = String(row.search || `${row.title} ${row.store_domain}`).toLowerCase();
         if (!haystack.includes(needle)) return false;
       }
       return true;
     });
-  }, [rows, event, store, brand, q]);
+  }, [rows, event, store, brand, q, priority, theirStatus]);
 
   const activeChips = [];
   if (event) {
@@ -293,6 +329,10 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
   }
   if (brand) activeChips.push({ key: "brand", label: `Brand: ${brand}` });
   if (q) activeChips.push({ key: "q", label: `Search: "${q}"` });
+  if (priority) activeChips.push({ key: "priority", label: `Priority: ${PRIORITY_LABELS[priority] || priority}` });
+  if (theirStatus) {
+    activeChips.push({ key: "theirStatus", label: `Their status: ${OFFER_STATUS_LABELS[theirStatus] || theirStatus}` });
+  }
 
   if (loading && !data) {
     return skeleton || <div className="pi-muted" style={{ padding: 24 }}>Loading price changes…</div>;
@@ -396,6 +436,38 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
             ))}
           </select>
         </label>
+        <label className="pi-filter-field">
+          <span className="pi-field-label">Priority</span>
+          <select
+            value={priority}
+            onChange={(evt) => update({ priority: evt.target.value })}
+            className="pi-control"
+            aria-label="Priority"
+          >
+            <option value="">All priorities</option>
+            {PRIORITY_ORDER.map((key) => (
+              <option key={key} value={key}>
+                {PRIORITY_LABELS[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pi-filter-field">
+          <span className="pi-field-label">Their status</span>
+          <select
+            value={theirStatus}
+            onChange={(evt) => update({ theirStatus: evt.target.value })}
+            className="pi-control"
+            aria-label="Their status"
+          >
+            <option value="">Any status</option>
+            {Object.entries(OFFER_STATUS_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="pi-filter-field">
           <span className="pi-field-label">Period</span>
           <div className="pi-chip-row" role="group" aria-label="Date range">
@@ -433,6 +505,8 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                 range: "",
                 matchedOnly: "",
                 q: "",
+                priority: "",
+                theirStatus: "",
                 page: "1",
               })
             }
@@ -506,6 +580,8 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                   range: "",
                   matchedOnly: "",
                   q: "",
+                  priority: "",
+                  theirStatus: "",
                   page: "1",
                 })
               }
@@ -533,17 +609,22 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                 </thead>
                 <tbody>
                   {visible.map((row) => {
-                    const stock = STOCK_EVENT_TYPES.has(row.event_type);
+                    const stock = STOCK_EVENT_TYPES.has(row.event_type) || STATUS_EVENT_TYPES.has(row.event_type);
                     return (
                       <tr className="pi-row" key={row.id} data-testid={`change-row-${row.id}`}>
                         <td>
-                          <ProductCell row={row} />
+                          <ProductCell row={row}>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                              <OfferStatusTag status={row.their_status} testId="their-status" />
+                              <PriorityTag value={row.priority} testId="change-priority" />
+                            </div>
+                          </ProductCell>
                         </td>
                         <td>
                           <EventPill type={row.event_type} />
                         </td>
                         <td className="pi-num" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}
+                          {priceBefore(row)}
                         </td>
                         <td
                           className="pi-num"
@@ -553,11 +634,7 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                             color: stock ? "var(--text-secondary)" : "#fff",
                           }}
                         >
-                          {stock
-                            ? stockLabel(row.current_stock) || "—"
-                            : row.current_value?.price !== undefined
-                              ? formatLkr(row.current_value.price)
-                              : "—"}
+                          {priceAfter(row)}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                           <ChangeValue row={row} testId="stock-transition" />
@@ -582,7 +659,6 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
 
           <div className="pi-changes-cards" data-testid="changes-cards">
             {visible.map((row) => {
-              const stock = STOCK_EVENT_TYPES.has(row.event_type);
               return (
                 <div key={row.id} className="pi-card" style={{ padding: 14 }}>
                   <ProductCell row={row} />
@@ -596,19 +672,19 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
                     <div>
                       <div className="pi-field-label">Before</div>
                       <div style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {row.previous_value?.price !== undefined ? formatLkr(row.previous_value.price) : "—"}
+                        {priceBefore(row)}
                       </div>
                     </div>
                     <div>
                       <div className="pi-field-label">After</div>
                       <div style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {stock
-                          ? stockLabel(row.current_stock) || "—"
-                          : row.current_value?.price !== undefined
-                            ? formatLkr(row.current_value.price)
-                            : "—"}
+                        {priceAfter(row)}
                       </div>
                     </div>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                    <OfferStatusTag status={row.their_status} />
+                    <PriorityTag value={row.priority} />
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
                     <ChangeValue row={row} testId="stock-transition-card" />

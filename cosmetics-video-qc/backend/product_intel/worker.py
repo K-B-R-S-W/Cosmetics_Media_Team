@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from db.client import get_db
 from product_intel import page_fallback
 from product_intel import company_vocab
+from product_intel import offer_status
 from product_intel import store_scope
 from product_intel import (
     apify_fallback,
@@ -292,6 +293,10 @@ def read_missing_pages(
             "stock_state": offer.get("stock_state"),
             "stock_source": offer.get("stock_source"),
             "extraction_route": offer.get("extraction_route"),
+            "image_url": offer.get("image_url"),
+            "observed_at": offer.get("observed_at"),
+            **{key: offer.get(key) for key in CARRIED_COLUMNS},
+            "carried": True,
         }
         for offer in stored
     ]
@@ -880,8 +885,9 @@ def _offer_db_record(
     observed_at: str,
     first_seen_scan_id: str | None,
     known_brands: list[tuple[str, str, str]] | None = None,
+    previous: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    record = {
         "store_id": store_id,
         "external_product_id": str(row.get("external_product_id") or ""),
         "external_variant_id": row.get("external_variant_id") or None,
@@ -922,7 +928,30 @@ def _offer_db_record(
         "missing_full_scans": 0,
         "first_missing_scan_id": None,
         "removed_at": None,
+        "gone_confirmed_at": None,
+        "out_of_stock_since": offer_status.out_of_stock_since(
+            previous, row.get("stock_state"), observed_at
+        ),
+        "preorder": bool(row.get("preorder_tag")) or offer_status.is_preorder(row.get("title")),
+        "low_stock_left": row.get("low_stock_left"),
     }
+    if row.get("carried"):
+        # A stored row passed through a repair read, not read again: it keeps what
+        # the last real read said, including when that was.
+        record.update({key: row.get(key) for key in CARRIED_COLUMNS})
+        record["observed_at"] = row.get("observed_at") or observed_at
+    return record
+
+
+CARRIED_COLUMNS = (
+    "missing_full_scans",
+    "first_missing_scan_id",
+    "removed_at",
+    "gone_confirmed_at",
+    "out_of_stock_since",
+    "preorder",
+    "low_stock_left",
+)
 
 
 def _own_variant_db_record(
@@ -1109,11 +1138,11 @@ def _persist_competitor_catalogue(
     if scan_id not in contributing:
         contributing.append(scan_id)
     started = time.perf_counter()
-    first_seen_by_key = {
+    previous_by_key = {
         (
             str(row.get("external_product_id") or ""),
             str(row.get("variant_key") or ""),
-        ): row.get("first_seen_scan_id")
+        ): row
         for row in previous_offers
     }
     offer_rows = [
@@ -1122,14 +1151,20 @@ def _persist_competitor_catalogue(
             scan=scan,
             row=row,
             observed_at=observed_at,
-            first_seen_scan_id=first_seen_by_key.get(
+            first_seen_scan_id=previous_by_key.get(
                 (
                     str(row.get("external_product_id") or ""),
                     str(row.get("variant_key") or ""),
                 ),
-                scan_id,
-            ),
+                {"first_seen_scan_id": scan_id},
+            ).get("first_seen_scan_id"),
             known_brands=known_brands,
+            previous=previous_by_key.get(
+                (
+                    str(row.get("external_product_id") or ""),
+                    str(row.get("variant_key") or ""),
+                )
+            ),
         )
         for row in result.offers
     ]
@@ -1207,6 +1242,7 @@ def _persist_competitor_catalogue(
             missing_full_scans=update["missing_full_scans"],
             first_missing_scan_id=update["first_missing_scan_id"],
             removed_at=update.get("removed_at"),
+            gone_confirmed_at=update.get("gone_confirmed_at"),
             db=db,
         )
         summary["missing"] += 1

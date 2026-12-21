@@ -74,6 +74,7 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
     # The reviewed set is exactly these files. A new destructive migration must be
     # added here deliberately, with a justification, not slip in unnoticed.
     expected = {
+        "migration_074_product_intel_offer_status.sql",
         "migration_003_product_category_columns.sql",
         "migration_004_what_if_support.sql",
         "migration_005_prediction_feedback_and_calibration.sql",

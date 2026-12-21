@@ -15,10 +15,12 @@ import {
   EVENT_LABELS,
   POSITION_LABELS,
   RECORD_STATUS,
+  STATUS_EVENT_TYPES,
   STOCK_EVENT_TYPES,
   STOCK_LABELS,
   stockTransition,
 } from "./constants.js";
+import { PRIORITY_LABELS, mostUrgent } from "./offerStatus.js";
 import { sizeLabel } from "./text.js";
 
 export const EXPORT_WINDOW_DAYS = 30;
@@ -205,6 +207,7 @@ function productColumns(row, variant) {
     ourStock: words(variant.stock_state, STOCK_LABELS) || "Unknown",
     ourUnit: money(variant.unit_price_lkr),
     recordStatus: words(variant.status, RECORD_STATUS),
+    priority: PRIORITY_LABELS[variant.priority] || PRIORITY_LABELS.not_enough,
   };
 }
 
@@ -214,6 +217,8 @@ const EMPTY_THEIRS = {
   theirPrice: null,
   theirRegular: null,
   theirStock: "",
+  theirStatus: "",
+  statusSince: null,
   lastSeen: null,
   url: "",
   gapLkr: null,
@@ -301,6 +306,8 @@ export function buildComparisonRows(priceRows = [], windowEvents = []) {
           theirPrice: money(price),
           theirRegular: money(offer.compare_at_lkr) ?? money(offer.price_lkr),
           theirStock: words(offer.stock_state, STOCK_LABELS) || "Unknown",
+          theirStatus: offer.status?.label || "",
+          statusSince: colomboDate(offer.status?.since, { dateOnly: true }),
           lastSeen: colomboDate(offer.observed_at, { dateOnly: true }),
           url: offer.source_url || "",
           gapLkr: offer.available ? money(offer.difference_lkr) : null,
@@ -352,13 +359,25 @@ export function indexMatchedOffers(priceRows = []) {
 export function buildChangeRows(priceRows = [], windowEvents = [], stores = []) {
   const index = indexMatchedOffers(priceRows);
   const domainById = Object.fromEntries((stores || []).map((store) => [String(store.id), store.domain]));
+  // One listing can be matched to two of our variants: the more urgent one wins.
+  const priorityByOffer = new Map();
+  for (const row of priceRows) {
+    for (const variant of row.variants || []) {
+      for (const offer of variant.offers || []) {
+        const key = String(offer.id);
+        const current = priorityByOffer.get(key);
+        const next = variant.priority || "not_enough";
+        priorityByOffer.set(key, current ? mostUrgent([current, next]) : next);
+      }
+    }
+  }
   const rows = [];
   for (const event of windowEvents) {
     const hit = index.get(String(event.offer_id));
     if (!hit) continue; // not matched to one of our products: out of scope by decision
     const { row, variant, offer } = hit;
     const stockEvent = STOCK_EVENT_TYPES.has(event.event_type);
-    const priceEvent = !stockEvent;
+    const priceEvent = !stockEvent && !STATUS_EVENT_TYPES.has(event.event_type);
     rows.push({
       when: colomboDate(event.observed_at),
       store: offer.store_domain || domainById[String(event.store_id)] || "",
@@ -374,6 +393,8 @@ export function buildChangeRows(priceRows = [], windowEvents = [], stores = []) 
       stockBefore: stockEvent ? words(event.previous_value?.stock, STOCK_LABELS) : "",
       stockAfter: stockEvent ? words(event.current_value?.stock, STOCK_LABELS) : "",
       stockNow: words(offer.stock_state, STOCK_LABELS) || "Unknown",
+      theirStatus: offer.status?.label || "",
+      priority: PRIORITY_LABELS[priorityByOffer.get(String(event.offer_id))] || "",
       theirPriceNow: money(offer.effective_price_lkr),
       ourPrice: money(variant.effective_price_lkr),
       url: offer.source_url || "",

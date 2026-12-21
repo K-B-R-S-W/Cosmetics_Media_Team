@@ -38,6 +38,8 @@ import {
   formatNumber,
 } from "@/lib/productIntel/format.js";
 import { primarySize, sizeLabel, variantBadge } from "@/lib/productIntel/text.js";
+import { PRIORITY_LABELS, PRIORITY_ORDER } from "@/lib/productIntel/offerStatus.js";
+import { OfferStatusTag, PriorityTag } from "./StatusTags";
 import CheckPricePanel from "./CheckPricePanel.jsx";
 import SearchStoresPanel from "./SearchStoresPanel.jsx";
 import SuspectFlags from "./SuspectFlags.jsx";
@@ -166,7 +168,6 @@ function GapPill({ row }) {
 
 /** One offer row inside an expanded variant card. No ids. */
 function OfferRow({ offer, onReview }) {
-  const tone = offer.available ? "pi-tag-ok" : "";
   return (
     <tr style={{ opacity: offer.available ? 1 : 0.68 }}>
       <td>
@@ -206,9 +207,10 @@ function OfferRow({ offer, onReview }) {
         {offer.difference_lkr === null ? "—" : formatGap(offer.difference_lkr, offer.difference_pct)}
       </td>
       <td>
-        <span className={`pi-tag ${tone}`}>
-          <StockWords value={offer.stock_state} />
-        </span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          <OfferStatusTag status={offer.status} testId={`offer-status-${offer.id}`} />
+          {offer.back_in_stock ? <span className="pi-tag pi-tag-live">Back in stock</span> : null}
+        </div>
       </td>
       <td className="pi-small" style={{ whiteSpace: "nowrap" }}>{formatAge(offer.observed_at)}</td>
       <td style={{ textAlign: "right" }}>
@@ -299,6 +301,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       brand: params.get("brand") || "",
       store: params.get("store") || "",
       status: params.get("status") || "",
+      priority: params.get("priority") || "",
       suspect: params.get("suspect") || "",
       position,
       stock: params.get("stock") || "",
@@ -335,6 +338,8 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
     if (stock) list.push({ key: "stock", label: `Stock: ${STOCK_LABELS[stock] || stock}`, value: stock });
     const status = params.get("status");
     if (status) list.push({ key: "status", label: `Status: ${RECORD_STATUS[status] || status}`, value: status });
+    const priority = params.get("priority");
+    if (priority) list.push({ key: "priority", label: `Priority: ${PRIORITY_LABELS[priority] || priority}`, value: priority });
     const family = params.get("family");
     if (family) list.push({ key: "family", label: `Family: ${familyLabel(family)}`, value: family });
     const minGap = params.get("minGap");
@@ -368,6 +373,7 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
       brand: "",
       store: "",
       status: "",
+      priority: "",
       suspect: "",
       position: "",
       stock: "",
@@ -549,6 +555,15 @@ export default function PriceComparisonTab({ params, setParams, refreshKey, onSc
             options={[
               { value: "", label: "All stores" },
               ...options.stores.map((store) => ({ value: store.id, label: store.domain })),
+            ]}
+          />
+          <FilterSelect
+            label="Priority"
+            value={params.get("priority") || ""}
+            onChange={(value) => update({ priority: value })}
+            options={[
+              { value: "", label: "All priorities" },
+              ...PRIORITY_ORDER.map((value) => ({ value, label: PRIORITY_LABELS[value] })),
             ]}
           />
           <button
@@ -800,6 +815,7 @@ function ProductCell({ row }) {
         <div className="pi-product-sub">
           {[row.brand, size ? sizeLabel(size) : null, sku].filter(Boolean).join(" · ")}
         </div>
+        <PriorityTag value={row.priority} testId={`priority-${row.id}`} />
         {row.suspect_matches > 0 ? (
           <span className="pi-tag pi-tag-warn" data-testid={`suspect-count-${row.id}`}>
             {row.suspect_matches} suspect {row.suspect_matches === 1 ? "match" : "matches"}
