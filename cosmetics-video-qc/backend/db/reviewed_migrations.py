@@ -163,6 +163,16 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
             "cannot reject any existing row."
         ),
     ),
+    ReviewedMigration(
+        name="migration_074_product_intel_offer_status.sql",
+        checksum="32bb147bf71c494b65ced5190785dc062e6354857a8b9d380baee4b81f5a2f2e",
+        reason="DROP, ADD CONSTRAINT",
+        why_safe=(
+            "widens product_intel_events.event_type with four status changes by dropping and re-adding "
+            "the constraint by name, and adds four nullable columns to product_intel_offers. A strictly "
+            "wider list cannot reject an existing row; no row is rewritten; idempotent on rerun."
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take

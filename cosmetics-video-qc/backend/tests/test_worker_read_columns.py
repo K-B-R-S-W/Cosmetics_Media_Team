@@ -48,6 +48,7 @@ def test_every_declared_column_is_a_real_column_of_its_table():
         "migration_044_product_intel_system_decisions.sql",
         "migration_045_product_intel_reason_check.sql",
         "migration_048_product_intel_images.sql",
+        "migration_074_product_intel_offer_status.sql",
     ):
         path = db_dir / name
         assert path.exists(), f"missing migration {name}"

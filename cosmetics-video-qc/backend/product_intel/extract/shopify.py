@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from product_intel import brightdata_fallback
 from product_intel.models import ExtractionResult, StoreConfig
+from product_intel.offer_status import is_preorder
 from product_intel.normalise import (
     clean_text,
     effective_price,
@@ -193,6 +194,7 @@ def _variant_row(
         "effective_price_lkr": effective_price(regular, sale),
         "stock_state": stock_state(variant.get("available")),
         "stock_source": "country_lk_feed" if store.is_own else "feed",
+        "preorder_tag": is_preorder(None, product.get("tags")),
         "extraction_route": store.extraction_route,
     }
 

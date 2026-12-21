@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from product_intel import offer_status
 from product_intel.models import ExtractionResult
 
 PRICE_EVENTS = ("price_increase", "price_decrease")
@@ -71,6 +72,27 @@ def _event(
         "scan_id": scan_id,
         "observed_at": observed_at,
     }
+
+
+def _status_events(previous: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    """New statuses this read established, compared with the last read.
+
+    A row whose ``preorder`` is NULL was never read with status detection, so
+    nothing about it can be called new: without this the first scan would report
+    every existing pre-order and low-stock listing as a change.
+    """
+    found: list[str] = []
+    if previous.get("preorder") is False and current.get("preorder") is True:
+        found.append("preorder_started")
+    if (
+        previous.get("preorder") is not None
+        and offer_status.is_low(current)
+        and not offer_status.is_low(previous)
+    ):
+        found.append("low_stock")
+    if not current.get("preorder") and offer_status.crossed_long_out(previous, current):
+        found.append("out_30_days")
+    return found
 
 
 def build_change_events(
@@ -159,6 +181,18 @@ def build_change_events(
                     observed_at=observed_at,
                 )
             )
+        for status_event in _status_events(previous_row, row):
+            events.append(
+                _event(
+                    store_id=store_id,
+                    offer_id=str(row["id"]),
+                    event_type=status_event,
+                    previous=old_value,
+                    current={**new_value, "low_stock_left": row.get("low_stock_left")},
+                    scan_id=scan_id,
+                    observed_at=observed_at,
+                )
+            )
         old_stock = str(previous_row.get("stock_state") or "")
         new_stock = str(row.get("stock_state") or "")
         if old_stock != new_stock and "unknown" not in (old_stock, new_stock):
@@ -196,14 +230,30 @@ def build_change_events(
                 continue
             missing = int(row.get("missing_full_scans") or 0) + 1
             first_missing = row.get("first_missing_scan_id") or scan_id
-            missing_updates.append(
-                {
-                    "offer_id": str(row["id"]),
-                    "missing_full_scans": missing,
-                    "first_missing_scan_id": first_missing,
-                    "removed_at": observed_at if missing >= 2 else None,
-                }
-            )
+            # The first removal time is the fact; a later scan that still misses
+            # the listing must not move it.
+            removed_at = (row.get("removed_at") or observed_at) if missing >= 2 else None
+            update = {
+                "offer_id": str(row["id"]),
+                "missing_full_scans": missing,
+                "first_missing_scan_id": first_missing,
+                "removed_at": removed_at,
+            }
+            age = offer_status.days_between(removed_at, observed_at)
+            if not row.get("gone_confirmed_at") and age is not None and age >= offer_status.LONG_OUT_DAYS:
+                update["gone_confirmed_at"] = observed_at
+                gone = _event(
+                    store_id=store_id,
+                    offer_id=str(row["id"]),
+                    event_type="gone_30_days",
+                    previous=_value(row),
+                    current=None,
+                    scan_id=scan_id,
+                    observed_at=observed_at,
+                )
+                gone["current_value"] = {"removed_at": removed_at}
+                events.append(gone)
+            missing_updates.append(update)
             if missing == 2:
                 event = _event(
                     store_id=store_id,

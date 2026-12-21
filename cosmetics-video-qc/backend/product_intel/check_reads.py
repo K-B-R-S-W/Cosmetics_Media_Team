@@ -292,7 +292,7 @@ def read_woo(
         if str(row.get("currency")) != "LKR" or row.get("effective_price_lkr") is None:
             read = Read(FAILED, method=read.method, message="no LKR price")
         else:
-            variants[product_id] = {key: row.get(key) for key in _ROW_PRICE_KEYS}
+            variants[product_id] = {key: row.get(key) for key in (*_ROW_PRICE_KEYS, "low_stock_left")}
     return Listing(read, variants)
 
 

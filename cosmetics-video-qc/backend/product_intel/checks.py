@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
-from product_intel import check_reads, events
+from product_intel import check_reads, events, offer_status
 from product_intel import repository as repo
 from product_intel.flags import suspect_flags
 from product_intel.host_cooldowns import DbHostCooldownStore
@@ -56,7 +56,8 @@ MATCH_COLUMNS = "id,own_variant_id,store_id,offer_id,state,confidence"
 OFFER_COLUMNS = (
     "id,store_id,external_product_id,external_variant_id,variant_key,handle,title,"
     "brand_key,variant_text,size_value,size_unit,source_url,stock_state,currency,"
-    "price_lkr,compare_at_lkr,effective_price_lkr,extraction_route,observed_at"
+    "price_lkr,compare_at_lkr,effective_price_lkr,extraction_route,observed_at,"
+    "out_of_stock_since,preorder,low_stock_left"
 )
 
 
@@ -298,7 +299,8 @@ def _write_price(
     observed_at = _now()
     is_own = item["key"].startswith("own:")
     fields = dict(fields)
-    if fields.get("stock_state") == "unknown":
+    stock_unread = fields.get("stock_state") == "unknown"
+    if stock_unread:
         fields["stock_state"] = row.get("stock_state") or "unknown"
     changed = (
         _number(row.get("effective_price_lkr")) != _number(fields.get("effective_price_lkr"))
@@ -306,17 +308,30 @@ def _write_price(
         or str(row.get("stock_state")) != str(fields.get("stock_state"))
     )
     update = {"observed_at": observed_at}
+    low_stock = {"low_stock_left": fields.pop("low_stock_left")} if "low_stock_left" in fields else {}
+    if not is_own:
+        update.update(low_stock)
+        # A read that showed no stock is not evidence of an unbroken out-of-stock run.
+        update["out_of_stock_since"] = (
+            None
+            if stock_unread
+            else offer_status.out_of_stock_since(row, fields.get("stock_state"), observed_at)
+        )
     if changed:
         update.update(fields)
-        if is_own:
-            update.pop("original_price_text", None)
-        else:
+    if is_own:
+        update.pop("original_price_text", None)
+    else:
+        current = {**row, **fields, **update}
+        if changed or current.get("low_stock_left") != row.get("low_stock_left") or (
+            offer_status.crossed_long_out(row, current)
+        ):
             # The event first: if this fails, the old row is still there and the
             # next check or scan sees the same change again.
             route = str(row.get("extraction_route") or store.extraction_route)
             built = events.build_change_events(
                 [row],
-                [{**row, **fields}],
+                [current],
                 store_id=store.id,
                 scan_id=None,
                 result=ExtractionResult(

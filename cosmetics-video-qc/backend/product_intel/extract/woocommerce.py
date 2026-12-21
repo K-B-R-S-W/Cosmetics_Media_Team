@@ -17,6 +17,7 @@ from product_intel.normalise import (
     title_features,
     valid_gtin,
 )
+from product_intel.offer_status import is_preorder
 from product_intel.polite_http import PoliteHttp
 
 PER_PAGE = 100
@@ -32,6 +33,11 @@ def _money(value: Any, minor_unit: int) -> float | None:
         return round(int(value) / (10 ** int(minor_unit)), 2)
     except (TypeError, ValueError):
         return None
+
+
+def _count(value: Any) -> int | None:
+    """The published stock count, or None when the store publishes none."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
 def _attr_text(product: dict[str, Any]) -> str:
@@ -136,6 +142,10 @@ def _offer_row(
         "effective_price_lkr": effective if currency == "LKR" else None,
         "stock_state": stock_state(source.get("is_in_stock")),
         "stock_source": "feed",
+        "low_stock_left": _count(source.get("low_stock_remaining")),
+        "preorder_tag": is_preorder(
+            None, [tag.get("name") for tag in parent.get("tags") or [] if isinstance(tag, dict)]
+        ),
         "extraction_route": store.extraction_route,
         "attributes": _attr_text(parent),
     }
