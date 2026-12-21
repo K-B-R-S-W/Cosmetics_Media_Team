@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildChanges, buildChangesResponse, buildPriceRows } from "../src/lib/productIntel/data.js";
+import { buildChanges, buildChangesResponse, buildPriceRows, loadEvents } from "../src/lib/productIntel/data.js";
 import {
   backInStockIds,
   lastFullScanByStore,
@@ -126,4 +126,30 @@ test("price changes show their status, priority only for our matched products, a
   const filtered = (query) => buildChangesResponse(rows, new URLSearchParams(query)).rows.map((row) => row.id);
   assert.deepEqual(filtered("priority=restock"), ["e1"]);
   assert.deepEqual(filtered("theirStatus=preorder"), ["e2"]);
+});
+
+test("a burst of status events cannot push price changes out of the list", async () => {
+  const table = [
+    { id: "old-price", event_type: "price_decrease", observed_at: at(5) },
+    ...Array.from({ length: 8 }, (_, n) => ({ id: `s${n}`, event_type: "out_30_days", observed_at: at(1) })),
+  ];
+  const supabase = {
+    from() {
+      let rows = [...table];
+      let head = false;
+      const query = {
+        select: (_columns, options = {}) => { head = Boolean(options.head); return query; },
+        in: (column, values) => { rows = rows.filter((row) => values.includes(row[column])); return query; },
+        order: () => query,
+        range: (from, to) => { rows = rows.slice(from, to + 1); return query; },
+        then: (resolve) => resolve(head ? { count: rows.length, error: null } : { data: rows, error: null }),
+      };
+      return query;
+    },
+  };
+  const ids = async (options) => (await loadEvents(supabase, options)).map((row) => row.id);
+  assert.deepEqual(await ids({ limit: 3 }), ["old-price"]);
+  const both = await ids({ limit: 3, statusLimit: 4 });
+  assert.equal(both.length, 5);
+  assert.equal(both.at(-1), "old-price", "newest first across both sets");
 });

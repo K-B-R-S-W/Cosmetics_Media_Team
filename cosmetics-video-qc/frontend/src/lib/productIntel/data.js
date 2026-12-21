@@ -23,7 +23,7 @@ import { gapEligibility } from "./gapRules.js";
 import { flagsFor, suspectCodes } from "./flags.js";
 import { rateLimitsByStore } from "./rateLimit.js";
 import { brightDataByStore } from "./brightdata.js";
-import { STATUS_EVENT_TYPES } from "./constants.js";
+import { CHANGE_EVENT_TYPES, STATUS_EVENT_TYPES } from "./constants.js";
 import { backInStockIds, lastFullScanByStore, mostUrgent, offerStatus, variantPriority } from "./offerStatus.js";
 
 /**
@@ -516,12 +516,25 @@ export async function loadOffersByIds(supabase, ids, { wholeTableThreshold = 300
   return pages.flat();
 }
 
-export async function loadEvents(supabase, { order = "observed_at", limit = 5000 } = {}) {
-  return fetchAll(supabase, "product_intel_events", {
-    select: COLS.events,
-    order: { column: order, ascending: false },
-    maxRows: limit,
-  });
+/**
+ * The newest change events. Status events have their own cap (none unless asked):
+ * thousands can fire on one scan, when every listing's 30 days are up together,
+ * and in one shared cap they would push the price changes out.
+ */
+export async function loadEvents(supabase, { order = "observed_at", limit = 5000, statusLimit = 0 } = {}) {
+  const newest = (types, maxRows) =>
+    fetchAll(supabase, "product_intel_events", {
+      select: COLS.events,
+      filters: [["in", "event_type", types]],
+      order: { column: order, ascending: false },
+      maxRows,
+    });
+  const [changes, statuses] = await Promise.all([
+    newest(CHANGE_EVENT_TYPES, limit),
+    statusLimit ? newest([...STATUS_EVENT_TYPES], statusLimit) : [],
+  ]);
+  if (!statuses.length) return changes;
+  return [...changes, ...statuses].sort((left, right) => String(right[order]).localeCompare(String(left[order])));
 }
 
 export async function loadScans(supabase, limit = 30) {

@@ -296,14 +296,13 @@ export async function loadProductOfferData(supabase, productId) {
   let events = [];
   if (offers.length) {
     const since = new Date(Date.now() - BACK_IN_STOCK_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    const { data, error: eventError } = await supabase
-      .from("product_intel_events")
-      .select("offer_id,event_type,observed_at")
-      .in("offer_id", offers.map((offer) => String(offer.id)))
-      .eq("event_type", "back_in_stock")
-      .gte("observed_at", since);
-    if (eventError) throw eventError;
-    events = data || [];
+    // Read by date, not by offer id: one product can have hundreds of listings,
+    // too many ids for one request URL.
+    events = await fetchAll(supabase, "product_intel_events", {
+      select: "offer_id,event_type,observed_at",
+      filters: [["eq", "event_type", "back_in_stock"], ["gte", "observed_at", since]],
+      order: { column: "observed_at", ascending: false },
+    });
   }
 
   const exclusionReasons = {};
@@ -371,7 +370,7 @@ export async function loadChangesData(supabase) {
     // at a time and can widen to "All", so the row count must stay unclamped or
     // a row the UI offers would vanish; the saving here is that the list reads
     // `COLS.events` and no longer re-reads the 30 parent scans it never rendered.
-    loadEvents(supabase),
+    loadEvents(supabase, { statusLimit: 10000 }),
   ]);
   // The verified set drives the "matched only" filter and each row's priority.
   // `loadMatches` returns it without the rejected rows this view never inspects.

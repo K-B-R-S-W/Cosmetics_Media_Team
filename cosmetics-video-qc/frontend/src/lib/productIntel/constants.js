@@ -83,6 +83,12 @@ export const EVENT_LABELS = {
 // instead of a meaningless "LKR 0 (0.0%)".
 export const STOCK_EVENT_TYPES = new Set(["sold_out", "back_in_stock"]);
 
+// Every change type that is not a status change.
+export const CHANGE_EVENT_TYPES = [
+  "new_product", "price_increase", "price_decrease", "discount_started",
+  "discount_ended", "sold_out", "back_in_stock", "removed_product",
+];
+
 // Status changes: no price moved, so the UI shows what the status became.
 export const STATUS_EVENT_TYPES = new Set(["out_30_days", "gone_30_days", "preorder_started", "low_stock"]);
 
