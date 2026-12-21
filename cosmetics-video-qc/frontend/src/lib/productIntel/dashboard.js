@@ -18,7 +18,6 @@ import {
   restrictToAnalysisStores,
 } from "./data.js";
 import { loadPriorityBrands } from "./server.js";
-import { STATUS_EVENT_TYPES } from "./constants.js";
 // acceptsMatch is defined in kpi.js (the module that owns the decision test) and
 // is only RE-EXPORTED through data.js's import, never exported from it. Importing
 // it from data.js looked fine to lint and unit tests but failed the real build,
@@ -54,10 +53,8 @@ export async function loadDashboardData(supabase) {
     supabase,
     accepted.map((match) => match.offer_id).filter(Boolean),
   );
-  // Status changes are shown on the Product Intel page only; this section is unchanged.
-  const events = (await loadEvents(supabase, { limit: EVENT_LIMIT })).filter(
-    (event) => allowed.has(String(event.store_id)) && !STATUS_EVENT_TYPES.has(event.event_type),
-  );
+  // `loadEvents` leaves status changes out unless asked: this section is unchanged.
+  const events = (await loadEvents(supabase, { limit: EVENT_LIMIT })).filter((event) => allowed.has(String(event.store_id)));
   const eventOffers = await loadOffersByIds(
     supabase,
     events.map((event) => event.offer_id).filter(Boolean),
