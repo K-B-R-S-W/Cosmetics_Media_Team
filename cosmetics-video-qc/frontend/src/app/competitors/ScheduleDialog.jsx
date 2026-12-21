@@ -212,7 +212,7 @@ export default function ScheduleDialog({
             />
             Product Intel
             <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "500" }}>
-              Refreshes the prices of tracked products in every enabled store.
+              Full weekly scan of every enabled store, ours included. It takes much longer than a price check.
             </span>
           </label>
           )}

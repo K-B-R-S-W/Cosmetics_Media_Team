@@ -67,7 +67,8 @@ test("every row carries exactly one value per column", () => {
 test("new columns are only appended, so older indices never move", () => {
   // Appending is the only addition that cannot shift an existing column, and a stored
   // payload written before this column existed must still decode correctly.
-  assert.deepEqual(PRICE_COLUMNS.slice(-2), ["image_url", "suspect_matches"]);
+  assert.deepEqual(PRICE_COLUMNS.slice(-2), ["suspect_matches", "priority"]);
+  assert.equal(PRICE_COLUMNS.at(-3), "image_url");
   assert.equal(PRICE_COLUMNS.filter((name) => name === "image_url").length, 1);
 });
 

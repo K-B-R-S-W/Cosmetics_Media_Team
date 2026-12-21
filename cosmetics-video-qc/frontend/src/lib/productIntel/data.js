@@ -23,6 +23,8 @@ import { gapEligibility } from "./gapRules.js";
 import { flagsFor, suspectCodes } from "./flags.js";
 import { rateLimitsByStore } from "./rateLimit.js";
 import { brightDataByStore } from "./brightdata.js";
+import { STATUS_EVENT_TYPES } from "./constants.js";
+import { backInStockIds, lastFullScanByStore, mostUrgent, offerStatus, variantPriority } from "./offerStatus.js";
 
 /**
  * The size to show for one of our products.
@@ -100,7 +102,7 @@ export const COLS = {
   matchesDetail:
     "id,own_variant_id,store_id,offer_id,confidence,reason,decision_detail,state,system_rule,reviewed_by,reviewed_at,review_note,created_at,updated_at,evidence",
   offers:
-    "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
+    "id,store_id,external_product_id,external_variant_id,variant_key,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at,out_of_stock_since,preorder,low_stock_left,gone_confirmed_at",
   // The offer list columns: `COLS.offers` MINUS the three extractor identity
   // columns (`external_product_id`, `external_variant_id`, `variant_key`).
   // Nothing in the frontend reads them — the UI joins on `offers.id` — so the
@@ -108,7 +110,7 @@ export const COLS = {
   // loader to it cannot change a rendered value. Kept as a literal, not a
   // computed slice, so the column contract is greppable.
   offersList:
-    "id,store_id,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at",
+    "id,store_id,title,brand_key,brand_raw,variant_text,size_text,size_value,size_unit,country_edition,source_url,image_url,regular_price_text,sale_price_text,currency,price_lkr,compare_at_lkr,effective_price_lkr,stock_state,observed_at,removed_at,out_of_stock_since,preorder,low_stock_left,gone_confirmed_at",
   events:
     "id,store_id,offer_id,event_type,previous_value,current_value,change_pct,change_lkr,scan_id,observed_at,created_at",
 };
@@ -759,6 +761,11 @@ function offerView(offer, match, ownVariant, options) {
     available: Boolean(available),
     stale: Boolean(available?.stale),
     removed_at: offer.removed_at,
+    status: offerStatus(offer, {
+      now: options.statusNow,
+      lastFullScanAt: options.lastFullScan?.[String(offer.store_id)],
+    }),
+    back_in_stock: Boolean(options.backInStock?.has(String(offer.id))),
   };
 }
 
@@ -848,7 +855,32 @@ function variantView(variant, product, matches, offers, options) {
     difference_pct: gapPct,
     confidence: highestConfidence(matches),
     offers: verifiedOffers,
+    priority: priorityFor(variant, verified, offers, options),
   };
+}
+
+/** A competitor edition we cannot compare says nothing about what we should do. */
+function comparableEdition(match) {
+  const relation = match?.evidence?.edition?.relation;
+  return relation === "same" || relation === "not_stated";
+}
+
+/** Our priority for one variant, from its CONFIRMED competitor matches. */
+function priorityFor(variant, matches, offersMap, options) {
+  const statuses = matches
+    .filter((match) => acceptsMatch(match) && comparableEdition(match))
+    .map((match) => offersMap[String(match.offer_id)])
+    .filter(Boolean)
+    .map((offer) =>
+      offerStatus(offer, { now: options.statusNow, lastFullScanAt: options.lastFullScan?.[String(offer.store_id)] }),
+    );
+  return variantPriority(variant, statuses, { now: options.statusNow });
+}
+
+function lastFullScanFromHealth(storeHealth = []) {
+  return Object.fromEntries(
+    storeHealth.map((row) => [String(row.store_id), row.last_successful_full_at || null]),
+  );
 }
 
 export function buildPriceRows({
@@ -860,6 +892,7 @@ export function buildPriceRows({
   storeHealth = [],
   trustMode = "strict",
   exclusionReasons = {},
+  now = Date.now(),
 }) {
   const productsById = Object.fromEntries(ownProducts.map((product) => [String(product.id), product]));
   const byVariant = matchesByOwn(matches);
@@ -878,6 +911,8 @@ export function buildPriceRows({
     exclusionReasons,
     storeMap: storesById,
     recordStatus,
+    statusNow: now,
+    lastFullScan: lastFullScanFromHealth(storeHealth),
   };
 
   const rows = [];
@@ -937,6 +972,7 @@ export function buildPriceRows({
       our_sale: primary.sale_price_text ? Number(primary.price_lkr) : null,
       our_stock: primary.stock_state || "unknown",
       status,
+      priority: mostUrgent(variantViews.map((variant) => variant.priority)),
       offers_available: availableOffers.length,
       offers_total: allOffers.length,
       cheapest: cheapest
@@ -996,10 +1032,15 @@ export function buildProductOffers({
   storeHealth = [],
   trustMode = "strict",
   exclusionReasons = {},
+  events = [],
+  now = Date.now(),
 }) {
   const byVariant = matchesByOwn(matches);
   const byOffer = offersById(offers);
   const options = {
+    statusNow: now,
+    lastFullScan: lastFullScanFromHealth(storeHealth),
+    backInStock: backInStockIds(events, now),
     trustMode,
     storeHealth,
     exclusionReasons,
@@ -1020,6 +1061,7 @@ export function priceResponse(rows, params, { stores = [] } = {}) {
     brand: params.get?.("brand") || "",
     store: params.get?.("store") || "",
     status: params.get?.("status") || "",
+    priority: params.get?.("priority") || "",
     suspect: params.get?.("suspect") || "",
     position: params.get?.("position") || "",
     stock: params.get?.("stock") || "",
@@ -1142,6 +1184,7 @@ export function buildOverview({
   });
   const offerById = offersById(offers);
   const changes = [...(events || [])]
+    .filter((event) => !STATUS_EVENT_TYPES.has(event.event_type))
     .sort((left, right) => String(right.observed_at).localeCompare(String(left.observed_at)))
     .slice(0, 10)
     .map((event) => ({
@@ -1390,7 +1433,9 @@ export function buildChanges({
   matches = [],
   stores = [],
   storeScans = [],
+  ownVariants = [],
   offerId = null,
+  now = Date.now(),
 }) {
   const offerById = offersById(offers);
   const storesById = storeMap(stores);
@@ -1401,6 +1446,21 @@ export function buildChanges({
   for (const scan of storeScans) {
     if (String(scan.status) === "complete" && String(scan.scope) === "full_catalogue") {
       snapshotByStore[String(scan.store_id)] = (snapshotByStore[String(scan.store_id)] || 0) + 1;
+    }
+  }
+  const lastFullScan = lastFullScanByStore(storeScans);
+  // The priority of each of our products that a changed listing is matched to.
+  const priorityByOffer = new Map();
+  const variantsById = Object.fromEntries(ownVariants.map((variant) => [String(variant.id), variant]));
+  for (const [variantId, list] of Object.entries(matchesByOwn(matches))) {
+    const variant = variantsById[variantId];
+    if (!variant) continue;
+    const priority = priorityFor(variant, list, offerById, { statusNow: now, lastFullScan });
+    for (const match of list) {
+      if (!acceptsMatch(match)) continue;
+      const key = String(match.offer_id);
+      const current = priorityByOffer.get(key);
+      priorityByOffer.set(key, current ? mostUrgent([current, priority]) : priority);
     }
   }
   const selected = offerId ? events.filter((event) => String(event.offer_id) === String(offerId)) : events;
@@ -1430,6 +1490,11 @@ export function buildChanges({
       previous_stock: event.previous_value?.stock || "",
       current_stock: event.current_value?.stock || "",
       stock_state: offer.stock_state || "",
+      their_status: offer.id
+        ? offerStatus(offer, { now, lastFullScanAt: lastFullScan[String(event.store_id)] })
+        : null,
+      // Only a listing confirmed as one of our products has a priority.
+      priority: priorityByOffer.get(String(event.offer_id)) || null,
       snapshot_count: snapshotByStore[String(event.store_id)] || 0,
       search: normaliseText(`${title} ${storesById[String(event.store_id)]?.domain || ""}`),
     };
@@ -1641,6 +1706,8 @@ export function buildChangesResponse(rows, params) {
     to: params.get?.("to") || "",
     matchedOnly: params.get?.("matchedOnly") === "1",
     q: params.get?.("q") || "",
+    priority: params.get?.("priority") || "",
+    theirStatus: params.get?.("theirStatus") || "",
   };
   const filtered = filterChangeRows(rows, filters);
   const page = paginate(filtered, params.get?.("page") || 1, params.get?.pageSize || 50);

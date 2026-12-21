@@ -53,6 +53,7 @@ export function parsePriceFilters(params) {
     brand: rawParam(params, "brand"),
     store: rawParam(params, "store"),
     status: rawParam(params, "status"),
+    priority: rawParam(params, "priority"),
     position: rawParam(params, "position"),
     stock: rawParam(params, "stock"),
     minGap: numberOrNull(rawParam(params, "minGap", "")),
@@ -67,6 +68,7 @@ export function filterPriceRows(rows, filters) {
     if (filters.brand && row.brand_key !== filters.brand) return false;
     if (filters.store && !(row.store_ids || []).includes(filters.store)) return false;
     if (filters.status && row.status !== filters.status) return false;
+    if (filters.priority && row.priority !== filters.priority) return false;
     if (filters.suspect && !(row.suspect_matches > 0)) return false;
     // CHECKPOINT 13 D15.5: `position` selects an EXCLUSIVE class, so a chip shows
     // exactly the rows it counted. The old test was membership in any position,
@@ -185,6 +187,8 @@ export function parseChangeFilters(params) {
     to: rawParam(params, "to"),
     matchedOnly: rawParam(params, "matchedOnly") === "1",
     q: rawParam(params, "q"),
+    priority: rawParam(params, "priority"),
+    theirStatus: rawParam(params, "theirStatus"),
   };
 }
 
@@ -194,6 +198,8 @@ export function filterChangeRows(rows, filters) {
     if (filters.store && row.store_id !== filters.store) return false;
     if (filters.brand && row.brand_key !== filters.brand) return false;
     if (filters.matchedOnly && !row.matched) return false;
+    if (filters.priority && row.priority !== filters.priority) return false;
+    if (filters.theirStatus && row.their_status?.key !== filters.theirStatus) return false;
     if (filters.q && !includesText(row.search || `${row.title} ${row.store_domain}`, filters.q)) return false;
     if (filters.from && String(row.observed_at || "") < filters.from) return false;
     if (filters.to) {

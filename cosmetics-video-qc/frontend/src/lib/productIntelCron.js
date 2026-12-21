@@ -1,10 +1,12 @@
 /**
  * The scheduled Product Intel scan, separated from the cron route so it can be unit
- * tested. Off unless the schedule's "Product Intel" box is ticked. When due it queues ONE
- * tracked scan over every enabled competitor store (non-direct stores are still scanned:
- * they are only left out of the calculations), then stamps its slot. A company can list
- * `daily_domains` in the `product_intel_scope` setting: those stores are also scanned on
- * the other six days.
+ * tested. Off unless the schedule's "Product Intel" box is ticked. On the weekly day it
+ * queues ONE full-catalogue scan over every enabled store, ours included, then stamps
+ * its slot: only a full scan can say a listing is gone, and the priority needs our own
+ * stock as fresh as theirs. A company can list `daily_domains` in the
+ * `product_intel_scope` setting: those competitor stores also get a tracked scan on the
+ * other six days. Non-direct stores are still scanned; they are only left out of the
+ * calculations.
  */
 import { buildDueProductIntelRun, normalizeScheduleValue, scheduleValueAfterRun } from "./competitorSchedule.js";
 import { enqueueScan } from "./productIntel/scanQueue.js";
@@ -34,13 +36,15 @@ export async function enqueueDueProductIntel({ supabase, value, now = Date.now()
     .eq("is_enabled", true);
   if (error) throw new Error(error.message);
   const storeIds = (stores || [])
-    .filter((store) => !store.is_own && (!decision.dailyOnly || daily.has(host(store.domain))))
+    .filter((store) => !decision.dailyOnly || (!store.is_own && daily.has(host(store.domain))))
     .map((store) => String(store.id));
-  if (!storeIds.length) return { enqueued: 0, reason: "no_enabled_stores", value: schedule };
+  // Our own store alone is not a competitor scan.
+  if (!(stores || []).some((store) => !store.is_own && storeIds.includes(String(store.id)))) return { enqueued: 0, reason: "no_enabled_stores", value: schedule };
 
   let result;
   try {
-    result = await enqueue({ supabase, userId: null, storeIds, mode: "tracked", scope: "tracked" });
+    const kind = decision.dailyOnly ? "tracked" : "full_catalogue";
+    result = await enqueue({ supabase, userId: null, storeIds, mode: kind, scope: kind });
   } catch (err) {
     // Not queued: leave the slot open so a later tick on the same day can retry.
     console.error("[product-intel cron] enqueue failed:", err);

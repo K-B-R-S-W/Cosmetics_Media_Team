@@ -158,3 +158,47 @@ test("a database error surfaces instead of producing a half-empty file", async (
   };
   await assert.rejects(() => loadExportData(broken, NOW), /statement timeout/);
 });
+
+test("the workbook carries our priority, their status and the status events", async () => {
+  const evidence = { edition: { relation: "same" } };
+  const data = await loadExportData(
+    fakeSupabase({
+      ...tables,
+      product_intel_matches: tables.product_intel_matches.map((match) => ({ ...match, edition: evidence.edition, evidence })),
+      // Both counted competitors are out, one of them since six weeks ago.
+      product_intel_own_variants: tables.product_intel_own_variants.map((row) => ({ ...row, observed_at: day(1) })),
+      product_intel_offers: tables.product_intel_offers.map((offer) =>
+        ["o1", "o2"].includes(offer.id)
+          ? { ...offer, stock_state: "out_of_stock", out_of_stock_since: day(offer.id === "o1" ? 42 : 3) }
+          : offer,
+      ),
+      product_intel_events: [
+        ...tables.product_intel_events,
+        { id: "e5", store_id: "s1", offer_id: "o1", event_type: "out_30_days", observed_at: day(1), previous_value: { price: 14000 }, current_value: { price: 14000 } },
+      ],
+    }),
+    NOW,
+  );
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await buildWorkbookBuffer(data, { brandName: "Supplement Vault" }));
+  const table = (name) => {
+    const sheet = book.getWorksheet(name);
+    const headers = sheet.getRow(1).values.slice(1);
+    const rows = [];
+    for (let n = 2; n <= sheet.rowCount; n += 1) {
+      rows.push(Object.fromEntries(headers.map((header, index) => [header, sheet.getRow(n).getCell(index + 1).value])));
+    }
+    return rows;
+  };
+
+  const comparison = table("Product vs Competitors");
+  assert.deepEqual(comparison.map((row) => row.Priority), ["Opportunity", "Opportunity"]);
+  assert.deepEqual(comparison.map((row) => row["Their status"]).sort(), ["Out 30+ days", "Out of stock"]);
+  assert.ok(comparison.every((row) => row["Out or gone since"] instanceof Date));
+
+  const changes = table("Price Changes");
+  const event = changes.find((row) => row["What happened"] === "Out 30+ days");
+  assert.equal(event["Their status now"], "Out 30+ days");
+  assert.equal(event.Priority, "Opportunity");
+  assert.ok(!event["Price before (LKR)"] && !event["Price after (LKR)"], "a status change moved no price");
+});

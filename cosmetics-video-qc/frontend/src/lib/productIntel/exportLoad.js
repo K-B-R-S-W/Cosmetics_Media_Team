@@ -37,6 +37,7 @@ export async function loadExportData(supabase, now = Date.now()) {
     storeHealth: core.storeHealth,
     trustMode: trustModeFrom(),
     exclusionReasons: core.exclusionReasons,
+    now,
   });
 
   const stores = orderedStores(brandData.stores);

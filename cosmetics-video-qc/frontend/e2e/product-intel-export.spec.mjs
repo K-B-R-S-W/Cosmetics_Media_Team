@@ -159,7 +159,7 @@ test.describe("Export Excel button", () => {
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(fs.readFileSync(saved));
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual(["Brand Presence", "Product vs Competitors", "Price Changes"]);
-    expect(book.getWorksheet("Product vs Competitors").getRow(2).getCell(11).value).toBe(14000);
+    expect(book.getWorksheet("Product vs Competitors").getRow(2).getCell(12).value).toBe(14000); // "Their price", one right of the new Priority
 
     await expect(page.getByTestId("scan-toast")).toContainText(`Downloaded ${FILE}: 1 brands, 1 comparison rows, 0 price changes.`);
     await expect(button).toBeEnabled();
