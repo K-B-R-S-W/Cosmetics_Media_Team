@@ -45,7 +45,7 @@ function primarySizeValue(variant, product) {
 // PostgREST serves at most db-max-rows per request (1,000 on this project), so
 // a page larger than this silently truncates. Pages are fetched in parallel.
 const PAGE = 1000;
-const MAX_ROWS = 60000;
+export const MAX_ROWS = 60000;
 const COUNT_PAGE = 1000;
 
 // CHECKPOINT 11C: brand keys that are not brands. Kept in step with the backend
@@ -1710,12 +1710,21 @@ export function buildReviewResponse(rows, params) {
   };
 }
 
-export function buildChangesResponse(rows, params) {
+const PERIOD_DAYS = { "24h": 1, "7d": 7, "30d": 30 };
+
+/** With no dates chosen, the period button that shows as selected still applies. */
+function periodStart(params, now) {
+  const range = params.get?.("range") || "30d";
+  if (range === "custom") return "";
+  return new Date(now - (PERIOD_DAYS[range] || 30) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function buildChangesResponse(rows, params, { now = Date.now() } = {}) {
   const filters = {
     event: params.get?.("event") || "",
     store: params.get?.("store") || "",
     brand: params.get?.("brand") || "",
-    from: params.get?.("from") || "",
+    from: params.get?.("from") || (params.get?.("to") ? "" : periodStart(params, now)),
     to: params.get?.("to") || "",
     matchedOnly: params.get?.("matchedOnly") === "1",
     q: params.get?.("q") || "",

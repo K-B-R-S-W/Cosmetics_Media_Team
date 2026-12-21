@@ -104,12 +104,19 @@ def build_change_events(
     result: ExtractionResult,
     baseline_exists: bool,
     observed_at: str,
+    status_offer_ids: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Return ``{"events": [...], "missing_updates": [...]}``.
+
+    Status events (pre-order, low stock, out or gone 30+ days) are raised only for
+    ``status_offer_ids``, the listings matched to our products: every listing's
+    30 days are up on the same scan, thousands at once. Each listing still carries
+    its status whether or not an event is raised.
 
     The rules avoid removal events outside Complete Full-catalogue scans, stock
     events across Unknown, and events caused by a read-method change.
     """
+    status_ids = {str(value) for value in status_offer_ids}
     previous = {offer_key(row): row for row in previous_offers if row.get("id")}
     new_rows = {offer_key(row): row for row in new_db_offers if row.get("id")}
     status = str(result.status or "")
@@ -181,7 +188,7 @@ def build_change_events(
                     observed_at=observed_at,
                 )
             )
-        for status_event in _status_events(previous_row, row):
+        for status_event in _status_events(previous_row, row) if str(row["id"]) in status_ids else []:
             events.append(
                 _event(
                     store_id=store_id,
@@ -242,6 +249,7 @@ def build_change_events(
             age = offer_status.days_between(removed_at, observed_at)
             if not row.get("gone_confirmed_at") and age is not None and age >= offer_status.LONG_OUT_DAYS:
                 update["gone_confirmed_at"] = observed_at
+            if "gone_confirmed_at" in update and str(row["id"]) in status_ids:
                 gone = _event(
                     store_id=store_id,
                     offer_id=str(row["id"]),

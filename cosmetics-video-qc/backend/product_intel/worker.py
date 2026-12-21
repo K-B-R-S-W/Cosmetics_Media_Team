@@ -1232,6 +1232,7 @@ def _persist_competitor_catalogue(
         result=result,
         baseline_exists=baseline_exists,
         observed_at=observed_at,
+        status_offer_ids=repo.matched_offer_ids(store_id, db=db),
     )
     if changes["events"]:
         written = repo.record_events_bulk(changes["events"], db=db)

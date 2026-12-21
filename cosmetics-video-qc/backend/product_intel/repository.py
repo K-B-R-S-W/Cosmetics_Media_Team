@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 
 from db.client import get_db
+from product_intel import offer_status
 from product_intel.errors import is_transient_error
 from product_intel.polite_http import normalise_host
 from product_intel import company_vocab
@@ -1492,6 +1493,21 @@ def list_matches_for_own_variant(variant_id: str, *, db: Any = None) -> list[dic
     return _data(
         _client(db).table(MATCHES).select("*").eq("own_variant_id", variant_id).execute()
     )
+
+
+def matched_offer_ids(store_id: str, *, db: Any = None) -> set[str]:
+    """The store's listings that are confirmed as one of our products."""
+    rows = select_all(
+        MATCHES,
+        select="id,offer_id",
+        filters=(
+            ("store_id", [store_id]),
+            ("state", ["accepted"]),
+            ("confidence", offer_status.ACCEPTED_CONFIDENCE),
+        ),
+        db=db,
+    )
+    return {str(row.get("offer_id")) for row in rows if row.get("offer_id")}
 
 
 def list_matches_for_store(store_id: str, *, db: Any = None) -> list[dict]:
