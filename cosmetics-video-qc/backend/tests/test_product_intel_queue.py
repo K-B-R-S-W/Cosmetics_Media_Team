@@ -173,3 +173,84 @@ def test_scan_deadlines_match_the_frontend_copy():
     assert number(r'"brand_scoped"\) soft = (\d+);') == queue.WATSANS_BRAND_SOFT
     assert number(r'"full_catalogue"\) soft = (\d+);') == queue.WATSANS_FULL_SOFT
     assert number(r"hard: soft \+ (\d+)") == queue.HARD_MARGIN
+
+
+# --- A partial full scan is continued, not restarted -------------------------
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+
+def _store_scan(db, status, hours_ago, *, scope="full_catalogue", store_id="s2"):
+    finished = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
+    db.tables["product_intel_store_scans"].append(
+        {
+            "id": f"ss{len(db.tables['product_intel_store_scans'])}",
+            "scan_id": f"sc{len(db.tables['product_intel_store_scans'])}",
+            "store_id": store_id,
+            "status": status,
+            "scope": scope,
+            "finished_at": finished.isoformat(),
+        }
+    )
+
+
+def _job(db, store_id):
+    return next(
+        row
+        for row in reversed(db.tables["product_intel_scan_jobs"])
+        if row["store_id"] == store_id
+    )
+
+
+def test_a_fresh_partial_full_scan_is_resumed_not_restarted():
+    db = _db()
+    _store_scan(db, "partial", 2)
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert _job(db, "s2")["details"].get("repair") is True
+
+
+def test_a_store_with_no_scan_history_starts_a_normal_full_scan():
+    db = _db()
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
+
+
+def test_a_complete_last_scan_starts_a_normal_full_scan():
+    db = _db()
+    _store_scan(db, "partial", 30)
+    _store_scan(db, "complete", 2)
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
+
+
+def test_a_partial_scan_older_than_a_day_is_not_resumed():
+    db = _db()
+    _store_scan(db, "partial", queue.RESUME_WINDOW_HOURS + 1)
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
+
+
+def test_resuming_stops_after_a_few_tries_in_a_row():
+    db = _db()
+    for hours in range(queue.RESUME_MAX_IN_A_ROW + 1, 0, -1):
+        _store_scan(db, "partial", hours)
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
+
+
+def test_stores_that_cannot_resume_page_by_page_never_get_the_repair_flag():
+    db = _db()
+    _store_scan(db, "partial", 2, store_id="s1")
+    queue.enqueue_scan(["s1"], mode="full_catalogue", scope="full_catalogue", db=db)
+    assert not _job(db, "s1")["details"].get("repair")
+
+
+def test_tracked_and_brand_scans_are_never_resumed():
+    db = _db()
+    _store_scan(db, "partial", 2)
+    queue.enqueue_scan(["s2"], mode="tracked", scope="tracked", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
+    db = _db()
+    _store_scan(db, "partial", 2)
+    queue.enqueue_scan(["s2"], mode="full_catalogue", scope="brand_scoped", db=db)
+    assert not _job(db, "s2")["details"].get("repair")
