@@ -1,7 +1,6 @@
 /**
- * Scan popup rows carry the Settings-driven tags: "Reference only" (non-direct),
- * "Needs setup" (pending platform detection; cannot be ticked or scanned) and
- * "Switched off". Plain stores carry none.
+ * Scan popup rows carry the Settings-driven tags: "Reference only" (non-direct) and
+ * "Switched off". A "Needs setup" store is not listed. Plain stores carry none.
  */
 import { test, expect } from "@playwright/test";
 import { createProductIntelFixture, installProductIntelMocks } from "./support/productIntelMock.mjs";
@@ -25,7 +24,7 @@ function fixtureWithTags() {
   return fixture;
 }
 
-test("tags show on the right rows; a needs-setup store cannot be ticked or scanned", async ({ page }) => {
+test("tags show on the right rows; a needs-setup store is hidden and never scanned", async ({ page }) => {
   const errors = watchErrors(page);
   const scanBodies = [];
   const fixture = fixtureWithTags();
@@ -39,20 +38,13 @@ test("tags show on the right rows; a needs-setup store cannot be ticked or scann
 
   await expect(page.getByTestId("scan-row-kikibeauty.lk").getByTestId("reference-only-tag")).toBeVisible();
   await expect(page.getByTestId("scan-row-beautyharbour.lk").getByTestId("reference-only-tag")).toHaveCount(0);
-  await expect(page.getByTestId("scan-needs-setup-newshop.lk")).toBeVisible();
+  // A needs-setup store is not listed at all.
+  await expect(page.getByTestId("scan-row-newshop.lk")).toHaveCount(0);
   await expect(page.getByTestId("scan-switched-off-paused.lk")).toBeVisible();
-  await expect(page.getByTestId("scan-needs-setup-kikibeauty.lk")).toHaveCount(0);
-
-  // A needs-setup row cannot be ticked, by checkbox or by clicking the row.
-  const newRow = page.getByTestId("scan-row-newshop.lk");
-  await expect(page.getByTestId("scan-check-newshop.lk")).toBeDisabled();
-  await expect(page.getByTestId("scan-one-newshop.lk")).toBeDisabled();
-  await newRow.click();
-  await expect(newRow).toHaveAttribute("data-selected", "false");
 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
-    await page.getByTestId("scan-row-newshop.lk").scrollIntoViewIfNeeded();
+    await page.getByTestId("scan-row-paused.lk").scrollIntoViewIfNeeded();
     await page.getByTestId("product-scan-dialog").screenshot({ path: `test-results/screens/store-tags/tags-${viewport.width}.png`, animations: "disabled" });
   }
 

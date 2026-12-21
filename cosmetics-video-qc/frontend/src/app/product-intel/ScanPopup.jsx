@@ -298,7 +298,12 @@ export default function ScanPopup({
     [estimate],
   );
   const ownStore = useMemo(() => stores.find((store) => store.is_own), [stores]);
-  const competitors = useMemo(() => stores.filter((store) => !store.is_own), [stores]);
+  // A store the app cannot read ("Needs setup") cannot be scanned, so it is not
+  // listed or counted here. It stays saved in Settings, which says why.
+  const competitors = useMemo(
+    () => stores.filter((store) => !store.is_own && store.needs_setup !== true),
+    [stores],
+  );
   const visibleCompetitors = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return competitors.filter((store) => {
@@ -1074,7 +1079,7 @@ export default function ScanPopup({
                   <button
                     type="button"
                     className="pi-btn-secondary"
-                    onClick={() => requestStart(competitors.filter((store) => store.needs_setup !== true).map((store) => String(store.id)))}
+                    onClick={() => requestStart(competitors.map((store) => String(store.id)))}
                     disabled={footerState.scanAllDisabled}
                     title={footerState.scanAllTitle}
                     data-testid="scan-all"

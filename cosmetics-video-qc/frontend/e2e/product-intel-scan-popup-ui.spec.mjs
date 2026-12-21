@@ -548,7 +548,7 @@ const NEEDS_SETUP_STORES = [
 }));
 
 for (const [width, height] of [[1440, 900], [820, 1000], [390, 844]]) {
-  test(`A store that needs setup shows its reason in the row at ${width}px`, async ({ page }) => {
+  test(`A store that needs setup is not listed at ${width}px`, async ({ page }) => {
     const consoleErrors = [];
     const pageErrors = [];
     page.on("console", (msg) => {
@@ -568,15 +568,10 @@ for (const [width, height] of [[1440, 900], [820, 1000], [390, 844]]) {
     await expect(dialog).toBeVisible();
 
     for (const store of NEEDS_SETUP_STORES) {
-      const row = page.getByTestId(`scan-row-${store.domain}`);
-      const note = page.getByTestId(`scan-setup-note-${store.domain}`);
-      await note.scrollIntoViewIfNeeded();
-      await expect(note).toHaveText(store.setup_note);
-      await expect(row).not.toContainText(/est\./);
-      await expect(page.getByTestId(`scan-one-${store.domain}`)).toBeDisabled();
-      expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      await row.screenshot({ path: path.join(OUT, `09-needs-setup-${store.domain}-${width}.png`) });
+      await expect(page.getByTestId(`scan-row-${store.domain}`)).toHaveCount(0);
     }
+    await expect(dialog).toContainText("1 competitor");
+    await dialog.screenshot({ path: path.join(OUT, `09-needs-setup-hidden-${width}.png`) });
 
     const liberty = page.getByTestId("scan-row-libertystore.lk");
     await expect(liberty).toContainText(/est\./);
