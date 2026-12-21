@@ -323,8 +323,7 @@ def read_missing_pages(
             db=db,
         )
     recovered = len(merged) + len(empty_reads) - len(stored)
-    known_read = len(read_urls & set(sitemap_urls))
-    read_now = max(known_read, len(merged) + len(empty_reads))
+    read_now = len(set(sitemap_urls) & (read_urls | merged.keys() | empty_reads))
     result.notes.append(
         f"covered {read_now}/{total_expected} sitemap URLs "
         f"({recovered} recovered this pass)"
