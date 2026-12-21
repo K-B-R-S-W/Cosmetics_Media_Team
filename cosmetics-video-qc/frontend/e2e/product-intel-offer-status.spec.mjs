@@ -70,6 +70,7 @@ for (const width of [1440, 820, 390]) {
     await expect(list.getByText("Out 30+ days since 1 Oct")).toBeVisible();
     await expect(list.getByText("Low stock (2 left)")).toBeVisible();
     await expect(list.getByText("Opportunity", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("changes-range")).toHaveText("Showing 1–3 of 3");
     await list.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`changes-${width}.png`), fullPage: true });
     expect(await overflow(page), "no horizontal scroll").toBe(false);

@@ -128,6 +128,15 @@ test("price changes show their status, priority only for our matched products, a
   assert.deepEqual(filtered("theirStatus=preorder"), ["e2"]);
 });
 
+test("with no dates chosen, the selected period still applies", () => {
+  const rows = [1, 10, 45].map((days) => ({ id: `d${days}`, observed_at: at(days) }));
+  const ids = (query) => buildChangesResponse(rows, new URLSearchParams(query), { now: NOW }).rows.map((row) => row.id);
+  assert.deepEqual(ids(""), ["d1", "d10"]);
+  assert.deepEqual(ids("range=7d"), ["d1"]);
+  assert.deepEqual(ids("range=custom"), ["d1", "d10", "d45"]);
+  assert.deepEqual(ids("to=2027-01-20"), ["d45"]);
+});
+
 test("a burst of status events cannot push price changes out of the list", async () => {
   const table = [
     { id: "old-price", event_type: "price_decrease", observed_at: at(5) },

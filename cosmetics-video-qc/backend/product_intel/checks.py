@@ -342,6 +342,7 @@ def _write_price(
                 ),
                 baseline_exists=False,
                 observed_at=observed_at,
+                status_offer_ids=repo.matched_offer_ids(store.id, db=db),
             )["events"]
             if built:
                 repo.record_events_bulk(

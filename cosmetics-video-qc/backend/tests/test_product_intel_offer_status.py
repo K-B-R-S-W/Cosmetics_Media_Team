@@ -28,9 +28,9 @@ def offer(**over):
     return row
 
 
-def build(previous, new, *, status="complete", scope="full_catalogue"):
+def build(previous, new, *, status="complete", scope="full_catalogue", matched=("o1",)):
     return events.build_change_events(
-        previous, new, store_id="s1", scan_id="scan", baseline_exists=True, observed_at=at(0),
+        previous, new, store_id="s1", scan_id="scan", baseline_exists=True, observed_at=at(0), status_offer_ids=matched,
         result=ExtractionResult(store_domain="x.lk", route="shopify_feed", scope=scope, status=status),
     )
 
@@ -127,3 +127,38 @@ def test_limits_match_the_dashboard():
     for name in ("LONG_OUT_DAYS", "MAX_READ_GAP_DAYS", "LOW_STOCK_LIMIT"):
         found = re.search(rf"export const {name} = (\d+);", source)
         assert found and int(found.group(1)) == getattr(offer_status, name), name
+
+
+def test_only_a_listing_matched_to_our_products_raises_a_status_event():
+    previous = [offer(observed_at=at(7))]
+    new = [offer(observed_at=at(0), preorder=True, low_stock_left=2)]
+    assert types(build(previous, new)) == ["preorder_started", "low_stock"]
+    assert types(build(previous, new, matched=())) == []
+
+
+def test_an_unmatched_gone_listing_is_still_marked_gone_without_an_event():
+    row = offer(removed_at=at(40), missing_full_scans=2, first_missing_scan_id="old")
+    built = build([row], [], matched=())
+    assert types(built) == []
+    assert built["missing_updates"][0]["gone_confirmed_at"] == at(0)
+
+
+def test_matched_offer_ids_uses_the_screens_rule():
+    from product_intel import repository as repo
+    from tests.test_product_intel_repository import FakeDb
+
+    def match(offer_id, state, confidence, store="s1"):
+        return {"id": offer_id, "offer_id": offer_id, "store_id": store, "state": state, "confidence": confidence}
+
+    db = FakeDb({"product_intel_matches": [
+        match("a", "accepted", "confirmed"), match("b", "accepted", "barcode_verified"),
+        match("c", "accepted", "name_strong"), match("d", "pending", "confirmed"),
+        match("e", "accepted", "confirmed", store="s2"),
+    ]})
+    assert repo.matched_offer_ids("s1", db=db) == {"a", "b"}
+
+
+def test_accepted_confidences_match_the_dashboard():
+    source = (Path(__file__).parents[2] / "frontend/src/lib/productIntel/kpi.js").read_text(encoding="utf-8")
+    found = re.search(r"ACCEPTED_CONFIDENCE = new Set\(\[([^\]]*)\]\)", source).group(1)
+    assert set(re.findall(r'"(\w+)"', found)) == set(offer_status.ACCEPTED_CONFIDENCE)

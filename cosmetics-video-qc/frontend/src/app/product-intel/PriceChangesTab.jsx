@@ -318,6 +318,7 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
     });
   }, [rows, event, store, brand, q, priority, theirStatus]);
 
+  const first = ((data?.page || 1) - 1) * (data?.pageSize || 50) + 1;
   const activeChips = [];
   if (event) {
     const chip = EVENT_CHIPS.find((item) => item.value === event);
@@ -699,7 +700,8 @@ export default function PriceChangesTab({ params, setParams, refreshKey, skeleto
 
       <div className="pi-table-footer">
         <span className="pi-muted" data-testid="changes-range">
-          Showing {visible.length === 0 ? 0 : 1}–{visible.length} of {formatNumber(visible.length)}
+          Showing {visible.length === 0 ? 0 : first}–{visible.length === 0 ? 0 : first + visible.length - 1} of{" "}
+          {formatNumber(visible.length === 0 ? 0 : data?.total ?? visible.length)}
         </span>
         {data && data.pages > 1 ? (
           <div className="pi-pagination">

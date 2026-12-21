@@ -13,6 +13,9 @@ from typing import Any, Iterable
 LONG_OUT_DAYS = 30
 MAX_READ_GAP_DAYS = 14
 LOW_STOCK_LIMIT = 5
+# A listing is one of our products only when its match is accepted at one of
+# these confidences (kpi.js, acceptsMatch).
+ACCEPTED_CONFIDENCE = ("barcode_verified", "confirmed")
 
 _PREORDER_RE = re.compile(r"\bpre[\s-]?order", re.I)
 

@@ -6,6 +6,7 @@ import {
   loadBrandListings,
   loadDecidedMatches,
   loadEvents,
+  MAX_ROWS,
   loadExclusionRules,
   loadMatches,
   loadOffers,
@@ -366,11 +367,9 @@ export async function loadChangesData(supabase) {
   const [stores, storeScans, events] = await Promise.all([
     loadStores(supabase),
     loadStoreScans(supabase),
-    // `loadEvents` already defaults to the whole table. Price Changes pages 50
-    // at a time and can widen to "All", so the row count must stay unclamped or
-    // a row the UI offers would vanish; the saving here is that the list reads
-    // `COLS.events` and no longer re-reads the 30 parent scans it never rendered.
-    loadEvents(supabase, { statusLimit: 10000 }),
+    // Every event, not the newest few thousand: the period filter and "All" work on
+    // these rows, so a cap below the table size would silently drop older changes.
+    loadEvents(supabase, { limit: MAX_ROWS, statusLimit: MAX_ROWS }),
   ]);
   // The verified set drives the "matched only" filter and each row's priority.
   // `loadMatches` returns it without the rejected rows this view never inspects.
