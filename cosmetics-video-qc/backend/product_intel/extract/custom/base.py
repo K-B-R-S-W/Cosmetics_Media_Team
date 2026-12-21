@@ -506,10 +506,12 @@ def _fetch_urls(
         offers, priced = parser(response.text, response.final_url or url, store)
         if priced:
             result.price_pages += 1
-        if not offers:
+        redirected = bool(response.final_url) and response.final_url != url
+        if not offers or redirected:
             # A 200 with no product is still a read URL. Watsans has 172 of
             # these (retired pages). Recording it is what lets a later repair
-            # prove it was read.
+            # prove it was read. A redirected URL counts too: its product is
+            # saved under the new address, so the old one never would.
             result.read_urls.append(url)
         result.offers.extend(offers)
     return {"failed_urls": failed_urls, "blocked": blocked}
