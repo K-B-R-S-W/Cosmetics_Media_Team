@@ -21,6 +21,12 @@ DEFAULT_SOFT_DEADLINE = 3600
 WATSANS_FULL_SOFT = 9000
 WATSANS_BRAND_SOFT = 4200
 HARD_MARGIN = 600
+# A partial full scan is continued, not restarted, for this long. Past it the
+# stored offers are too old to keep, so the next scan reads everything again.
+RESUME_WINDOW_HOURS = 24
+# After this many resumes in a row the store still is not complete (for example
+# a few pages that never load), so the next scan starts fresh instead.
+RESUME_MAX_IN_A_ROW = 3
 
 
 def _env_int(name: str, default: int) -> int:
@@ -56,6 +62,47 @@ def scope_for_store(store: dict[str, Any], requested_scope: str | None) -> str:
     if scope == SCOPE_BRAND and bool(store.get("brand_scope_available")):
         return SCOPE_BRAND
     return SCOPE_FULL
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def should_resume(store: dict[str, Any], *, db: Any = None, now: datetime | None = None) -> bool:
+    """True when this store's last full scan stopped part-way and is still fresh.
+
+    Only stores read page by page (custom routes) can continue where they
+    stopped; the worker then reads just the pages that were never read and
+    merges them with the offers already saved.
+    """
+    if not str(store.get("extraction_route") or "").startswith("custom"):
+        return False
+    now = now or datetime.now(timezone.utc)
+    finished = [
+        row
+        for row in repo.list_store_scans_for_store(str(store["id"]), db=db)
+        if row.get("finished_at")
+        and str(row.get("scope") or "") == SCOPE_FULL
+        and str(row.get("status") or "") in ("complete", "partial")
+    ]
+    finished.sort(key=lambda row: _parse_time(row.get("finished_at")) or now, reverse=True)
+    if not finished or str(finished[0].get("status")) != "partial":
+        return False
+    last = _parse_time(finished[0].get("finished_at"))
+    if last is None or (now - last).total_seconds() > RESUME_WINDOW_HOURS * 3600:
+        return False
+    in_a_row = 0
+    for row in finished:
+        if str(row.get("status")) != "partial":
+            break
+        in_a_row += 1
+    return in_a_row <= RESUME_MAX_IN_A_ROW
 
 
 def enqueue_scan(
@@ -114,6 +161,12 @@ def enqueue_scan(
                 "extraction_route": store.get("extraction_route"),
             },
         }
+        if (
+            mode == "full_catalogue"
+            and effective_scope == SCOPE_FULL
+            and should_resume(store, db=db)
+        ):
+            job["details"]["repair"] = True
         store_rows.append(store_row)
         job_rows.append((store_row, job))
 
