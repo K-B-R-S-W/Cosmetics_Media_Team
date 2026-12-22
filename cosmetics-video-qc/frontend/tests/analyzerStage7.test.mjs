@@ -141,8 +141,8 @@ test("ReportVerdictSection renders structured Presenters chips, grouped Earlier 
   };
 
   const { rerender } = render(createElement(ReportVerdictSection, verdictProps));
-  assert.equal(screen.getByTestId("presenter-seen-chip").textContent, "Seen in 5 of your last 5 videos");
-  assert.equal(screen.getByTestId("presenter-streak-chip").textContent, "5 in a row");
+  assert.equal(screen.getByTestId("presenter-seen-chip").textContent, "In 5 of your previous 5 videos");
+  assert.equal(screen.getByTestId("presenter-streak-chip").textContent, "Previous 5 videos in a row");
   assert.equal(screen.getAllByTestId("presenter-earlier-row").length, 3);
   assert.ok(screen.getByTestId("presenter-show-all").textContent.includes("Show all (4)"));
   fireEvent.click(screen.getByTestId("presenter-show-all"));

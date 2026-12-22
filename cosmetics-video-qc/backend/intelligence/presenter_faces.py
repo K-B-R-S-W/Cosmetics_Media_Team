@@ -663,8 +663,15 @@ def _build_repeat_detail(
 ) -> str:
     parts = [f"{v.get('filename') or v.get('video_id')}, {v.get('date') or 'unknown'}" for v in earlier_videos[:5]]
     inside = f" ({'; '.join(parts)})" if parts else ""
-    streak = f", {in_a_row} in a row" if in_a_row > 0 else ""
-    return f"Seen in {recent_count} of your last {recent_window} videos{inside}{streak}."
+    # Every count is about EARLIER videos; the video being checked is not included.
+    if recent_window <= 1:
+        return f"Also in your previous video{inside}."
+    streak = ""
+    if in_a_row == 1:
+        streak = ", including the previous one"
+    elif in_a_row > 1:
+        streak = f", the previous {in_a_row} in a row"
+    return f"In {recent_count} of your previous {recent_window} videos{inside}{streak}."
 
 
 def detect_and_group_clip(

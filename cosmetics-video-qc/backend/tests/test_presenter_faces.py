@@ -254,7 +254,7 @@ def test_five_video_natali_anjali_scenario():
     assert p3["recent_window"] == 2
     assert p3["in_a_row"] == 0
     assert "in a row" not in (p3["detail"] or "")
-    assert "Seen in 1 of your last 2 videos" in (p3["detail"] or "")
+    assert "In 1 of your previous 2 videos" in (p3["detail"] or "")
 
     r4 = _run_clip(db, "v4", {1: _vec_with_cosine(natali, 0.75, 11)}, frames_for(1))
     p4 = r4["presenters"][0]
@@ -262,7 +262,7 @@ def test_five_video_natali_anjali_scenario():
     assert p4["recent_count"] == 2
     assert p4["recent_window"] == 3
     assert p4["in_a_row"] == 1
-    assert "1 in a row" in (p4["detail"] or "")
+    assert "including the previous one" in (p4["detail"] or "")
 
     r5 = _run_clip(db, "v5", {1: _vec_with_cosine(natali, 0.78, 12)}, frames_for(1))
     p5 = r5["presenters"][0]
@@ -270,7 +270,7 @@ def test_five_video_natali_anjali_scenario():
     assert p5["recent_count"] == 3
     assert p5["recent_window"] == 4
     assert p5["in_a_row"] == 2
-    assert "2 in a row" in (p5["detail"] or "")
+    assert "the previous 2 in a row" in (p5["detail"] or "")
 
 
 def test_hands_only_video_has_no_presenters():

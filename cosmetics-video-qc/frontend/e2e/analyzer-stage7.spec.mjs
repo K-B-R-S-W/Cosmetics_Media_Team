@@ -238,8 +238,8 @@ test("Stage 7 visual QA: Upload actions, Badges, Presenters card, and Proposed w
   await expect(page.getByTestId("calibration-adjustment-value")).toHaveAttribute("data-tone", "neutral");
 
   // Presenters card
-  await expect(page.getByTestId("presenter-seen-chip")).toHaveText("Seen in 5 of your last 5 videos");
-  await expect(page.getByTestId("presenter-streak-chip")).toHaveText("5 in a row");
+  await expect(page.getByTestId("presenter-seen-chip")).toHaveText("In 5 of your previous 5 videos");
+  await expect(page.getByTestId("presenter-streak-chip")).toHaveText("Previous 5 videos in a row");
   await expect(page.getByTestId("presenter-earlier-row")).toHaveCount(3);
   await expect(page.getByTestId("presenter-show-all")).toContainText("Show all (4)");
 
