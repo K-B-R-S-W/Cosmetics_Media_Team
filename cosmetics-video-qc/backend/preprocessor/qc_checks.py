@@ -94,6 +94,7 @@ CHECK_ORDER = (
     "text_cutoff",
     "spelling_catalog",
     "sinhala_spelling",
+    "sinhala_unjoined",
     "contact_mismatch",
     "watermark",
     "text_too_small",
@@ -2821,16 +2822,15 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
             continue
         first_ts = _to_float(item.get("first_ts"))
         end_ts = _to_float(item.get("end_ts"))
-        if correction:
-            desc = (
-                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
-                f'"{suspected}" (likely "{correction}") [AI-checked].'
-            )
-        else:
-            desc = (
-                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
-                f'"{suspected}" [AI-checked].'
-            )
+        # double_checked is absent when no second look was made (older reports, tests).
+        label = "AI-checked"
+        if item.get("double_checked") is False:
+            label = "AI-checked, not double-checked on the picture"
+        likely = f' (likely "{correction}")' if correction else ""
+        desc = (
+            f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+            f'"{suspected}"{likely} [{label}].'
+        )
         issues.append(_candidate(
             "sinhala_spelling",
             {**entry, "severity": "recommended"},
@@ -2847,6 +2847,8 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
                 "start_sec": round(first_ts, 3) if first_ts is not None else None,
                 "end_sec": round(end_ts, 3) if end_ts is not None else None,
                 "box_2d": list(item.get("box_2d") or []),
+                "view_ts": _to_float(item.get("view_ts")),
+                "double_checked": item.get("double_checked"),
             },
             title=str(entry.get("title") or "Possible Sinhala spelling issue"),
             category="text",
@@ -2855,6 +2857,50 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
             allow_non_latin=True,
         ))
     return issues
+
+
+def check_sinhala_unjoined(context: "_Context") -> list[QCIssue]:
+    """Sinhala letters that must be joined but are drawn apart: ONE issue per video.
+
+    It is one export or font problem, so every caption it was seen in goes on one card.
+    The fact comes from the zoomed second look (preprocessor/caption_recheck.py).
+    """
+    entry = context.entry("sinhala_unjoined")
+    payload = context.artifacts.get("sinhala_proofread")
+    unjoined = payload.get("unjoined") if isinstance(payload, dict) else None
+    if not isinstance(unjoined, dict):
+        return []  # no caption with such letters
+    if unjoined.get("status") != "measured":
+        raise CheckUnavailable(str(unjoined.get("reason") or "the captions were not re-read"))
+    captions = [row for row in unjoined.get("captions") or [] if isinstance(row, dict)]
+    if not captions:
+        return []
+    words = list(dict.fromkeys(word for row in captions for word in row.get("words") or []))
+    ranges = _merge_time_ranges([(row["first_ts"], row["end_ts"]) for row in captions])
+    when = ", ".join(_seconds(start) for start, _end in ranges)
+    quoted = ", ".join(f'"{word}"' for word in words[:5])
+    return [_candidate(
+        "sinhala_unjoined",
+        {**entry, "severity": "recommended"},
+        f"Letters that should be joined are drawn apart in {quoted} at {when}. "
+        "Use a Sinhala font or text tool that joins them [AI-checked].",
+        {
+            "words": words,
+            "captions": [str(row.get("line") or "") for row in captions],
+            "captions_checked": unjoined.get("captions_checked"),
+            "ai_checked": True,
+            "source_label": "AI-checked",
+            "start_sec": ranges[0][0],
+            "end_sec": ranges[-1][1],
+            "ranges": [{"start_sec": start, "end_sec": end} for start, end in ranges],
+            "box_2d": list(captions[0].get("box_2d") or []),
+            "view_ts": _to_float(captions[0].get("view_ts")),
+        },
+        category="text",
+        timestamp_start=ranges[0][0],
+        timestamp_end=ranges[-1][1],
+        allow_non_latin=True,
+    )]
 
 
 def check_text_too_small(context: "_Context") -> list[QCIssue]:
@@ -2880,6 +2926,7 @@ CHECK_FUNCTIONS.update({
     "text_cutoff": check_text_cutoff,
     "spelling_catalog": check_spelling_catalog,
     "sinhala_spelling": check_sinhala_spelling,
+    "sinhala_unjoined": check_sinhala_unjoined,
     "contact_mismatch": check_contact_mismatch,
     "watermark": check_watermark,
     "text_too_small": check_text_too_small,

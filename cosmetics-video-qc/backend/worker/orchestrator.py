@@ -59,6 +59,7 @@ from prediction.scorer import PerformancePredictor, percentile
 from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
 from preprocessor.voice_music import measure_voice_music
+from preprocessor.caption_recheck import limit_note, recheck_captions
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
 from preprocessor.issue_gate import (
     approved_issues,
@@ -82,6 +83,7 @@ from preprocessor.transcribe import AUDIO_UNSUPPORTED_MESSAGE, TranscriptionUnav
 from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
+from worker.runtime_config import RuntimeConfig
 from worker.stage_runner import StageRunner
 
 logger = logging.getLogger("worker.orchestrator")
@@ -300,13 +302,22 @@ PIPELINE_TO_USAGE_STAGE: dict[str, tuple[str, ...]] = {
     "vision_events": ("events",),
     "speech_music": ("transcribe",),
     "intelligence": ("narrative", "intelligence"),
-    "ocr": ("ocr", "sinhala_proofread"),
+    "ocr": ("ocr", "sinhala_proofread", "caption_recheck"),
     # RUN 6: each AI finder records its own ledger stage, so Run details names
     # that finder's model instead of attributing it to the vision stage.
     "visual_review": ("visual_review",),
     "brand_review": ("brand_review",),
     "audio_review": ("audio_review",),
 }
+
+
+def _job_seconds_left(job_started: float) -> float | None:
+    """Seconds before the worker's hard job limit; None when it is not configured well."""
+    try:
+        limit = RuntimeConfig.from_env().job_hard_timeout_sec
+    except RuntimeError:
+        return None
+    return limit - (time.perf_counter() - job_started)
 
 
 class _StageAudit:
@@ -1245,14 +1256,27 @@ class AnalysisOrchestrator:
                 }]}
             for warning in ocr_result.get("warnings") or []:
                 job_artifacts.setdefault("warnings", []).append(warning)
-            si_proof = ocr_result.get("sinhala_proofread")
-            if isinstance(si_proof, dict):
-                job_artifacts["sinhala_proofread"] = si_proof
-                if isinstance(si_proof.get("warning"), dict):
-                    job_artifacts.setdefault("warnings", []).append(si_proof["warning"])
             ocr_seconds = float(getattr(ocr_task, "seconds", 0.0) or 0.0)
             ocr_status = str(ocr_result.get("status") or "")
             audit.start("ocr")
+            si_proof = ocr_result.get("sinhala_proofread")
+            if isinstance(si_proof, dict):
+                recheck_started = time.perf_counter()
+                si_proof = recheck_captions(
+                    ctx.video_path,
+                    ocr_result,
+                    si_proof,
+                    str((job_artifacts.get("audio") or {}).get("transcript") or ""),
+                    remaining_sec=_job_seconds_left(job_started),
+                )
+                ocr_seconds += time.perf_counter() - recheck_started
+                ocr_result["sinhala_proofread"] = si_proof
+                job_artifacts["sinhala_proofread"] = si_proof
+                for extra in (
+                    si_proof.get("warning"), *(si_proof.get("notes") or []), limit_note(si_proof),
+                ):
+                    if isinstance(extra, dict):
+                        job_artifacts.setdefault("warnings", []).append(extra)
             audit.finish(
                 "ocr",
                 ocr_seconds,

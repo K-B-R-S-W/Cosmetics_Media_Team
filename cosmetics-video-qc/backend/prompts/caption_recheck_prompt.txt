@@ -1,0 +1,25 @@
+You are reading zoomed crops of on-screen captions from Cosmetics.lk short-form videos.
+
+Each image is one crop. Its number is printed in the white strip at the top ("CROP 1", "CROP 2", ...). There are {crop_count} crops.
+
+For EVERY crop return two things.
+
+1. "text": copy the caption letter by letter, exactly as it is DRAWN.
+- You are a camera, not an editor. If a word is misspelled in the picture, copy the misspelling. Never correct, complete or modernise a word.
+- Look closely at Sinhala details that are easy to mix up: a letter with or without a sanyaka stroke, short and long vowel signs, la and lla, na and nna, and the hal kirima mark.
+- Copy only text that is readable in the crop. If nothing is readable, return an empty string.
+
+2. "letters": how Sinhala conjunct letters with ra are drawn in this crop. Ignore every other conjunct (with ya, or a small ra mark above a letter).
+In correct Sinhala typesetting the ra of a conjunct is a small curve attached UNDER the consonant, and the consonant shows NO separate hal kirima mark. When the font or the video editor cannot join them, the picture shows the consonant with its own hal kirima mark, followed by a separate full-size ra letter standing on the baseline.
+- "joined": every such conjunct in the crop is drawn as one joined letter.
+- "apart": at least one such conjunct is drawn as a consonant with a visible hal kirima mark followed by a separate full-size ra.
+- "none": the crop has no such conjunct.
+- "unclear": it cannot be seen well enough to decide.
+Judge only what is drawn, not how the word should be written.
+
+Return ONLY this JSON, no other text:
+{{
+  "crops": [
+    {{"crop": 1, "text": "exact text as drawn", "letters": "joined" or "apart" or "none" or "unclear"}}
+  ]
+}}

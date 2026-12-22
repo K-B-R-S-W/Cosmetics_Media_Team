@@ -78,12 +78,20 @@ def collect_sinhala_overlay_lines(
         if not norm or not has_sinhala(norm) or key in seen:
             continue
         seen.add(key)
+        # The sighting in the MIDDLE of the caption: never a fade-in or fade-out frame.
+        same = [
+            o for o in track.get("observations") or []
+            if sinhala_match_key(o["raw_text"]) == key
+        ]
+        view = same[len(same) // 2] if same else {}
         unique.append({
             "line": norm,
             "raw_text": track["dominant"],
             "first_ts": round(float(track.get("first_ts") or 0.0), 3),
             "end_ts": round(float(track.get("end_ts") or 0.0), 3),
             "box_2d": list(track.get("dominant_box") or []),
+            "view_ts": round(float(view.get("timestamp_sec", track.get("first_ts") or 0.0)), 3),
+            "view_box": list(view.get("box_2d") or track.get("dominant_box") or []),
             # Every reading of this caption, one per frame it was seen in.
             "readings": [str(o["raw_text"]) for o in track.get("observations") or []],
         })
@@ -237,7 +245,8 @@ def proofread_sinhala_overlays(
             "confidence": confidence,
             "first_ts": meta["first_ts"],
             "end_ts": meta["end_ts"],
-            "box_2d": meta["box_2d"],
+            "box_2d": meta["view_box"],
+            "view_ts": meta["view_ts"],
         })
 
     agreed.sort(key=lambda item: (-item["confidence"], item["first_ts"]))
