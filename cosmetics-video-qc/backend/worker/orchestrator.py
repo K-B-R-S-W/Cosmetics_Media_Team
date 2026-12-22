@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -61,6 +61,7 @@ from preprocessor.audio_loudness import analyze_loudness
 from preprocessor.voice_music import measure_voice_music
 from preprocessor.caption_recheck import limit_note, recheck_captions
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
+from preprocessor.issue_images import attach_issue_images
 from preprocessor.issue_gate import (
     approved_issues,
     assemble_issues,
@@ -149,6 +150,8 @@ class JobContext:
     # W8: optional QC checks this job opted into, stored on the job row at submit.
     # None means "no per-job selection", so every check keeps its global setting.
     optional_checks: list[str] | None = None
+    # When this job started (time.perf_counter), to know how much of its limit is left.
+    started_perf: float = field(default_factory=time.perf_counter)
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -1267,7 +1270,7 @@ class AnalysisOrchestrator:
                     ocr_result,
                     si_proof,
                     str((job_artifacts.get("audio") or {}).get("transcript") or ""),
-                    remaining_sec=_job_seconds_left(job_started),
+                    remaining_sec=_job_seconds_left(ctx.started_perf),
                 )
                 ocr_seconds += time.perf_counter() - recheck_started
                 ocr_result["sinhala_proofread"] = si_proof
@@ -1860,6 +1863,9 @@ class AnalysisOrchestrator:
         artifacts["optional_checks"] = snapshot
         gate = assemble_issues(result.get("candidates") or [], config=qc_config, stage="qc_checks")
         approved = gate["issues"]
+        artifacts["issue_images"] = attach_issue_images(
+            ctx.video_path, approved, remaining_sec=_job_seconds_left(ctx.started_perf),
+        )
         logger.info(
             "Job %s: qc_checks candidates=%d approved=%d dropped=%d checks=%s",
             ctx.job_id,

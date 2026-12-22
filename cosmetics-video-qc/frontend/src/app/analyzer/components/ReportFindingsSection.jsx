@@ -3,6 +3,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { NO_ISSUES_TEXT, shouldShowCtaVerdict, visibleIssues } from "@/lib/reportMapping";
 import { formatCtaStatus, qualityMetricPill } from "../analyzerHelpers";
+import FindingImage from "./FindingImage";
 
 const RATING_ORDER = { poor: 0, fair: 1, good: 2, excellent: 3 };
 const RATING_STEPS = { poor: 1, fair: 2, good: 3, excellent: 4 };
@@ -66,13 +67,16 @@ function FindingCard({ f, ctaVerdict }) {
     <div data-testid="finding-card" style={{
       padding: "16px 18px", borderRadius: "10px",
       background: "rgba(0,0,0,0.3)", border: "1px solid var(--border-subtle)",
+      ...(f.image ? { display: "flex", alignItems: "flex-start", gap: "14px" } : {}),
     }}>
+      {f.image && <FindingImage src={f.image} title={f.title} timestamp={f.timestamp} />}
+      <div style={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: "10px", flexWrap: "wrap", rowGap: "6px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-          <span className={`badge ${f.severity.toLowerCase().replace("_", "-")}`} style={{ lineHeight: 1.4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flexWrap: "wrap", rowGap: "4px" }}>
+          <span className={`badge ${f.severity.toLowerCase().replace("_", "-")}`} style={{ lineHeight: 1.4, whiteSpace: "nowrap" }}>
             {f.severity === "MUST_FIX" ? "Must fix" : "To check"}
           </span>
-          <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+          <span style={{ fontSize: "12px", color: "var(--text-muted)", fontFamily: "var(--font-mono)", whiteSpace: "nowrap" }}>
             {f.timestamp
               || (String(f?.evidence?.status || "").toLowerCase() === "unknown" ? "unknown" : "Whole video")}
           </span>
@@ -116,6 +120,7 @@ function FindingCard({ f, ctaVerdict }) {
           <span style={{ fontWeight: "700", color: "#fff" }}>Action: </span>{f.recommendation}
         </div>
       )}
+      </div>
     </div>
   );
 }

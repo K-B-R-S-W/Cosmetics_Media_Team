@@ -279,10 +279,31 @@ export function mapFindingRow(f, i) {
     severityLabel: severityLabel(f.severity),
     category: f.category || "visual",
     timestamp: evidenceStatus === "unknown" ? "unknown" : formattedTs,
+    timestampStart: start ?? null,
     evidenceStatus,
     description: f.description || "",
     recommendation: f.recommendation || "",
   };
+}
+
+// The marked frame of each on-screen text issue. The findings table has no evidence
+// column, so a row is matched to its saved report item by title, text and start time.
+// An older report, or an issue about the whole video, simply has no picture.
+export function attachIssueImages(findings, reportItems, issueImages) {
+  if (!issueImages || typeof issueImages !== "object" || !Array.isArray(reportItems)) return findings;
+  const matchKey = (title, description, start) =>
+    [title || "", description || "", start === null || start === undefined ? "" : Number(start)].join("|");
+  const byIssue = new Map();
+  for (const item of reportItems) {
+    const image = issueImages[item?.evidence?.values?.image_key];
+    if (typeof image === "string" && image.startsWith("data:image/jpeg;base64,")) {
+      byIssue.set(matchKey(item.title, item.description, item.timestamp_start), image);
+    }
+  }
+  return findings.map((finding) => {
+    const image = byIssue.get(matchKey(finding.title, finding.description, finding.timestampStart));
+    return image ? { ...finding, image } : finding;
+  });
 }
 
 // --------------------------------------------------------------------------- //
