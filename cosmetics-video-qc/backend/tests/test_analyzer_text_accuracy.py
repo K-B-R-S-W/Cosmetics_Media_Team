@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
-from preprocessor import qc_checks
+from preprocessor import qc_checks, sinhala_proofread
 
 BOX = (0.72, 0.11, 0.77, 0.61)
 LINE_BOX = (0.72, 0.10, 0.75, 0.89)
@@ -100,3 +102,80 @@ def test_the_same_scene_contact_uses_one_slot_and_never_repeats_a_caption(compan
     issues = run(qc_checks.check_contact_mismatch, both, company["config"])
     assert len(issues) == 1
     assert "text_kind" not in issues[0].evidence["values"]
+
+
+# --------------------------------------------------------------------------- #
+# Sinhala text
+# --------------------------------------------------------------------------- #
+JOINED = "ප්\u200dරශ්න"
+APART = "ප්රශ්න"
+
+
+def flag(line, word, correction, confidence=0.9):
+    return {"line": line, "is_misspelled": True, "suspected_word": word,
+            "suggested_correction": correction, "reason": "typo", "confidence": confidence}
+
+
+def proofread(texts, rows, **kwargs):
+    prompts = []
+
+    def fake(prompt, **_kw):
+        prompts.append(prompt)
+        return {"results": rows}
+
+    with patch("preprocessor.sinhala_proofread.call_gemini", side_effect=fake):
+        return sinhala_proofread.proofread_sinhala_overlays(ocr(texts), **kwargs), prompts
+
+
+def test_a_joined_letter_keeps_its_joiner_and_a_stray_one_goes():
+    assert qc_checks.normalise_sinhala(JOINED) == JOINED
+    assert qc_checks.normalise_sinhala("අවශ්\u200dය") == "අවශ්\u200dය"
+    assert qc_checks.normalise_sinhala("නැති\u200d කරන්න\u200c") == "නැති කරන්න"
+    assert qc_checks.sinhala_match_key(JOINED) == APART
+
+
+def test_the_proofreader_sees_the_correct_spelling():
+    line = f"{JOINED} තියෙනවද?"
+    _proof, prompts = proofread([obs(line, 1.0), obs(line, 1.5)], [])
+    assert JOINED in prompts[0]
+
+
+def test_x_likely_x_is_never_reported():
+    line = f"{JOINED} තියෙනවද?"
+    proof, _ = proofread([obs(line, 1.0), obs(line, 1.5)], [flag(line, APART, JOINED)])
+    assert proof["items"] == []
+
+
+def test_a_model_answer_without_the_joiner_still_matches_its_line():
+    line = f"මේ {JOINED} පුලුවන්"
+    rows = [flag(line.replace("\u200d", ""), "පුලුවන්", "පුළුවන්")]
+    proof, _ = proofread([obs(line, 1.0), obs(line, 1.5)], rows)
+    assert [i["suspected_word"] for i in proof["items"]] == ["පුලුවන්"]
+
+
+def test_a_word_the_ocr_also_read_correctly_is_not_a_typo():
+    right, wrong = "සම්පූර්ණයෙන්ම නොමිලේ තමයි", "සම්පුර්ණයෙන්ම නොමිලේ තමයි"
+    texts = [obs(right, 45.0), obs(right, 45.5), obs(wrong, 46.0), obs(wrong, 46.5)]
+    proof, _ = proofread(texts, [flag(wrong, "සම්පුර්ණයෙන්ම", "සම්පූර්ණයෙන්ම")])
+    assert proof["items"] == []
+
+
+@pytest.mark.parametrize(("wrong", "right"), [
+    ("පුලුවන්", "පුළුවන්"), ("කලුවීම", "කළුවීම"), ("කරන්නන", "කරන්න"),
+])
+def test_a_real_typo_is_still_reported(wrong, right):
+    line = f"එන්න {wrong}"
+    proof, _ = proofread([obs(line, 1.0), obs(line, 1.5)], [flag(line, wrong, right)])
+    assert [i["suspected_word"] for i in proof["items"]] == [wrong]
+
+
+def test_every_caption_is_checked_and_a_limit_is_said():
+    texts = [obs(f"සිංහල වචන {n}{t}", n * 3 + t / 2, (0.1, 0.1, 0.2, 0.9)) for n in range(45) for t in (0,)]
+    proof, _ = proofread(texts, [])
+    assert proof["lines_checked"] == 45
+    assert proof["notes"] == []
+
+    proof, _ = proofread(texts, [], max_lines=40)
+    assert proof["lines_checked"] == 40
+    assert "first 40 of 45" in proof["notes"][0]["message"]
+    assert not proof["notes"][0]["warning_type"].endswith("_failure")

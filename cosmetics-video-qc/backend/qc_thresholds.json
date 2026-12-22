@@ -222,7 +222,7 @@
       "title": "Possible Sinhala spelling issue",
       "comment": "Phase 2. AI-checked Sinhala overlay proofreading (dual-run agreement via Gemini 3.1 Pro). Always RECOMMENDED (CHECK), never MUST_FIX.",
       "thresholds": {
-        "max_lines": 40,
+        "max_lines": 120,
         "max_findings": 5
       }
     },

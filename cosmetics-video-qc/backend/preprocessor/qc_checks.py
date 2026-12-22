@@ -307,6 +307,9 @@ def latin_only(text: Any) -> str:
 
 _SINHALA_RE = re.compile(r"[\u0D80-\u0DFF]")
 _ZWJ_ZWNJ_RE = re.compile(r"[\u200C\u200D]")
+# The joiner after a hal kirima and before a consonant is PART OF THE SPELLING: it is
+# what makes the joined letters of "prashna" or "avashyatha". Only the others are noise.
+_STRAY_JOINER_RE = re.compile(r"\u200C|(?<!\u0DCA)\u200D|\u200D(?![\u0D9A-\u0DC6])")
 _NON_LATIN_RUN_RE = re.compile(r"[^\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+")
 
 
@@ -315,9 +318,19 @@ def has_sinhala(text: Any) -> bool:
 
 
 def normalise_sinhala(text: Any) -> str:
+    """Clean Sinhala text that is still spelled correctly (joined letters stay joined)."""
     cleaned = unicodedata.normalize("NFC", str(text or ""))
-    cleaned = _ZWJ_ZWNJ_RE.sub("", cleaned)
+    cleaned = _STRAY_JOINER_RE.sub("", cleaned)
     return " ".join(cleaned.split())
+
+
+def sinhala_match_key(text: Any) -> str:
+    """For COMPARING only: no joiners, so one line read with and without them is equal.
+
+    Never show this text or send it to a model: without its joiner a correct word is
+    a misspelled one.
+    """
+    return " ".join(_ZWJ_ZWNJ_RE.sub("", normalise_sinhala(text)).split())
 
 
 def extract_latin_tokens(text: Any) -> str:
@@ -1867,7 +1880,7 @@ def _observations(
         latin_text = extract_latin_tokens(raw_text) if is_si else raw_text
         latin_norm = normalise_for_match(latin_text)
         si_norm = normalise_sinhala(raw_text) if is_si else ""
-        track_text = si_norm.lower() if is_si else latin_norm
+        track_text = sinhala_match_key(raw_text).lower() if is_si else latin_norm
         found.append({
             "raw_text": raw_text,
             "normalised": latin_norm,
@@ -1957,7 +1970,10 @@ def build_overlays(
 
         grouped: dict[str, list[dict[str, Any]]] = {}
         for observation in candidates:
-            group_key = observation["sinhala_normalised"] if observation["has_sinhala"] else observation["raw_text"]
+            group_key = (
+                sinhala_match_key(observation["raw_text"])
+                if observation["has_sinhala"] else observation["raw_text"]
+            )
             grouped.setdefault(group_key, []).append(observation)
 
         dominant_key = max(
