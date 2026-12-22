@@ -2492,15 +2492,80 @@ def _whatsapp_number(text: str) -> str | None:
 
 
 def normalise_website(value: Any) -> str:
-    """Lowercase host only: https://www.Cosmetics.lk/x -> cosmetics.lk."""
+    """Lowercase host only: https://www.Cosmetics.lk/x -> cosmetics.lk.
+
+    A caption that is still fading in can be read as "w." or "ww."; that is a
+    half-read "www.", never a different website.
+    """
     text = str(value or "").strip().lower()
     text = re.sub(r"^https?://", "", text)
-    text = re.sub(r"^www\.", "", text)
+    text = re.sub(r"^w{1,3}\.", "", text)
     return text.split("/")[0].split("?")[0]
 
 
+# A host that is only the end of an approved one ("plementvault.lk") is a cut-off
+# reading of it when at least this share of the approved host is visible.
+PARTIAL_HOST_MIN_FRACTION = 0.6
+
+
+def _is_partial_reading(site: str, allowed_sites: set[str]) -> bool:
+    """True when ``site`` is an approved host whose first letters were not readable."""
+    return any(
+        site != allowed
+        and allowed.endswith(site)
+        and len(site) >= PARTIAL_HOST_MIN_FRACTION * len(allowed)
+        for allowed in allowed_sites
+    )
+
+
+def _contact_hits(
+    reading: str,
+    allowed_phones: set[str],
+    allowed_sites: set[str],
+    *,
+    is_scene: bool,
+) -> list[tuple[str, str, str]]:
+    """The unapproved contacts of one reading: [(kind, shown, compared)]."""
+    hits: list[tuple[str, str, str]] = []
+    spans: list[tuple[int, int]] = []
+    for match in URL_PATTERN.finditer(reading):
+        url = match.group(0)
+        spans.append(match.span())
+        number = _whatsapp_number(url)
+        if number is not None:
+            if is_scene and not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
+                continue
+            if allowed_phones and number not in allowed_phones:
+                hits.append(("phone", url, number))
+            continue
+        site = normalise_website(url)
+        if is_scene and not _is_cosmetics_lk_style_url(site):
+            continue
+        if not allowed_sites or site in allowed_sites or _is_partial_reading(site, allowed_sites):
+            continue
+        hits.append(("website", url, site))
+    for match in PHONE_PATTERN.finditer(reading):
+        if any(start <= match.start() < end for start, end in spans):
+            continue  # already compared as a URL / WhatsApp number
+        shown = match.group(0).strip()
+        phone = normalise_phone(shown)
+        if is_scene:
+            if not _is_sri_lankan_phone(shown, phone):
+                continue
+        elif not 9 <= len(phone) <= 12:
+            continue
+        if allowed_phones and phone not in allowed_phones:
+            hits.append(("phone", shown, phone))
+    return hits
+
+
 def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
-    """Phone numbers and URLs that are not in allowed_contacts."""
+    """Phone numbers and URLs that are not in allowed_contacts, one issue per contact.
+
+    The OCR can return one caption in several shapes (the website alone, then the
+    whole line), which makes several tracks. They are the same problem, so every
+    sighting of one contact is merged into a single issue with its time ranges.
+    """
     entry = context.entry("contact_mismatch")
     contacts = _allowed_contacts(context)
     allowed_phones = {
@@ -2514,114 +2579,81 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
     if not allowed_phones and not allowed_sites:
         raise CheckUnavailable("allowed contacts are empty")
     _require_ocr(context)
-    issues: list[QCIssue] = []
-    for track in context.overlays("texts"):
-        if not track["persistent"]:
-            continue
-        reading = track.get("dominant_latin_text", track["dominant"])
-        if not reading:
-            continue
-        spans: list[tuple[int, int]] = []
-        for match in URL_PATTERN.finditer(reading):
-            url = match.group(0)
-            spans.append(match.span())
-            number = _whatsapp_number(url)
-            if number is not None:
-                if not allowed_phones or number in allowed_phones:
-                    continue
-                kind, shown, compared = "phone", url, number
-            else:
-                site = normalise_website(url)
-                if not allowed_sites or site in allowed_sites:
-                    continue
-                kind, shown, compared = "website", url, site
-            issues.append(_contact_issue(entry, track, kind, shown, compared))
-        for match in PHONE_PATTERN.finditer(reading):
-            if any(start <= match.start() < end for start, end in spans):
-                continue  # already compared as a URL / WhatsApp number
-            phone = normalise_phone(match.group(0))
-            if not 9 <= len(phone) <= 12 or not allowed_phones or phone in allowed_phones:
+
+    def collect(tracks: list[dict[str, Any]], *, is_scene: bool) -> dict[tuple[str, str], list]:
+        grouped: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = {}
+        for track in tracks:
+            reading = track.get("dominant_latin_text", track["dominant"])
+            if not reading:
                 continue
-            issues.append(_contact_issue(entry, track, "phone", match.group(0).strip(), phone))
+            for kind, shown, compared in _contact_hits(
+                reading, allowed_phones, allowed_sites, is_scene=is_scene,
+            ):
+                grouped.setdefault((kind, compared), []).append((shown, track))
+        return grouped
+
+    overlay = collect(
+        [track for track in context.overlays("texts") if track["persistent"]], is_scene=False,
+    )
+    issues = [
+        _contact_issue(entry, sightings, kind, compared)
+        for (kind, compared), sightings in overlay.items()
+    ]
 
     scene_cfg = context.scene_text_config()
     scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
-    for track in context.scene_tracks():
+    scene = collect(
+        [track for track in context.scene_tracks() if _scene_track_qualifies(track, scene_cfg)],
+        is_scene=True,
+    )
+    for (kind, compared), sightings in scene.items():
         if context.scene_findings_emitted >= scene_cap:
             break
-        if not _scene_track_qualifies(track, scene_cfg):
-            continue
-        reading = track.get("dominant_latin_text", track["dominant"])
-        if not reading:
-            continue
-        spans = []
-        for match in URL_PATTERN.finditer(reading):
-            if context.scene_findings_emitted >= scene_cap:
-                break
-            url = match.group(0)
-            spans.append(match.span())
-            number = _whatsapp_number(url)
-            if number is not None:
-                if not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
-                    continue
-                if not allowed_phones or number in allowed_phones:
-                    continue
-                context.scene_findings_emitted += 1
-                issues.append(_contact_issue(entry, track, "phone", url, number, is_scene=True))
-            else:
-                site = normalise_website(url)
-                if not _is_cosmetics_lk_style_url(site):
-                    continue
-                if not allowed_sites or site in allowed_sites:
-                    continue
-                context.scene_findings_emitted += 1
-                issues.append(_contact_issue(entry, track, "website", url, site, is_scene=True))
-        for match in PHONE_PATTERN.finditer(reading):
-            if context.scene_findings_emitted >= scene_cap:
-                break
-            if any(start <= match.start() < end for start, end in spans):
-                continue
-            shown = match.group(0).strip()
-            phone = normalise_phone(shown)
-            if not _is_sri_lankan_phone(shown, phone):
-                continue
-            if not allowed_phones or phone in allowed_phones:
-                continue
-            context.scene_findings_emitted += 1
-            issues.append(_contact_issue(entry, track, "phone", shown, phone, is_scene=True))
+        if (kind, compared) in overlay:
+            continue  # the same contact is already reported from the captions
+        context.scene_findings_emitted += 1
+        issues.append(_contact_issue(entry, sightings, kind, compared, is_scene=True))
     return issues
 
 
 def _contact_issue(
     entry: dict[str, Any],
-    track: dict[str, Any],
+    sightings: list[tuple[str, dict[str, Any]]],
     kind: str,
-    shown: str,
     compared: str,
     *,
     is_scene: bool = False,
 ) -> QCIssue:
-    """One contact_mismatch issue (kept separate so both paths read the same)."""
+    """One contact_mismatch issue covering every sighting of one contact."""
+    ranges = _merge_time_ranges([(t["first_ts"], t["end_ts"]) for _shown, t in sightings])
+    # The fullest reading: "www.x.lk" rather than a half-faded "w.x.lk".
+    shown, track = max(
+        sightings, key=lambda item: (len(item[0]), int(item[1].get("dominant_support") or 0)),
+    )
+    if kind == "website" and re.match(r"w{1,2}\.", shown, re.IGNORECASE):
+        shown = compared  # never quote a half-faded "ww."
+    when = ", ".join(_seconds(start) for start, _end in ranges)
     prefix = "In-footage text " if is_scene else ""
     if kind == "phone":
         issue_entry = {**entry, "severity": "recommended"}
         description = (
             f'{prefix}Phone number not in the approved list - confirm it is an official number '
-            f'(phone "{shown}" at {_seconds(track["first_ts"])}).'
+            f'(phone "{shown}" at {when}).'
         )
     else:
         issue_entry = {**entry, "severity": "recommended"} if is_scene else entry
-        description = (
-            f'{prefix}The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
-        )
+        description = f'{prefix}The {kind} "{shown}" at {when} is not an approved website.'
     values = {
         "raw_text": track["dominant"],
         "kind": kind,
         "value": compared,
         "shown": shown,
-        "start_sec": round(track["first_ts"], 3),
-        "end_sec": round(track["end_ts"], 3),
+        "start_sec": ranges[0][0],
+        "end_sec": ranges[-1][1],
+        "ranges": [{"start_sec": start, "end_sec": end} for start, end in ranges],
         "box_2d": list(track["dominant_box"]),
+        "box_start_sec": round(track["first_ts"], 3),
+        "box_end_sec": round(track["end_ts"], 3),
     }
     if is_scene:
         values["text_kind"] = "scene"
@@ -2630,8 +2662,8 @@ def _contact_issue(
         description,
         values,
         category="text",
-        timestamp_start=round(track["first_ts"], 3),
-        timestamp_end=round(track["end_ts"], 3),
+        timestamp_start=ranges[0][0],
+        timestamp_end=ranges[-1][1],
     )
 
 
