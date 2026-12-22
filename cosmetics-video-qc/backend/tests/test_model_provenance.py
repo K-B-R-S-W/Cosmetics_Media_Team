@@ -141,7 +141,7 @@ def test_the_alias_map_matches_the_call_sites():
     assert PIPELINE_TO_USAGE_STAGE["vision_events"] == ("events",)
     assert PIPELINE_TO_USAGE_STAGE["speech_music"] == ("transcribe",)
     # Sinhala proofreading runs in the OCR background thread and is reported under the OCR row.
-    assert PIPELINE_TO_USAGE_STAGE["ocr"] == ("ocr", "sinhala_proofread")
+    assert PIPELINE_TO_USAGE_STAGE["ocr"] == ("ocr", "sinhala_proofread", "caption_recheck")
     assert "narrative" in PIPELINE_TO_USAGE_STAGE["intelligence"]
     assert "intelligence" in PIPELINE_TO_USAGE_STAGE["intelligence"]
 

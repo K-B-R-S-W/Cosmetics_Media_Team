@@ -222,9 +222,16 @@
       "title": "Possible Sinhala spelling issue",
       "comment": "Phase 2. AI-checked Sinhala overlay proofreading (dual-run agreement via Gemini 3.1 Pro). Always RECOMMENDED (CHECK), never MUST_FIX.",
       "thresholds": {
-        "max_lines": 40,
+        "max_lines": 120,
         "max_findings": 5
       }
+    },
+    "sinhala_unjoined": {
+      "enabled": true,
+      "severity": "recommended",
+      "title": "Sinhala letters not joined",
+      "comment": "A conjunct (consonant + ra) drawn as separate letters by the font or the video editor. Judged on zoomed crops by caption_recheck. Always RECOMMENDED (CHECK), one issue per video.",
+      "thresholds": {}
     },
     "contact_mismatch": {
       "enabled": true,

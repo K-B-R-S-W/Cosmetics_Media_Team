@@ -7,7 +7,7 @@ import {
   canonicalRunPlatform,
   findAutomatedPredictionRunsByJobId,
 } from "@/lib/predictionRunLookup";
-import { mapFindingRow, mapAudioLoudness, mapAudioTruePeak, mapVoiceMusic, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
+import { attachIssueImages, mapFindingRow, mapAudioLoudness, mapAudioTruePeak, mapVoiceMusic, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +90,7 @@ export async function GET(request, { params }) {
       const items = innerQc.items || innerQc.findings || [];
       findings = items.map(mapFindingRow);
     }
+    findings = attachIssueImages(findings, innerQc.items || innerQc.findings, artifacts.issue_images);
 
     const mustFixCount =
       primaryReport?.must_fix_count ??

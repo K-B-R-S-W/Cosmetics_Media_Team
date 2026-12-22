@@ -94,6 +94,7 @@ CHECK_ORDER = (
     "text_cutoff",
     "spelling_catalog",
     "sinhala_spelling",
+    "sinhala_unjoined",
     "contact_mismatch",
     "watermark",
     "text_too_small",
@@ -307,6 +308,9 @@ def latin_only(text: Any) -> str:
 
 _SINHALA_RE = re.compile(r"[\u0D80-\u0DFF]")
 _ZWJ_ZWNJ_RE = re.compile(r"[\u200C\u200D]")
+# The joiner after a hal kirima and before a consonant is PART OF THE SPELLING: it is
+# what makes the joined letters of "prashna" or "avashyatha". Only the others are noise.
+_STRAY_JOINER_RE = re.compile(r"\u200C|(?<!\u0DCA)\u200D|\u200D(?![\u0D9A-\u0DC6])")
 _NON_LATIN_RUN_RE = re.compile(r"[^\x00-\x7F\u00C0-\u024F\u1E00-\u1EFF]+")
 
 
@@ -315,9 +319,19 @@ def has_sinhala(text: Any) -> bool:
 
 
 def normalise_sinhala(text: Any) -> str:
+    """Clean Sinhala text that is still spelled correctly (joined letters stay joined)."""
     cleaned = unicodedata.normalize("NFC", str(text or ""))
-    cleaned = _ZWJ_ZWNJ_RE.sub("", cleaned)
+    cleaned = _STRAY_JOINER_RE.sub("", cleaned)
     return " ".join(cleaned.split())
+
+
+def sinhala_match_key(text: Any) -> str:
+    """For COMPARING only: no joiners, so one line read with and without them is equal.
+
+    Never show this text or send it to a model: without its joiner a correct word is
+    a misspelled one.
+    """
+    return " ".join(_ZWJ_ZWNJ_RE.sub("", normalise_sinhala(text)).split())
 
 
 def extract_latin_tokens(text: Any) -> str:
@@ -1867,7 +1881,7 @@ def _observations(
         latin_text = extract_latin_tokens(raw_text) if is_si else raw_text
         latin_norm = normalise_for_match(latin_text)
         si_norm = normalise_sinhala(raw_text) if is_si else ""
-        track_text = si_norm.lower() if is_si else latin_norm
+        track_text = sinhala_match_key(raw_text).lower() if is_si else latin_norm
         found.append({
             "raw_text": raw_text,
             "normalised": latin_norm,
@@ -1957,7 +1971,10 @@ def build_overlays(
 
         grouped: dict[str, list[dict[str, Any]]] = {}
         for observation in candidates:
-            group_key = observation["sinhala_normalised"] if observation["has_sinhala"] else observation["raw_text"]
+            group_key = (
+                sinhala_match_key(observation["raw_text"])
+                if observation["has_sinhala"] else observation["raw_text"]
+            )
             grouped.setdefault(group_key, []).append(observation)
 
         dominant_key = max(
@@ -1988,6 +2005,7 @@ def build_overlays(
             "dominant_sinhala_normalised": dominant_observation["sinhala_normalised"],
             "has_sinhala": dominant_observation["has_sinhala"],
             "dominant_box": dominant_observation["box_2d"],
+            "dominant_ts": dominant_observation["timestamp_sec"],  # when that box was seen
             "dominant_support": dominant_support,
             "dominant_legibility_rank": best_legibility_rank,
             "unconfirmed": unconfirmed,
@@ -2246,6 +2264,7 @@ def check_text_cutoff(context: "_Context") -> list[QCIssue]:
                     "edge_fraction": edge,
                     "distance_from_edge": worst_dist,
                     "box_2d": list(worst_track["dominant_box"]),
+                    "view_ts": worst_track["dominant_ts"],
                     "corner": worst_track["corner"],
                     "corners": corners,
                 },
@@ -2398,6 +2417,7 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                             "start_sec": round(track["first_ts"], 3),
                             "end_sec": round(track["end_ts"], 3),
                             "box_2d": list(track["dominant_box"]),
+                            "view_ts": track["dominant_ts"],
                         },
                         title=issue_title,
                         category="text",
@@ -2459,6 +2479,7 @@ def check_spelling_catalog(context: "_Context") -> list[QCIssue]:
                             "start_sec": round(track["first_ts"], 3),
                             "end_sec": round(track["end_ts"], 3),
                             "box_2d": list(track["dominant_box"]),
+                            "view_ts": track["dominant_ts"],
                         },
                         title=issue_title,
                         category="text",
@@ -2492,15 +2513,80 @@ def _whatsapp_number(text: str) -> str | None:
 
 
 def normalise_website(value: Any) -> str:
-    """Lowercase host only: https://www.Cosmetics.lk/x -> cosmetics.lk."""
+    """Lowercase host only: https://www.Cosmetics.lk/x -> cosmetics.lk.
+
+    A caption that is still fading in can be read as "w." or "ww."; that is a
+    half-read "www.", never a different website.
+    """
     text = str(value or "").strip().lower()
     text = re.sub(r"^https?://", "", text)
-    text = re.sub(r"^www\.", "", text)
+    text = re.sub(r"^w{1,3}\.", "", text)
     return text.split("/")[0].split("?")[0]
 
 
+# A host that is only the end of an approved one ("plementvault.lk") is a cut-off
+# reading of it when at least this share of the approved host is visible.
+PARTIAL_HOST_MIN_FRACTION = 0.6
+
+
+def _is_partial_reading(site: str, allowed_sites: set[str]) -> bool:
+    """True when ``site`` is an approved host whose first letters were not readable."""
+    return any(
+        site != allowed
+        and allowed.endswith(site)
+        and len(site) >= PARTIAL_HOST_MIN_FRACTION * len(allowed)
+        for allowed in allowed_sites
+    )
+
+
+def _contact_hits(
+    reading: str,
+    allowed_phones: set[str],
+    allowed_sites: set[str],
+    *,
+    is_scene: bool,
+) -> list[tuple[str, str, str]]:
+    """The unapproved contacts of one reading: [(kind, shown, compared)]."""
+    hits: list[tuple[str, str, str]] = []
+    spans: list[tuple[int, int]] = []
+    for match in URL_PATTERN.finditer(reading):
+        url = match.group(0)
+        spans.append(match.span())
+        number = _whatsapp_number(url)
+        if number is not None:
+            if is_scene and not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
+                continue
+            if allowed_phones and number not in allowed_phones:
+                hits.append(("phone", url, number))
+            continue
+        site = normalise_website(url)
+        if is_scene and not _is_cosmetics_lk_style_url(site):
+            continue
+        if not allowed_sites or site in allowed_sites or _is_partial_reading(site, allowed_sites):
+            continue
+        hits.append(("website", url, site))
+    for match in PHONE_PATTERN.finditer(reading):
+        if any(start <= match.start() < end for start, end in spans):
+            continue  # already compared as a URL / WhatsApp number
+        shown = match.group(0).strip()
+        phone = normalise_phone(shown)
+        if is_scene:
+            if not _is_sri_lankan_phone(shown, phone):
+                continue
+        elif not 9 <= len(phone) <= 12:
+            continue
+        if allowed_phones and phone not in allowed_phones:
+            hits.append(("phone", shown, phone))
+    return hits
+
+
 def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
-    """Phone numbers and URLs that are not in allowed_contacts."""
+    """Phone numbers and URLs that are not in allowed_contacts, one issue per contact.
+
+    The OCR can return one caption in several shapes (the website alone, then the
+    whole line), which makes several tracks. They are the same problem, so every
+    sighting of one contact is merged into a single issue with its time ranges.
+    """
     entry = context.entry("contact_mismatch")
     contacts = _allowed_contacts(context)
     allowed_phones = {
@@ -2514,114 +2600,82 @@ def check_contact_mismatch(context: "_Context") -> list[QCIssue]:
     if not allowed_phones and not allowed_sites:
         raise CheckUnavailable("allowed contacts are empty")
     _require_ocr(context)
-    issues: list[QCIssue] = []
-    for track in context.overlays("texts"):
-        if not track["persistent"]:
-            continue
-        reading = track.get("dominant_latin_text", track["dominant"])
-        if not reading:
-            continue
-        spans: list[tuple[int, int]] = []
-        for match in URL_PATTERN.finditer(reading):
-            url = match.group(0)
-            spans.append(match.span())
-            number = _whatsapp_number(url)
-            if number is not None:
-                if not allowed_phones or number in allowed_phones:
-                    continue
-                kind, shown, compared = "phone", url, number
-            else:
-                site = normalise_website(url)
-                if not allowed_sites or site in allowed_sites:
-                    continue
-                kind, shown, compared = "website", url, site
-            issues.append(_contact_issue(entry, track, kind, shown, compared))
-        for match in PHONE_PATTERN.finditer(reading):
-            if any(start <= match.start() < end for start, end in spans):
-                continue  # already compared as a URL / WhatsApp number
-            phone = normalise_phone(match.group(0))
-            if not 9 <= len(phone) <= 12 or not allowed_phones or phone in allowed_phones:
+
+    def collect(tracks: list[dict[str, Any]], *, is_scene: bool) -> dict[tuple[str, str], list]:
+        grouped: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = {}
+        for track in tracks:
+            reading = track.get("dominant_latin_text", track["dominant"])
+            if not reading:
                 continue
-            issues.append(_contact_issue(entry, track, "phone", match.group(0).strip(), phone))
+            for kind, shown, compared in _contact_hits(
+                reading, allowed_phones, allowed_sites, is_scene=is_scene,
+            ):
+                grouped.setdefault((kind, compared), []).append((shown, track))
+        return grouped
+
+    overlay = collect(
+        [track for track in context.overlays("texts") if track["persistent"]], is_scene=False,
+    )
+    issues = [
+        _contact_issue(entry, sightings, kind, compared)
+        for (kind, compared), sightings in overlay.items()
+    ]
 
     scene_cfg = context.scene_text_config()
     scene_cap = int(_number(scene_cfg, "max_findings", SCENE_MAX_FINDINGS_DEFAULT))
-    for track in context.scene_tracks():
+    scene = collect(
+        [track for track in context.scene_tracks() if _scene_track_qualifies(track, scene_cfg)],
+        is_scene=True,
+    )
+    for (kind, compared), sightings in scene.items():
         if context.scene_findings_emitted >= scene_cap:
             break
-        if not _scene_track_qualifies(track, scene_cfg):
-            continue
-        reading = track.get("dominant_latin_text", track["dominant"])
-        if not reading:
-            continue
-        spans = []
-        for match in URL_PATTERN.finditer(reading):
-            if context.scene_findings_emitted >= scene_cap:
-                break
-            url = match.group(0)
-            spans.append(match.span())
-            number = _whatsapp_number(url)
-            if number is not None:
-                if not _is_sri_lankan_phone(url.split("/")[-1].split("=")[-1], number):
-                    continue
-                if not allowed_phones or number in allowed_phones:
-                    continue
-                context.scene_findings_emitted += 1
-                issues.append(_contact_issue(entry, track, "phone", url, number, is_scene=True))
-            else:
-                site = normalise_website(url)
-                if not _is_cosmetics_lk_style_url(site):
-                    continue
-                if not allowed_sites or site in allowed_sites:
-                    continue
-                context.scene_findings_emitted += 1
-                issues.append(_contact_issue(entry, track, "website", url, site, is_scene=True))
-        for match in PHONE_PATTERN.finditer(reading):
-            if context.scene_findings_emitted >= scene_cap:
-                break
-            if any(start <= match.start() < end for start, end in spans):
-                continue
-            shown = match.group(0).strip()
-            phone = normalise_phone(shown)
-            if not _is_sri_lankan_phone(shown, phone):
-                continue
-            if not allowed_phones or phone in allowed_phones:
-                continue
-            context.scene_findings_emitted += 1
-            issues.append(_contact_issue(entry, track, "phone", shown, phone, is_scene=True))
+        if (kind, compared) in overlay:
+            continue  # the same contact is already reported from the captions
+        context.scene_findings_emitted += 1
+        issues.append(_contact_issue(entry, sightings, kind, compared, is_scene=True))
     return issues
 
 
 def _contact_issue(
     entry: dict[str, Any],
-    track: dict[str, Any],
+    sightings: list[tuple[str, dict[str, Any]]],
     kind: str,
-    shown: str,
     compared: str,
     *,
     is_scene: bool = False,
 ) -> QCIssue:
-    """One contact_mismatch issue (kept separate so both paths read the same)."""
+    """One contact_mismatch issue covering every sighting of one contact."""
+    ranges = _merge_time_ranges([(t["first_ts"], t["end_ts"]) for _shown, t in sightings])
+    # The fullest reading: "www.x.lk" rather than a half-faded "w.x.lk".
+    shown, track = max(
+        sightings, key=lambda item: (len(item[0]), int(item[1].get("dominant_support") or 0)),
+    )
+    if kind == "website" and re.match(r"w{1,2}\.", shown, re.IGNORECASE):
+        shown = compared  # never quote a half-faded "ww."
+    when = ", ".join(_seconds(start) for start, _end in ranges)
     prefix = "In-footage text " if is_scene else ""
     if kind == "phone":
         issue_entry = {**entry, "severity": "recommended"}
         description = (
             f'{prefix}Phone number not in the approved list - confirm it is an official number '
-            f'(phone "{shown}" at {_seconds(track["first_ts"])}).'
+            f'(phone "{shown}" at {when}).'
         )
     else:
         issue_entry = {**entry, "severity": "recommended"} if is_scene else entry
-        description = (
-            f'{prefix}The {kind} "{shown}" at {_seconds(track["first_ts"])} is not an approved website.'
-        )
+        description = f'{prefix}The {kind} "{shown}" at {when} is not an approved website.'
     values = {
         "raw_text": track["dominant"],
         "kind": kind,
         "value": compared,
         "shown": shown,
-        "start_sec": round(track["first_ts"], 3),
-        "end_sec": round(track["end_ts"], 3),
+        "start_sec": ranges[0][0],
+        "end_sec": ranges[-1][1],
+        "ranges": [{"start_sec": start, "end_sec": end} for start, end in ranges],
         "box_2d": list(track["dominant_box"]),
+        "view_ts": track["dominant_ts"],
+        "box_start_sec": round(track["first_ts"], 3),
+        "box_end_sec": round(track["end_ts"], 3),
     }
     if is_scene:
         values["text_kind"] = "scene"
@@ -2630,8 +2684,8 @@ def _contact_issue(
         description,
         values,
         category="text",
-        timestamp_start=round(track["first_ts"], 3),
-        timestamp_end=round(track["end_ts"], 3),
+        timestamp_start=ranges[0][0],
+        timestamp_end=ranges[-1][1],
     )
 
 
@@ -2726,6 +2780,7 @@ def check_watermark(context: "_Context") -> list[QCIssue]:
                 "end_sec": round(last_end, 3),
                 "raw_text": most_common_raw,
                 "box_2d": list(longest_track["dominant_box"]),
+                "view_ts": longest_track["dominant_ts"],
                 "sources": used_sources,
             },
             category="text",
@@ -2773,16 +2828,15 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
             continue
         first_ts = _to_float(item.get("first_ts"))
         end_ts = _to_float(item.get("end_ts"))
-        if correction:
-            desc = (
-                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
-                f'"{suspected}" (likely "{correction}") [AI-checked].'
-            )
-        else:
-            desc = (
-                f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
-                f'"{suspected}" [AI-checked].'
-            )
+        # double_checked is absent when no second look was made (older reports, tests).
+        label = "AI-checked"
+        if item.get("double_checked") is False:
+            label = "AI-checked, not double-checked on the picture"
+        likely = f' (likely "{correction}")' if correction else ""
+        desc = (
+            f'Text "{line}" at {_seconds(first_ts)} may be misspelled: '
+            f'"{suspected}"{likely} [{label}].'
+        )
         issues.append(_candidate(
             "sinhala_spelling",
             {**entry, "severity": "recommended"},
@@ -2799,6 +2853,8 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
                 "start_sec": round(first_ts, 3) if first_ts is not None else None,
                 "end_sec": round(end_ts, 3) if end_ts is not None else None,
                 "box_2d": list(item.get("box_2d") or []),
+                "view_ts": _to_float(item.get("view_ts")),
+                "double_checked": item.get("double_checked"),
             },
             title=str(entry.get("title") or "Possible Sinhala spelling issue"),
             category="text",
@@ -2807,6 +2863,50 @@ def check_sinhala_spelling(context: "_Context") -> list[QCIssue]:
             allow_non_latin=True,
         ))
     return issues
+
+
+def check_sinhala_unjoined(context: "_Context") -> list[QCIssue]:
+    """Sinhala letters that must be joined but are drawn apart: ONE issue per video.
+
+    It is one export or font problem, so every caption it was seen in goes on one card.
+    The fact comes from the zoomed second look (preprocessor/caption_recheck.py).
+    """
+    entry = context.entry("sinhala_unjoined")
+    payload = context.artifacts.get("sinhala_proofread")
+    unjoined = payload.get("unjoined") if isinstance(payload, dict) else None
+    if not isinstance(unjoined, dict):
+        return []  # no caption with such letters
+    if unjoined.get("status") != "measured":
+        raise CheckUnavailable(str(unjoined.get("reason") or "the captions were not re-read"))
+    captions = [row for row in unjoined.get("captions") or [] if isinstance(row, dict)]
+    if not captions:
+        return []
+    words = list(dict.fromkeys(word for row in captions for word in row.get("words") or []))
+    ranges = _merge_time_ranges([(row["first_ts"], row["end_ts"]) for row in captions])
+    when = ", ".join(_seconds(start) for start, _end in ranges)
+    quoted = ", ".join(f'"{word}"' for word in words[:5])
+    return [_candidate(
+        "sinhala_unjoined",
+        {**entry, "severity": "recommended"},
+        f"Letters that should be joined are drawn apart in {quoted} at {when}. "
+        "Use a Sinhala font or text tool that joins them [AI-checked].",
+        {
+            "words": words,
+            "captions": [str(row.get("line") or "") for row in captions],
+            "captions_checked": unjoined.get("captions_checked"),
+            "ai_checked": True,
+            "source_label": "AI-checked",
+            "start_sec": ranges[0][0],
+            "end_sec": ranges[-1][1],
+            "ranges": [{"start_sec": start, "end_sec": end} for start, end in ranges],
+            "box_2d": list(captions[0].get("box_2d") or []),
+            "view_ts": _to_float(captions[0].get("view_ts")),
+        },
+        category="text",
+        timestamp_start=ranges[0][0],
+        timestamp_end=ranges[-1][1],
+        allow_non_latin=True,
+    )]
 
 
 def check_text_too_small(context: "_Context") -> list[QCIssue]:
@@ -2832,6 +2932,7 @@ CHECK_FUNCTIONS.update({
     "text_cutoff": check_text_cutoff,
     "spelling_catalog": check_spelling_catalog,
     "sinhala_spelling": check_sinhala_spelling,
+    "sinhala_unjoined": check_sinhala_unjoined,
     "contact_mismatch": check_contact_mismatch,
     "watermark": check_watermark,
     "text_too_small": check_text_too_small,

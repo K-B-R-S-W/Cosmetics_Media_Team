@@ -53,9 +53,11 @@ function PresenterRepeatItem({ p }) {
                   color: "#fcd34d",
                 }}
               >
-                Seen in {p.recentCount} of your last {p.recentWindow} videos
+                {p.recentWindow === 1
+                  ? "Also in your previous video"
+                  : `In ${p.recentCount} of your previous ${p.recentWindow} videos`}
               </span>
-              {p.inARow > 0 && (
+              {p.inARow > 0 && p.recentWindow > 1 && (
                 <span
                   data-testid="presenter-streak-chip"
                   style={{
@@ -68,7 +70,7 @@ function PresenterRepeatItem({ p }) {
                     color: "#fca5a5",
                   }}
                 >
-                  {p.inARow} in a row
+                  {p.inARow === 1 ? "Including the previous video" : `Previous ${p.inARow} videos in a row`}
                 </span>
               )}
             </div>

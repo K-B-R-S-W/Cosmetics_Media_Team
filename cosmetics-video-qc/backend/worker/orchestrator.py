@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -59,7 +59,9 @@ from prediction.scorer import PerformancePredictor, percentile
 from prediction.timing import get_timing_fit
 from preprocessor.audio_loudness import analyze_loudness
 from preprocessor.voice_music import measure_voice_music
+from preprocessor.caption_recheck import limit_note, recheck_captions
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
+from preprocessor.issue_images import attach_issue_images
 from preprocessor.issue_gate import (
     approved_issues,
     assemble_issues,
@@ -82,6 +84,7 @@ from preprocessor.transcribe import AUDIO_UNSUPPORTED_MESSAGE, TranscriptionUnav
 from preprocessor.video_quality import measure_quality
 from worker.cost_router import CostRouter
 from worker.job_claim import JobCancelled
+from worker.runtime_config import RuntimeConfig
 from worker.stage_runner import StageRunner
 
 logger = logging.getLogger("worker.orchestrator")
@@ -147,6 +150,8 @@ class JobContext:
     # W8: optional QC checks this job opted into, stored on the job row at submit.
     # None means "no per-job selection", so every check keeps its global setting.
     optional_checks: list[str] | None = None
+    # When this job started (time.perf_counter), to know how much of its limit is left.
+    started_perf: float = field(default_factory=time.perf_counter)
 
     def report_progress(self, stage: str, pct: int) -> None:
         if self.claim_manager and self.job_id:
@@ -300,13 +305,22 @@ PIPELINE_TO_USAGE_STAGE: dict[str, tuple[str, ...]] = {
     "vision_events": ("events",),
     "speech_music": ("transcribe",),
     "intelligence": ("narrative", "intelligence"),
-    "ocr": ("ocr", "sinhala_proofread"),
+    "ocr": ("ocr", "sinhala_proofread", "caption_recheck"),
     # RUN 6: each AI finder records its own ledger stage, so Run details names
     # that finder's model instead of attributing it to the vision stage.
     "visual_review": ("visual_review",),
     "brand_review": ("brand_review",),
     "audio_review": ("audio_review",),
 }
+
+
+def _job_seconds_left(job_started: float) -> float | None:
+    """Seconds before the worker's hard job limit; None when it is not configured well."""
+    try:
+        limit = RuntimeConfig.from_env().job_hard_timeout_sec
+    except RuntimeError:
+        return None
+    return limit - (time.perf_counter() - job_started)
 
 
 class _StageAudit:
@@ -1245,14 +1259,27 @@ class AnalysisOrchestrator:
                 }]}
             for warning in ocr_result.get("warnings") or []:
                 job_artifacts.setdefault("warnings", []).append(warning)
-            si_proof = ocr_result.get("sinhala_proofread")
-            if isinstance(si_proof, dict):
-                job_artifacts["sinhala_proofread"] = si_proof
-                if isinstance(si_proof.get("warning"), dict):
-                    job_artifacts.setdefault("warnings", []).append(si_proof["warning"])
             ocr_seconds = float(getattr(ocr_task, "seconds", 0.0) or 0.0)
             ocr_status = str(ocr_result.get("status") or "")
             audit.start("ocr")
+            si_proof = ocr_result.get("sinhala_proofread")
+            if isinstance(si_proof, dict):
+                recheck_started = time.perf_counter()
+                si_proof = recheck_captions(
+                    ctx.video_path,
+                    ocr_result,
+                    si_proof,
+                    str((job_artifacts.get("audio") or {}).get("transcript") or ""),
+                    remaining_sec=_job_seconds_left(ctx.started_perf),
+                )
+                ocr_seconds += time.perf_counter() - recheck_started
+                ocr_result["sinhala_proofread"] = si_proof
+                job_artifacts["sinhala_proofread"] = si_proof
+                for extra in (
+                    si_proof.get("warning"), *(si_proof.get("notes") or []), limit_note(si_proof),
+                ):
+                    if isinstance(extra, dict):
+                        job_artifacts.setdefault("warnings", []).append(extra)
             audit.finish(
                 "ocr",
                 ocr_seconds,
@@ -1836,6 +1863,9 @@ class AnalysisOrchestrator:
         artifacts["optional_checks"] = snapshot
         gate = assemble_issues(result.get("candidates") or [], config=qc_config, stage="qc_checks")
         approved = gate["issues"]
+        artifacts["issue_images"] = attach_issue_images(
+            ctx.video_path, approved, remaining_sec=_job_seconds_left(ctx.started_perf),
+        )
         logger.info(
             "Job %s: qc_checks candidates=%d approved=%d dropped=%d checks=%s",
             ctx.job_id,
