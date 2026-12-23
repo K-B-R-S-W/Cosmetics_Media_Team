@@ -75,6 +75,8 @@ def test_the_allowlist_does_not_hide_an_unreviewed_addition():
     # added here deliberately, with a justification, not slip in unnoticed.
     expected = {
         "migration_074_product_intel_offer_status.sql",
+        # Drops the obsolete index migration_061 already replaced.
+        "migration_076_drop_old_prediction_index.sql",
         "migration_003_product_category_columns.sql",
         "migration_004_what_if_support.sql",
         "migration_005_prediction_feedback_and_calibration.sql",

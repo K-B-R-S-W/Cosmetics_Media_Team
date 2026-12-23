@@ -173,6 +173,16 @@ REVIEWED: tuple[ReviewedMigration, ...] = (
             "wider list cannot reject an existing row; no row is rewritten; idempotent on rerun."
         ),
     ),
+    ReviewedMigration(
+        name="migration_076_drop_old_prediction_index.sql",
+        checksum="5352499b548b4c446914e447170cccee99eaa617bf6cab11c77692e5e1bf7b34",
+        reason="DROP",
+        why_safe=(
+            "drops only the obsolete unique index uq_prediction_runs_automated_job_id that migration_061 "
+            "already replaced with the (job_id, platform) one; no row is touched; "
+            "a no-op where the old index is gone; idempotent on rerun."
+        ),
+    ),
 )
 
 # 013 never existed. The number is reserved so a future file cannot silently take
