@@ -9,6 +9,8 @@ Facebook or invert the audio comparison.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from agents.rules_compat import (
@@ -41,16 +43,17 @@ LIVE_APP_RULES = {
 
 
 def test_core_map_matches_the_owner_approved_values():
-    assert DURATION_LIMITS_SEC["tiktok"] == 60
-    assert DURATION_LIMITS_SEC["instagram"] == 90
-    assert DURATION_LIMITS_SEC["youtube"] == 60
-    assert DURATION_LIMITS_SEC["facebook"] == 90
+    assert DURATION_LIMITS_SEC["tiktok"] == 180
+    assert set(DURATION_LIMITS_SEC.values()) == {180}
+    # The Settings page falls back to the same number.
+    source = (Path(__file__).resolve().parents[2] / "frontend/src/lib/durationLimit.js").read_text(encoding="utf-8")
+    assert "DEFAULT_DURATION_LIMIT_SEC = 180;" in source
 
 
 def test_facebook_is_supplied_when_the_stored_row_omits_it():
-    # The live row has no facebook key at all; the reader must still know 90 s.
+    # The live row has no facebook key at all; the reader must still know the limit.
     assert "facebook" not in LIVE_APP_RULES["platform_thresholds"]
-    assert duration_limit_sec(LIVE_APP_RULES, "facebook") == 90
+    assert duration_limit_sec(LIVE_APP_RULES, "facebook") == 180
 
 
 def test_stored_integer_wins_over_the_core_map():
@@ -61,6 +64,13 @@ def test_stored_integer_wins_over_the_core_map():
 def test_free_text_flat_values_are_parsed_when_no_integer_is_stored():
     rules = {"platforms": {"tiktokMaxDuration": "45s max"}}
     assert duration_limit_sec(rules, "tiktok") == 45
+
+
+@pytest.mark.parametrize("text, seconds", [
+    ("180s max", 180), ("180", 180), ("90 seconds", 90), ("3 min", 180), ("3m", 180), ("1.5 minutes", 90), ("3:00", 180),
+])
+def test_minutes_are_never_read_as_seconds(text, seconds):
+    assert duration_limit_sec({"platforms": {"facebookMaxDuration": text}}, "facebook") == seconds
 
 
 def test_aliases_resolve_to_the_same_limit():
@@ -76,7 +86,7 @@ def test_unknown_platform_returns_none_rather_than_inventing_a_limit():
 
 def test_duration_limits_map_for_the_requested_platforms():
     resolved = duration_limits(LIVE_APP_RULES, ["tiktok", "facebook"])
-    assert resolved == {"tiktok": 60, "facebook": 90}
+    assert resolved == {"tiktok": 60, "facebook": 180}
 
 
 @pytest.mark.parametrize(
@@ -131,7 +141,5 @@ def test_duplicate_blocks_fall_back_to_camel_case():
 def test_repository_rules_json_is_readable_and_complete():
     rules = load_compat_rules()
     assert rules, "backend/rules.json must be readable"
-    for platform in ("tiktok", "instagram", "youtube"):
-        assert duration_limit_sec(rules, platform) in (60, 90)
-    # facebook is absent from the file; the core map must still answer.
-    assert duration_limit_sec(rules, "facebook") == 90
+    for platform in ("tiktok", "instagram", "youtube", "facebook"):
+        assert duration_limit_sec(rules, platform) == 180

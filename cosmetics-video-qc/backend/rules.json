@@ -40,19 +40,24 @@
     "min_scene_changes": 2,
     "target_lufs": "-14.0 LUFS",
     "voice_music_headroom": "+6.0 dB",
-    "tiktok_max_duration": "60s max",
-    "reels_max_duration": "90s max",
-    "shorts_max_duration": "60s max",
+    "tiktok_max_duration": "180s max",
+    "reels_max_duration": "180s max",
+    "shorts_max_duration": "180s max",
+    "facebook_max_duration": "180s max",
     "tiktok": {
-      "max_duration_sec": 60,
+      "max_duration_sec": 180,
       "hook_window_sec": 3
     },
     "instagram": {
-      "max_duration_sec": 90,
+      "max_duration_sec": 180,
       "hook_window_sec": 3
     },
     "youtube": {
-      "max_duration_sec": 60,
+      "max_duration_sec": 180,
+      "hook_window_sec": 3
+    },
+    "facebook": {
+      "max_duration_sec": 180,
       "hook_window_sec": 3
     }
   },
@@ -65,9 +70,10 @@
     "targetLufs": "-14.0 LUFS",
     "hookWindowSec": 3,
     "minSceneChanges": 2,
-    "reelsMaxDuration": "90s max",
-    "shortsMaxDuration": "60s max",
-    "tiktokMaxDuration": "60s max",
+    "reelsMaxDuration": "180s max",
+    "shortsMaxDuration": "180s max",
+    "tiktokMaxDuration": "180s max",
+    "facebookMaxDuration": "180s max",
     "voiceMusicHeadroom": "+6.0 dB"
   },
   "cost": {

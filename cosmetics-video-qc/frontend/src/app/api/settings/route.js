@@ -5,6 +5,7 @@ import path from "path";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { internalError } from "@/lib/apiError";
 import { accessFromRequest, can } from "@/lib/access";
+import { DEFAULT_DURATION_LIMIT_SEC, DEFAULT_DURATION_LIMIT_TEXT, limitSeconds } from "@/lib/durationLimit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,7 +21,7 @@ const SECTION_KEYS = Object.freeze({
   brand: ["prohibitedClaims", "mandatoryCta", "transformationDisclaimer"],
   platforms: [
     "hookWindowSec", "minSceneChanges", "targetLufs", "voiceMusicHeadroom",
-    "tiktokMaxDuration", "reelsMaxDuration", "shortsMaxDuration",
+    "tiktokMaxDuration", "reelsMaxDuration", "shortsMaxDuration", "facebookMaxDuration",
   ],
   cost: ["dailySpendCap", "monthlyBudgetCeiling", "primaryVisionModel", "transcriptionProvider", "fallbackPolicy"],
 });
@@ -233,9 +234,10 @@ export async function GET(request) {
       minSceneChanges: rules.platform_thresholds?.min_scene_changes ?? 2,
       targetLufs: rules.platform_thresholds?.target_lufs || "-14.0 LUFS",
       voiceMusicHeadroom: rules.platform_thresholds?.voice_music_headroom || "+6.0 dB",
-      tiktokMaxDuration: rules.platform_thresholds?.tiktok_max_duration || "60s max",
-      reelsMaxDuration: rules.platform_thresholds?.reels_max_duration || "90s max",
-      shortsMaxDuration: rules.platform_thresholds?.shorts_max_duration || "60s max",
+      tiktokMaxDuration: rules.platform_thresholds?.tiktok_max_duration || DEFAULT_DURATION_LIMIT_TEXT,
+      reelsMaxDuration: rules.platform_thresholds?.reels_max_duration || DEFAULT_DURATION_LIMIT_TEXT,
+      shortsMaxDuration: rules.platform_thresholds?.shorts_max_duration || DEFAULT_DURATION_LIMIT_TEXT,
+      facebookMaxDuration: rules.platform_thresholds?.facebook_max_duration || DEFAULT_DURATION_LIMIT_TEXT,
     };
 
     const savedCost = rules.cost || {};
@@ -342,9 +344,10 @@ export async function POST(request) {
     if (sections.platforms !== undefined) {
       const platformRules = fullRulesObject.platforms || {};
       const hookWindow = parseFloat(platformRules.hookWindowSec) || 3.0;
-      const tiktokSec = parseInt(platformRules.tiktokMaxDuration, 10) || 60;
-      const reelsSec = parseInt(platformRules.reelsMaxDuration, 10) || 90;
-      const shortsSec = parseInt(platformRules.shortsMaxDuration, 10) || 60;
+      const tiktokSec = limitSeconds(platformRules.tiktokMaxDuration) || DEFAULT_DURATION_LIMIT_SEC;
+      const reelsSec = limitSeconds(platformRules.reelsMaxDuration) || DEFAULT_DURATION_LIMIT_SEC;
+      const shortsSec = limitSeconds(platformRules.shortsMaxDuration) || DEFAULT_DURATION_LIMIT_SEC;
+      const facebookSec = limitSeconds(platformRules.facebookMaxDuration) || DEFAULT_DURATION_LIMIT_SEC;
 
       fullRulesObject.platform_thresholds = {
         hook_window_sec: hookWindow,
@@ -354,9 +357,11 @@ export async function POST(request) {
         tiktok_max_duration: platformRules.tiktokMaxDuration,
         reels_max_duration: platformRules.reelsMaxDuration,
         shorts_max_duration: platformRules.shortsMaxDuration,
+        facebook_max_duration: platformRules.facebookMaxDuration,
         tiktok: { max_duration_sec: tiktokSec, hook_window_sec: hookWindow },
         instagram: { max_duration_sec: reelsSec, hook_window_sec: hookWindow },
         youtube: { max_duration_sec: shortsSec, hook_window_sec: hookWindow },
+        facebook: { max_duration_sec: facebookSec, hook_window_sec: hookWindow },
       };
     }
 

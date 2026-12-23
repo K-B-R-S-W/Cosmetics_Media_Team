@@ -26,6 +26,7 @@ import { displayReportFilename } from "@/lib/reportFilename";
 import { loginRedirectPath } from "@/lib/sessionFetch";
 import { useAccess } from "../components/AccessContext";
 import { can } from "@/lib/access";
+import { DEFAULT_DURATION_LIMIT_TEXT } from "@/lib/durationLimit";
 
 // P4.1 STEP 2: which platform a competitor row link field belongs to.
 const LINK_FIELD_PLATFORMS = {
@@ -113,9 +114,10 @@ export const DEFAULT_SETTINGS = {
     minSceneChanges: 2,
     targetLufs: "-14.0 LUFS",
     voiceMusicHeadroom: "+6.0 dB",
-    tiktokMaxDuration: "60s max",
-    reelsMaxDuration: "90s max",
-    shortsMaxDuration: "60s max",
+    tiktokMaxDuration: DEFAULT_DURATION_LIMIT_TEXT,
+    reelsMaxDuration: DEFAULT_DURATION_LIMIT_TEXT,
+    shortsMaxDuration: DEFAULT_DURATION_LIMIT_TEXT,
+    facebookMaxDuration: DEFAULT_DURATION_LIMIT_TEXT,
   },
   cost: {
     dailySpendCap: 20.0,
@@ -1151,7 +1153,8 @@ export default function SettingsPage() {
                 </div>
 
                 <div style={{ padding: "16px", borderRadius: "10px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)", gridColumn: "1 / -1" }}>
-                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "12px", color: "#fff" }}>Maximum Recommended Reel Duration</div>
+                  <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "4px", color: "#fff" }}>Maximum Recommended Reel Duration</div>
+                  <p style={{ fontSize: "11px", color: "var(--text-muted)", margin: "0 0 12px" }}>Seconds or minutes, for example 180 or 3 min.</p>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: "12px" }}>
                     <div>
                       <label htmlFor="settings-platform-tiktok-duration" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
@@ -1202,6 +1205,26 @@ export default function SettingsPage() {
                         type="text"
                         value={settingsData.platforms.shortsMaxDuration}
                         onChange={(e) => updateSetting("platforms", "shortsMaxDuration", e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "8px 12px",
+                          borderRadius: "6px",
+                          background: "rgba(0,0,0,0.3)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "#fff",
+                          fontSize: "13px",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="settings-platform-facebook-duration" style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "var(--text-muted)", marginBottom: "4px" }}>
+                        Facebook Reels
+                      </label>
+                      <input
+                        id="settings-platform-facebook-duration"
+                        type="text"
+                        value={settingsData.platforms.facebookMaxDuration}
+                        onChange={(e) => updateSetting("platforms", "facebookMaxDuration", e.target.value)}
                         style={{
                           width: "100%",
                           padding: "8px 12px",

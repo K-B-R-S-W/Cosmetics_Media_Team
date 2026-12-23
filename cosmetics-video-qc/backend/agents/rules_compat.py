@@ -26,15 +26,17 @@ _cached_mtime: float | None = None
 # Owner-approved platform duration limits, in seconds.
 #
 # These are CORE limits, not defaults: they are used whenever a stored rules row
-# omits a platform (the live row has no ``facebook`` key at all). They are
+# omits a platform (rows saved before 2026-12-23 have no ``facebook`` key). They are a
+# reach target (Instagram and YouTube treat longer videos differently), not the most a
+# platform accepts. Mirrored in frontend/src/lib/durationLimit.js. They are
 # deliberately integers, so nothing depends on parsing "60s max".
 DURATION_LIMITS_SEC: dict[str, int] = {
-    "tiktok": 60,
-    "instagram": 90,
-    "instagram_reels": 90,
-    "shorts": 60,
-    "youtube": 60,
-    "facebook": 90,
+    "tiktok": 180,
+    "instagram": 180,
+    "instagram_reels": 180,
+    "shorts": 180,
+    "youtube": 180,
+    "facebook": 180,
 }
 
 # Aliases the worker and predictor already use for the same physical format.
@@ -151,11 +153,18 @@ def duration_limit_sec(rules: dict[str, Any] | None, platform: str) -> int | Non
 
 
 def _seconds_from_text(value: Any) -> float | None:
-    """Parse "60s max", "90 seconds", "60" and 60 into seconds."""
+    """Parse "60s max", "90 seconds", "60", 60, "3 min" and "3:00" into seconds."""
     number = _as_float(value)
     if number is not None:
         return number
-    match = re.search(r"-?\d+(?:\.\d+)?", str(value or ""))
+    text = str(value or "").strip().lower()
+    clock = re.match(r"(\d+):([0-5]\d)(?!\d)", text)
+    if clock:
+        return float(int(clock.group(1)) * 60 + int(clock.group(2)))
+    minutes = re.match(r"(\d+(?:\.\d+)?)\s*(?:m|mins?|minutes?)(?![a-z])", text)
+    if minutes:
+        return float(minutes.group(1)) * 60
+    match = re.search(r"-?\d+(?:\.\d+)?", text)
     return float(match.group(0)) if match else None
 
 
@@ -163,7 +172,7 @@ def duration_limits(rules: dict[str, Any] | None, platforms: list[str] | None) -
     """A resolved ``{platform: seconds}`` map for the platforms asked for.
 
     With no ``platforms`` the full core map is returned. An alias resolves to the
-    canonical key, so ``instagram_reels`` yields the same 90 s as ``instagram``
+    canonical key, so ``instagram_reels`` yields the same limit as ``instagram``
     and never a missing entry.
     """
     wanted = [canonical_platform(p) for p in (platforms or DURATION_LIMITS_SEC)]

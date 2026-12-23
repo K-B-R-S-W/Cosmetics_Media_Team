@@ -283,7 +283,7 @@ test("Analyzer Stage 5: History scroll, optional checks, What-If clarity, timeli
   await expect(page.getByTestId("overall-verdict")).toBeVisible();
 
   await expect(page.getByTestId("optional-checks-hint")).toHaveCount(0);
-  await expect(page.getByTestId("optional-check-hint-duration_limit")).toContainText("YouTube Shorts (60s)");
+  await expect(page.getByTestId("optional-check-hint-duration_limit")).toContainText("limits saved in Settings");
 
   const historyScroll = page.getByTestId("history-scroll");
   await expect(historyScroll.getByTestId("history-load-more")).toBeVisible();

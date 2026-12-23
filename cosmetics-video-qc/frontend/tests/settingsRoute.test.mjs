@@ -218,6 +218,18 @@ test("R2-8 unknown keys are dropped, and a full valid POST round-trips", async (
   assert.equal(saved.platforms.injected, undefined);
 });
 
+test("the length limits are saved in seconds for all four platforms", async () => {
+  resetRules();
+  supabaseError = null;
+  installPostgrest();
+  const response = await settingsRequest({ platforms: {
+    tiktokMaxDuration: "3 min", reelsMaxDuration: "180", shortsMaxDuration: "", facebookMaxDuration: "90s max",
+  } });
+  assert.equal(response.status, 200);
+  const saved = savedRules().platform_thresholds;
+  assert.deepEqual(["tiktok", "instagram", "youtube", "facebook"].map((name) => saved[name].max_duration_sec), [180, 180, 180, 90]);
+});
+
 test("R2-8 section strings are bounded and reject control characters", async () => {
   supabaseError = null;
   installPostgrest();

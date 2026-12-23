@@ -288,10 +288,10 @@ test("WhatIfSimulator hides planner tab in report mode, uses Estimate strength, 
 test("Optional checks hint names all four platforms and page markup has Stage 5 timeline and Run details separation", () => {
   const dur = OPTIONAL_CHECKS.find((c) => c.id === "duration_limit");
   assert.ok(dur);
-  assert.match(dur.hint, /TikTok \(60s\)/);
-  assert.match(dur.hint, /Instagram \(90s\)/);
-  assert.match(dur.hint, /Facebook \(90s\)/);
-  assert.match(dur.hint, /YouTube Shorts \(60s\)/);
+  assert.match(dur.hint, /limits saved in Settings/);
+  assert.match(dur.hint, /TikTok, Instagram/);
+  assert.match(dur.hint, /Facebook/);
+  assert.match(dur.hint, /YouTube Shorts/);
 
   const pageSrc = read("src/app/analyzer/page.jsx");
   assert.doesNotMatch(pageSrc, /optional-checks-hint/);

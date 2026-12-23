@@ -13,7 +13,7 @@ export const OPTIONAL_CHECKS = [
   {
     id: "duration_limit",
     label: "Platform duration limit",
-    hint: "Checks TikTok (60s), Instagram (90s), Facebook (90s), and YouTube Shorts (60s).",
+    hint: "Flags videos longer than the limits saved in Settings for TikTok, Instagram, Facebook and YouTube Shorts.",
   },
 ];
 
