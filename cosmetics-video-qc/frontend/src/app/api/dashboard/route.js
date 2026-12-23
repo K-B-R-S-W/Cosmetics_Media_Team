@@ -136,15 +136,19 @@ export async function GET() {
     } catch (_) {}
 
     let calibrationMape = "--";
+    // How many different videos the forecast error is measured on. One video can have
+    // several checkpoints and platforms, so this is not the number of readings.
+    let actualsCount = 0;
     try {
       const { data: actData } = await supabase
         .from("prediction_actuals")
-        .select("actual_views, link_generation, status, prediction_runs(p50_views, link_generation, is_test)")
+        .select("actual_views, link_generation, status, prediction_runs(id, video_id, p50_views, link_generation, is_test)")
         .limit(200);
 
       if (actData && actData.length > 0) {
         let sumApe = 0;
         let count = 0;
+        const measuredVideos = new Set();
         for (const item of actData) {
           const pr = item.prediction_runs;
           if (!pr || pr.is_test) continue;
@@ -155,10 +159,12 @@ export async function GET() {
           if (actual > 0 && predicted > 0) {
             sumApe += errorPct(actual, predicted);
             count += 1;
+            measuredVideos.add(pr.video_id || pr.id);
           }
         }
         if (count > 0) {
           calibrationMape = `${(sumApe / count).toFixed(1)}%`;
+          actualsCount = measuredVideos.size;
         }
       }
     } catch (_) {}
@@ -186,6 +192,7 @@ export async function GET() {
       mustFixRate,
       avgQcScore: avgScore,
       calibrationMape,
+      actualsCount,
       linkedCount,
       checkpointCount,
       presenters,
@@ -202,6 +209,7 @@ export async function GET() {
         mustFixRate: "0.0%",
         avgQcScore: "--",
         calibrationMape: "--",
+        actualsCount: 0,
         presenters: [],
         leaderboard: { rows: [], total: 0, accounts: 0, metric: "followers" },
         asOf: null,

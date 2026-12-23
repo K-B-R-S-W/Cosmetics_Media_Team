@@ -198,6 +198,8 @@ test("all readers exclude stale link_generation, is_test, and non-on_time actual
   assert.equal(dashRes.status, 200);
   const dashBody = await dashRes.json();
   assert.equal(dashBody.calibrationMape, "10.0%");
+  // Only the on-time reading of the current link counts: not the stale, late or test one.
+  assert.equal(dashBody.actualsCount, 1);
 
   const cpRes = await getCheckpoints(new Request(`http://localhost/api/prediction/checkpoints?predictionRunId=${RUN_ID}`));
   assert.equal(cpRes.status, 200);
@@ -216,4 +218,28 @@ test("all readers exclude stale link_generation, is_test, and non-on_time actual
   const repBody = await repRes.json();
   assert.ok(repBody.prediction.actualCheckpoints.every((a) => a.link_generation === 2));
   assert.ok(!repBody.prediction.actualCheckpoints.some((a) => a.id === "act-gen1-stale"));
+});
+
+test("the Dashboard counts videos, not readings, behind the forecast error", async () => {
+  installMockSupabase();
+  const reading = (id, run, checkpoint) => ({
+    ...ALL_ACTUALS[3], id, prediction_run_id: run.id, checkpoint, prediction_runs: run,
+  });
+  const otherPlatform = { ...RUN_GEN2, id: "55555555-5555-4555-8555-555555555555", platform: "tiktok" };
+  const otherVideo = {
+    ...RUN_GEN2, id: "66666666-6666-4666-8666-666666666666", video_id: "77777777-7777-4777-8777-777777777777",
+  };
+  const extra = [
+    reading("same-video-72h", RUN_GEN2, "72h"),
+    reading("same-video-tiktok", otherPlatform, "24h"),
+    reading("other-video", otherVideo, "24h"),
+  ];
+  ALL_ACTUALS.push(...extra);
+  try {
+    const body = await (await getDashboard()).json();
+    assert.equal(body.calibrationMape, "10.0%");
+    assert.equal(body.actualsCount, 2);
+  } finally {
+    ALL_ACTUALS.splice(-extra.length);
+  }
 });

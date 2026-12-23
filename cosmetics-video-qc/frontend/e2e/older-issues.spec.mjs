@@ -20,7 +20,7 @@ test("the Dashboard calls the forecast number an error, not an accuracy", async 
     await expect(page.getByText("FORECAST ERROR", { exact: true })).toBeVisible();
     await expect(page.getByText("Average miss, lower is better")).toBeVisible();
     await expect(page.getByTestId("forecast-card")).toContainText("Average forecast error");
-    await expect(page.getByTestId("forecast-card")).toContainText("Lower is better.");
+    await expect(page.getByTestId("forecast-card")).toContainText("Measured on 9 analyzed videos with actual views. Lower is better.");
     await expect(page.getByText(/MAPE|Prediction accuracy score/)).toHaveCount(0);
     expect(await noSideScroll(page)).toBe(true);
     await page.screenshot({ path: `test-results/screens/older/dashboard-${size.width}.png`, animations: "disabled" });
