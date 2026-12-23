@@ -253,6 +253,15 @@ def _catalogue_entry(values: dict[str, Any]) -> dict[str, Any] | None:
     return next((row for row in entries if row.get("entry") == values.get("matched_entry")), None)
 
 
+def _only_joiners(issue: dict[str, Any]) -> bool:
+    """A spelling issue about joined letters only: the word and its correction differ in
+    nothing but the invisible joiner. Text cannot settle it; the picture can."""
+    values = _values(issue)
+    word = sinhala_match_key(values.get("suspected_word"))
+    return issue["check_id"] == "sinhala_spelling" and bool(word) \
+        and word == sinhala_match_key(values.get("suggested_correction"))
+
+
 def shows_problem(issue: dict[str, Any], text: str) -> bool:
     """Does this reading of a caption contain the old problem?"""
     check_id, values = issue["check_id"], _values(issue)
@@ -300,21 +309,26 @@ def _where_to_look(issue: dict[str, Any], ocr: dict[str, Any]) -> tuple[float, A
     """(time, box, caption found): the closest caption now, else the old position."""
     values = _values(issue)
     old_ts = _number(values.get("view_ts"))
+    if old_ts is None:  # reports saved before view_ts existed
+        old_ts = _number(issue.get("timestamp_start"))
     captions = values.get("captions")
     wanted = values.get("line") or (captions or [None])[0] or values.get("raw_text")
     if issue["check_id"] != "watermark" and wanted:
-        best: tuple[float, float, dict[str, Any]] | None = None
+        joiners = _only_joiners(issue)
+        best: tuple[bool, float, float, dict[str, Any]] | None = None
         for row in ocr.get("texts") or []:
             if not isinstance(row, dict) or row.get("box_unreliable") or not row.get("box_2d"):
                 continue
             ratio = _similarity(row.get("raw_text"), wanted)
-            if ratio < SAME_CAPTION_RATIO:
+            # Joined letters are judged on a caption that has the word, wherever it is now.
+            has_word = joiners and shows_problem(issue, str(row.get("raw_text") or ""))
+            if ratio < SAME_CAPTION_RATIO and not has_word:
                 continue
-            score = (ratio, -abs(float(row.get("timestamp_sec") or 0.0) - (old_ts or 0.0)))
-            if best is None or score > best[:2]:
+            score = (has_word, ratio, -abs(float(row.get("timestamp_sec") or 0.0) - (old_ts or 0.0)))
+            if best is None or score > best[:3]:
                 best = (*score, row)
         if best is not None:
-            return float(best[2].get("timestamp_sec") or 0.0), best[2]["box_2d"], True
+            return float(best[3].get("timestamp_sec") or 0.0), best[3]["box_2d"], True
     if old_ts is None or not values.get("box_2d"):
         return None
     return old_ts, values["box_2d"], False
@@ -366,7 +380,10 @@ def _read_result(issue: dict[str, Any], answer: dict[str, str], found: bool) -> 
         if answer["letters"] == "unclear" or (found and not text):
             return PLEASE_CHECK, NOTE_UNREADABLE
     elif shows_problem(issue, text):
-        return PLEASE_CHECK, NOTE_MAYBE
+        if not _only_joiners(issue) or answer["letters"] == "apart":
+            return PLEASE_CHECK, NOTE_MAYBE
+        if answer["letters"] != "joined":
+            return PLEASE_CHECK, NOTE_UNREADABLE
     elif issue["check_id"] == "text_cutoff" and not found:
         if _similarity(text, _values(issue).get("raw_text")) >= SAME_CAPTION_RATIO:
             return PLEASE_CHECK, NOTE_MAYBE
@@ -395,7 +412,7 @@ def _text_result(
         unjoined = proofread.get("unjoined") or {}
         if check_id == "sinhala_unjoined" and unjoined.get("captions_checked"):
             return FIXED, NOTE_MEASURED_GONE  # already read on zoomed captions
-    if _seen_by_ocr(issue, ocr):
+    if not _only_joiners(issue) and _seen_by_ocr(issue, ocr):
         return PLEASE_CHECK, NOTE_MAYBE
     return None
 
