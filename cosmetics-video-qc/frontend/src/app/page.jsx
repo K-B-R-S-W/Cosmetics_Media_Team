@@ -473,12 +473,17 @@ function FullDashboard({ showProductIntel, canOpenReports }) {
                     {/* CHECKPOINT 13 D15.2: the stored name carries the upload's
                         UUID prefix ("<uuid>_New Meta.mp4"). Show the name only; the
                         stored value is untouched. */}
-                    <span
-                      className="dash-report-name"
-                      data-testid="dash-report-name"
-                      title={displayReportFilename(report.filename)}
-                    >
-                      {displayReportFilename(report.filename)}
+                    <span className="history-file-line">
+                      <span
+                        className="dash-report-name"
+                        data-testid="dash-report-name"
+                        title={displayReportFilename(report.filename)}
+                      >
+                        {displayReportFilename(report.filename)}
+                      </span>
+                      {report.version > 1 && (
+                        <span className="version-badge" data-testid="dash-report-version">V{report.version}</span>
+                      )}
                     </span>
                     <span className="dash-report-meta" data-testid="dash-report-meta">
                       ID: {report.videoId ? String(report.videoId).slice(0, 8) : "Unknown"} • {report.date ? new Date(report.date).toLocaleDateString() : "Recent"}

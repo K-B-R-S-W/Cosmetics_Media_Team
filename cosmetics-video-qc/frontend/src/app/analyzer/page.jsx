@@ -11,6 +11,7 @@ import { forecastDisplayState } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
+import { canRecheck } from "@/lib/videoVersions";
 import { isUuid } from "@/lib/ids";
 import { renderNarrativeMarkdown } from "@/lib/forecastNarrative";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
@@ -23,6 +24,8 @@ import AnalyzerDialogs from "./components/AnalyzerDialogs";
 import UploadAndStagePanel from "./components/UploadAndStagePanel";
 import ReportHistoryTable from "./components/ReportHistoryTable";
 import ReportVerdictSection from "./components/ReportVerdictSection";
+import RecheckComparison from "./components/RecheckComparison";
+import RecheckDialog from "./components/RecheckDialog";
 import ReportFindingsSection from "./components/ReportFindingsSection";
 import ReportForecastCard from "./components/ReportForecastCard";
 
@@ -79,6 +82,8 @@ export default function AnalyzerPage() {
   const [stoppingJobId, setStoppingJobId] = useState(null);
   // RUN 8: a duplicate warning names the running job before a second paid run.
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
+  // The report whose fixed version is being uploaded (the popup is open).
+  const [recheckJobId, setRecheckJobId] = useState(null);
   const activeJobIdsRef = useRef(new Set());
   // RUN 11 / F-06: at most one login redirect per page load.
   const redirectingRef = useRef(false);
@@ -488,17 +493,20 @@ export default function AnalyzerPage() {
     }
   };
 
-  const startAnalysis = async ({ allowDuplicate = false } = {}) => {
-    if (!selectedFile) {
+  // `recheck` ({ jobId, file, fileSha256, optionalChecks }) uploads a fixed version of an
+  // earlier report through the same steps; without it this is an ordinary analysis.
+  const startAnalysis = async ({ allowDuplicate = false, recheck = null } = {}) => {
+    const file = recheck ? recheck.file : selectedFile;
+    if (!file) {
       setErrorMessage("Please select or drop an MP4 or MOV video file first.");
       return;
     }
 
     // RUN 8: a fresh read before uploading. The server repeats this check, so a
     // stale client list can never silently start a second paid run.
-    if (!allowDuplicate) {
+    if (!allowDuplicate && !recheck) {
       const freshJobs = await loadActiveJobs({ reloadHistoryOnRemoval: false });
-      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, selectedFile.name));
+      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, file.name));
       if (duplicate) {
         setErrorMessage(null);
         setNoticeMessage(null);
@@ -514,7 +522,8 @@ export default function AnalyzerPage() {
 
     // W8: the optional checks this job opts into. Only the allow-listed ids leave
     // the browser; the API validates them again.
-    const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => optionalCheckIds.includes(id));
+    const chosenChecks = recheck ? recheck.optionalChecks : optionalCheckIds;
+    const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => chosenChecks.includes(id));
 
     clearReportLink();
     setAnalyzing(true);
@@ -534,13 +543,13 @@ export default function AnalyzerPage() {
 
       let jobId = null;
       let videoId = null;
-      let filename = selectedFile.name;
+      let filename = file.name;
 
       // RUN 11 / F-24: ONE upload path for every file size. The multipart branch used
       // to serve files <= 4 MB and made the server buffer the whole video in memory
       // before validating its size; the presigned PUT streams straight to storage and
       // the server only ever receives the key plus the declared size.
-      if (!selectedFile) {
+      if (!file) {
         throw new Error("Please select or drop an MP4 or MOV video file first.");
       }
       {
@@ -548,9 +557,9 @@ export default function AnalyzerPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filename: selectedFile.name,
-            contentType: selectedFile.type || "video/mp4",
-            fileSize: selectedFile.size,
+            filename: file.name,
+            contentType: file.type || "video/mp4",
+            fileSize: file.size,
           }),
         });
         const urlData = await urlRes.json();
@@ -565,7 +574,7 @@ export default function AnalyzerPage() {
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("PUT", urlData.uploadUrl);
-          xhr.setRequestHeader("Content-Type", urlData.contentType || selectedFile.type || "video/mp4");
+          xhr.setRequestHeader("Content-Type", urlData.contentType || file.type || "video/mp4");
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable && event.total > 0) {
               setProgressPct(Math.round((event.loaded / event.total) * 100));
@@ -576,7 +585,7 @@ export default function AnalyzerPage() {
             else reject(new Error("Direct cloud upload failed. Please try again."));
           };
           xhr.onerror = () => reject(new Error("Direct cloud upload failed. Please try again."));
-          xhr.send(selectedFile);
+          xhr.send(file);
         });
 
         setProgressPct(0);
@@ -589,11 +598,12 @@ export default function AnalyzerPage() {
             videoId: urlData.videoId,
             filename: urlData.filename,
             storagePath: urlData.path,
-            fileSize: selectedFile.size,
+            fileSize: file.size,
             platforms: targetPlatforms,
             // W8: only the allow-listed optional checks, and only when selected.
             optionalChecks,
             allowDuplicate,
+            ...(recheck ? { recheckOfJobId: recheck.jobId, fileSha256: recheck.fileSha256 } : {}),
           }),
         });
 
@@ -612,6 +622,9 @@ export default function AnalyzerPage() {
             startedBy: jobJson.startedBy,
           });
           return;
+        }
+        if (jobRes.status === 409 && jobJson.error === "recheck_running") {
+          throw new Error(`A fixed version of this video is already being checked by ${startedByLabel(jobJson.startedBy)}.`);
         }
         if (!jobRes.ok || jobJson.error) {
           throw new Error(jobJson.error || "Failed to queue analysis job");
@@ -775,6 +788,11 @@ export default function AnalyzerPage() {
     || eventsStatus === "failed";
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
+  // Only the newest version of a video can get a fixed version.
+  const reportVersions = reportData?.versions || [];
+  const offerRecheck = Boolean(reportData?.jobId) && canRecheck(reportData?.verdict)
+    && reportVersions.length > 0
+    && reportVersions[reportVersions.length - 1].jobId === reportData.jobId;
   const classificationMissing = classificationIncomplete(reportData);
   const platformPredictions = useMemo(() => normalizeReportPredictions(reportData), [reportData]);
   const activePrediction = platformPredictions[selectedForecastPlatform] || null;
@@ -925,6 +943,22 @@ export default function AnalyzerPage() {
         onWatchDuplicateJob={watchDuplicateJob}
       />
 
+      {recheckJobId && (
+        <RecheckDialog
+          jobId={recheckJobId}
+          maxUploadMb={maxUploadMb}
+          onClose={() => setRecheckJobId(null)}
+          onSubmit={(recheck) => {
+            setRecheckJobId(null);
+            startAnalysis({ recheck });
+          }}
+          onWatchJob={(job) => {
+            setRecheckJobId(null);
+            watchActiveJob(job);
+          }}
+        />
+      )}
+
       {/* Upload & Controls */}
       <UploadAndStagePanel
         isDragging={isDragging}
@@ -1007,7 +1041,7 @@ export default function AnalyzerPage() {
       {/* P4.3: History — every saved report, newest first; a row opens that report */}
       {!analyzing && (
         <ReportHistoryTable
-          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"]}
+          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "RE-CHECK"]}
           historyJobs={historyJobs}
           historyLoading={historyLoading}
           historyError={historyError}
@@ -1025,6 +1059,7 @@ export default function AnalyzerPage() {
           onRefresh={loadHistory}
           onOpenReport={openSavedReport}
           onLoadMore={loadMoreHistory}
+          onRecheck={setRecheckJobId}
         />
       )}
 
@@ -1048,6 +1083,18 @@ export default function AnalyzerPage() {
             pdfBusy={pdfBusy}
             pdfNotice={pdfNotice}
             onExportPdf={exportReportPdf}
+            onRecheck={offerRecheck ? () => setRecheckJobId(reportData.jobId) : null}
+            recheckDisabled={analyzing}
+          />
+
+          <RecheckComparison
+            versions={reportData.versions || []}
+            recheck={reportData.recheck || null}
+            currentJobId={reportData.jobId}
+            onOpenVersion={(jobId) => {
+              clearReportLink();
+              openSavedReport(jobId, { fromLink: true }); // stay at the report, not the page top
+            }}
           />
 
           {/* Report Body */}

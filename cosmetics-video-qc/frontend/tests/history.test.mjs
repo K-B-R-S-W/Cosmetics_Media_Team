@@ -143,12 +143,12 @@ test("the fallback path attaches the real filename and job metadata by id", () =
   assert.equal(mapped.createdByEmail, "media@cosmetics.lk");
 });
 
-test("the analyzer History table has 6 columns (no PLATFORMS) and shows BY tooltip", () => {
+test("the analyzer History table has 7 columns (no PLATFORMS) and shows BY tooltip", () => {
   const source = fs.readFileSync(
     path.join(HERE, "..", "src", "app", "analyzer", "page.jsx"),
     "utf8",
   );
-  assert.match(source, /\["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"\]/);
+  assert.match(source, /\["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "RE-CHECK"\]/);
   assert.doesNotMatch(source, /"PLATFORMS"/);
   assert.match(source, /data-testid="history-by-cell"/);
   assert.match(source, /title=\{job\.createdByEmail \|\| "unknown"\}/);
