@@ -17,7 +17,8 @@ from typing import Any
 
 from design_tokens.tokens import COLORS
 from export.brand import BRAND_NAME
-from export.export_pdf import LOGO_PATH, PDF_FONT_FAMILY
+from export.export_pdf import PDF_FONT_FAMILY
+from export.pdf_base import ReportFPDF, draw_logo
 from fpdf import FPDF
 
 logger = logging.getLogger("export.competitor_report_pdf")
@@ -403,7 +404,7 @@ def _has_notable_activity(comp: dict) -> bool:
     return False
 
 
-class CompetitorReportPdf(FPDF):
+class CompetitorReportPdf(ReportFPDF):
     """A4 portrait executive report with slim header (pages 2+) and consistent footer."""
 
     def __init__(self):
@@ -416,11 +417,7 @@ class CompetitorReportPdf(FPDF):
         if self.page_no() <= 1 or self._is_cover:
             return
         self.set_y(7.5)
-        if LOGO_PATH.exists():
-            try:
-                self.image(str(LOGO_PATH), x=PAGE_MARGIN, y=6.5, h=6.5)
-            except Exception:
-                pass
+        draw_logo(self, x=PAGE_MARGIN, y=6.5, h=6.5)
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*_hex(COLORS["muted"]))
         self.set_xy(PAGE_MARGIN, 8.0)
@@ -589,12 +586,8 @@ def _render_cover(
 
     # Brand logo + label.
     y = 28.0
-    if LOGO_PATH.exists():
-        try:
-            pdf.image(str(LOGO_PATH), x=pdf.l_margin, y=y, h=16.0)
-            y += 22.0
-        except Exception:
-            y += 4.0
+    if draw_logo(pdf, x=pdf.l_margin, y=y, h=16.0):
+        y += 22.0
 
     pdf.set_xy(pdf.l_margin, y)
     pdf.set_font(PDF_FONT_FAMILY, size=26)
