@@ -40,6 +40,7 @@ from typing import Any
 
 from design_tokens.tokens import COLORS, SWATCH  # single source of truth, per design/06
 from export.brand import BRAND_NAME
+from export.pdf_base import ReportFPDF, draw_logo
 from fpdf import FPDF
 from preprocessor.issue_gate import approved_issues
 from worker.subprocess_flags import no_window_creationflags
@@ -64,7 +65,6 @@ STAGE_PLAIN_WORDS = {
     "vision_events": "visual events",
 }
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"
-LOGO_PATH = ASSET_DIR / "logo.png"
 _UUID_PREFIX = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_",
     re.IGNORECASE,
@@ -765,12 +765,11 @@ def build_pdf_sections(
     return sections
 
 
-class ReportPDF(FPDF):
+class ReportPDF(ReportFPDF):
     """A4 report page with the fixed header, rule and footer on every page."""
 
     def header(self) -> None:
-        if LOGO_PATH.is_file():
-            self.image(str(LOGO_PATH), x=15, y=11, w=13)
+        draw_logo(self, x=15, y=11, w=13)
         self.set_y(13)
         self.set_font(PDF_FONT_FAMILY, size=8)
         self.set_text_color(*hex_rgb(COLORS["primary"]))

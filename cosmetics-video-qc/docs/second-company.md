@@ -76,5 +76,7 @@ Name, logo, favicon and accent colours come from env. With none set, the app is 
 - Vercel (inlined at build time, redeploy after a change): `NEXT_PUBLIC_BRAND_NAME`,
   `NEXT_PUBLIC_BRAND_DOMAIN`, `NEXT_PUBLIC_BRAND_COLOR`, `NEXT_PUBLIC_BRAND_COLOR_DEEP`
   (both `#RRGGBB`), `NEXT_PUBLIC_BRAND_LOGO_SVG_B64` (base64 of the SVG).
-- Fly worker secret, for the name printed on PDF reports: `BRAND_NAME`.
+- Fly worker secrets, for the name and logo printed on PDF reports: `BRAND_NAME` and
+  `BRAND_LOGO_SVG_B64` (the same value as the website's logo). Without the logo secret another
+  company's PDFs show no logo; they never show the Cosmetics.lk one.
 - `e2e/company-branding.spec.mjs` checks whichever brand is set in the shell it runs in.

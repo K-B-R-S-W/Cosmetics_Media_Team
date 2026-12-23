@@ -2,4 +2,5 @@
 
 import os
 
-BRAND_NAME = (os.getenv("BRAND_NAME") or "").strip() or "Cosmetics.lk"
+DEFAULT_BRAND_NAME = "Cosmetics.lk"
+BRAND_NAME = (os.getenv("BRAND_NAME") or "").strip() or DEFAULT_BRAND_NAME

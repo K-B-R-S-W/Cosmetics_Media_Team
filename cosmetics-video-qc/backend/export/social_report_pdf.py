@@ -26,7 +26,8 @@ from export.competitor_report_pdf import (
     _font_cmap,
     _hex,
 )
-from export.export_pdf import LOGO_PATH, PDF_FONT_FAMILY
+from export.export_pdf import PDF_FONT_FAMILY
+from export.pdf_base import ReportFPDF, draw_logo
 from export.social_report_data import (
     PLATFORM_LABELS,
     PLATFORMS,
@@ -141,7 +142,7 @@ def trend_color(value: Any) -> str:
 # --------------------------------------------------------------------------- #
 
 
-class SocialReportPdf(FPDF):
+class SocialReportPdf(ReportFPDF):
     def __init__(self, month_label: str):
         super().__init__(format="A4")
         self.set_auto_page_break(auto=False)
@@ -156,11 +157,7 @@ class SocialReportPdf(FPDF):
             return
         self.set_fill_color(*_hex(self.accent))
         self.rect(0, 0, 210, 2.2, style="F")
-        if LOGO_PATH.exists():
-            try:
-                self.image(str(LOGO_PATH), x=M, y=6.2, h=6.0)
-            except Exception:  # noqa: BLE001 - a bad logo must never break the report
-                pass
+        draw_logo(self, x=M, y=6.2, h=6.0)
         self.set_font(PDF_FONT_FAMILY, size=8.5)
         self.set_text_color(*_hex(COLORS["muted"]))
         self.set_xy(M, 7.4)
@@ -504,11 +501,7 @@ def _render_cover(pdf: SocialReportPdf, ctx: Ctx) -> None:
     pdf.add_page()
     _rect(pdf, 0, 0, 210, 297, COLORS["background"])
     _rect(pdf, 0, 0, 210, 5, COLORS["primary"])
-    if LOGO_PATH.exists():
-        try:
-            pdf.image(str(LOGO_PATH), x=M, y=24, h=16)
-        except Exception:  # noqa: BLE001
-            pass
+    draw_logo(pdf, x=M, y=24, h=16)
     _text(pdf, M, 62, CW, "MONTHLY SOCIAL REPORT", size=11, color=COLORS["bronze"], h=6)
     _text(pdf, M, 70, CW, d["month_label"], size=38, color=COLORS["primary"], h=18)
     _para(pdf, M, 94, CW, "How our own Facebook, Instagram, YouTube and TikTok accounts performed: "

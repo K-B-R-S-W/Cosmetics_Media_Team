@@ -260,6 +260,24 @@ def test_letters_drawn_apart(vision):
         assert only(APART, artifacts())["result"] == expected
 
 
+def test_a_word_flagged_only_for_its_joiner_is_judged_on_the_picture(vision):
+    """Real case (Dec 2026): the correct joined word was reported as the old mistake."""
+    apart, joined = "ප්රශ්න", "ප්\u200dරශ්න"
+    old = issue("sinhala_spelling", 1.5, line=f"{apart} තියෙනවද?", raw_text=f"{joined} තියෙනවද?",
+                suspected_word=apart, suggested_correction=apart)
+    now = artifacts(texts=[text("තියෙනවද?", 2.0), text(f"ඔයාගේ Skin එකෙත් ගොඩක් {joined}", 1.0)])
+    for letters, expected in (("joined", "fixed"), ("apart", "please_check"), ("unclear", "please_check"), ("none", "please_check")):
+        vision["answer"] = (f"ගොඩක් {joined}", letters)
+        assert only(old, now)["result"] == expected, letters
+    assert set(vision["frames"]) == {1.0}, "it looks at the caption that has the word"
+
+
+def test_an_old_report_without_a_view_time_is_still_looked_at(vision):
+    old = issue("contact_mismatch", 31.0, kind="website", value="wrong-site.lk", raw_text="wrong-site.lk", view_ts=None)
+    assert only(old, artifacts())["result"] == "fixed"
+    assert vision["frames"] == [31.0]
+
+
 def test_phone_numbers_and_websites_are_compared_as_contacts():
     phone = issue("contact_mismatch", kind="phone", value="0771234567")
     assert recheck_compare.shows_problem(phone, "Call +94 77 123 4567")
