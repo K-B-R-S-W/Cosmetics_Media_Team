@@ -48,17 +48,6 @@ PROGRESS_WORDS = (
 )
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
 
-SYSTEM_PROMPT = (
-    "You are a careful competitor-intelligence analyst for a Sri Lankan cosmetics retailer. "
-    "You receive facts computed by code. Use ONLY those numbers; never estimate, never invent "
-    "a number, and never claim progress when history_state is 'baseline'. "
-    "Meta ad metrics (likes, comments, shares, spend, reach, impressions) are NOT available for "
-    "Sri Lanka and TikTok ads are not covered - say so when it matters. "
-    "Google ads come from the Ads Transparency Center and have no spend or impressions for "
-    "Sri Lanka - say so when it matters. "
-    "Be brief: short, specific sentences, no preamble, no restating the input."
-)
-
 
 class CompetitorVerdict(BaseModel):
     competitor_id: str
