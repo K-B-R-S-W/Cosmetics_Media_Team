@@ -184,9 +184,9 @@ function FullDashboard({ showProductIntel, canOpenReports }) {
       color: "var(--pass)" 
     },
     { 
-      label: "FORECAST ACCURACY", 
+      label: "FORECAST ERROR", 
       val: data.calibrationMape || "--", 
-      sub: dashboardError ? "Data unavailable" : data.calibrationMape === "--" ? "Awaiting post actuals" : "Prediction accuracy score", 
+      sub: dashboardError ? "Data unavailable" : data.calibrationMape === "--" ? "Awaiting post actuals" : "Average miss, lower is better", 
       icon: BarChart4, 
       color: "var(--strategic)" 
     },
@@ -318,7 +318,7 @@ function FullDashboard({ showProductIntel, canOpenReports }) {
                 <p style={{ fontSize: "14px", fontWeight: "800", color: "#fff", lineHeight: 1.3, minWidth: 0 }}>Forecast accuracy unlocks with post actuals</p>
               </div>
               <p style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.55, margin: 0 }}>
-                Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, MAPE and the accuracy
+                Once analyzed videos have real 24h, 72h, 7d and 30d checkpoints, the average error and the accuracy
                 diagnostics appear here automatically.
               </p>
               <ul data-testid="calibration-progress" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
@@ -356,12 +356,12 @@ function FullDashboard({ showProductIntel, canOpenReports }) {
               background: "linear-gradient(135deg, rgba(6,182,212,0.10), rgba(0,0,0,0.16))",
               border: "1px solid rgba(6,182,212,0.22)",
             }}>
-              <p style={{ fontSize: "10px", fontWeight: "800", letterSpacing: "0.08em", color: "#67e8f9", textTransform: "uppercase" }}>Forecast accuracy</p>
+              <p style={{ fontSize: "10px", fontWeight: "800", letterSpacing: "0.08em", color: "#67e8f9", textTransform: "uppercase" }}>Average forecast error</p>
               <p style={{ fontSize: "30px", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
-                {data.calibrationMape}<span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-muted)", marginLeft: "5px" }}>MAPE</span>
+                {data.calibrationMape}
               </p>
               <p style={{ fontSize: "11px", color: "var(--text-secondary)", marginTop: "2px" }}>
-                Measured on {data.actualsCount ?? 0} analyzed video{(data.actualsCount ?? 0) === 1 ? "" : "s"} with actual views
+                Measured on {data.actualsCount ?? 0} analyzed video{(data.actualsCount ?? 0) === 1 ? "" : "s"} with actual views. Lower is better.
               </p>
             </div>
           )}
