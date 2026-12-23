@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, AlertTriangle, Check, Download, Sparkles, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, Download, Sparkles, UploadCloud, XCircle } from "lucide-react";
 import { shouldShowAiFindersOffNote } from "@/lib/reportMapping";
 import { buildVerdictSummary, formatAudioLevel, formatVoiceMusic, formatClassificationLabel, groupEarlierVideos } from "../analyzerHelpers";
 
@@ -182,6 +182,8 @@ export default function ReportVerdictSection({
   pdfBusy,
   pdfNotice,
   onExportPdf,
+  onRecheck = null,
+  recheckDisabled = false,
 }) {
   const verdictSummary = buildVerdictSummary({
     mustFixCount: reportData.mustFixCount,
@@ -288,6 +290,25 @@ export default function ReportVerdictSection({
                 <Download size={14} />
                 {pdfBusy ? "Preparing…" : "Export PDF"}
               </button>
+              {onRecheck && (
+                <button
+                  type="button"
+                  data-testid="verdict-recheck-button"
+                  onClick={onRecheck}
+                  disabled={recheckDisabled}
+                  title={recheckDisabled ? "Wait until the running analysis is finished" : undefined}
+                  style={{
+                    display: "flex", alignItems: "center", gap: "8px", marginTop: "4px",
+                    padding: "9px 14px", borderRadius: "9px", border: "none",
+                    background: "linear-gradient(135deg, var(--accent-fill), var(--accent-deep))",
+                    color: "#fff", fontSize: "12px", fontWeight: "700", whiteSpace: "nowrap",
+                    cursor: recheckDisabled ? "not-allowed" : "pointer", opacity: recheckDisabled ? 0.6 : 1,
+                  }}
+                >
+                  <UploadCloud size={14} />
+                  Upload fixed version
+                </button>
+              )}
               {pdfNotice && (
                 <span style={{ fontSize: "11px", color: "var(--recommended)" }}>{pdfNotice}</span>
               )}

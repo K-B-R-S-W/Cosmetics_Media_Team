@@ -587,6 +587,56 @@ def _issue_sort_time_for_card(card: dict[str, Any]) -> float:
 
 
 
+RECHECK_LABELS = {
+    "still_there": "STILL THERE", "new": "NEW", "please_check": "PLEASE CHECK", "fixed": "FIXED",
+}
+
+
+def _recheck_section(recheck: Any) -> dict[str, Any] | None:
+    """What changed since the earlier version; None for an ordinary report."""
+    if not isinstance(recheck, dict):
+        return None
+    base, version = recheck.get("base_version"), recheck.get("version")
+    heading = f"CHANGES SINCE VERSION {base}" if base else "CHANGES SINCE THE EARLIER VERSION"
+    if recheck.get("status") != "compared":
+        return {
+            "kind": "note",
+            "heading": heading.capitalize(),
+            "sentence": f"The comparison did not run: {recheck.get('reason') or 'unknown reason'}.",
+        }
+
+    def side(issue: Any, name: str, otherwise: str) -> dict[str, Any]:
+        if not isinstance(issue, dict):
+            return {"label": name, "title": "", "text": otherwise}
+        card = _issue_card(issue)
+        return {"label": f"{name} · {card['time']}", "title": card["title"], "text": card["description"]}
+
+    items = [item for item in recheck.get("items") or [] if item.get("result") in RECHECK_LABELS]
+    counts = {key: sum(1 for item in items if item["result"] == key) for key in RECHECK_LABELS}
+    return {
+        "kind": "recheck",
+        "heading": heading,
+        "sentence": (
+            f"This is version {version}. Still there: {counts['still_there']} · "
+            f"New: {counts['new']} · Please check: {counts['please_check']} · Fixed: {counts['fixed']}. "
+            '"Please check" means not found this time, but not proven fixed.'
+        ),
+        "items": [
+            {
+                "result": item["result"],
+                "before": side(
+                    item.get("before"),
+                    "Earlier version" if item.get("before_job_id") not in (None, recheck.get("base_job_id"))
+                    else f"Version {base}",
+                    f"Not in version {base}.",
+                ),
+                "after": side(item.get("after"), f"Version {version}", str(item.get("note") or "")),
+            }
+            for item in items
+        ],
+    }
+
+
 def build_pdf_sections(
     report: dict[str, Any],
     *,
@@ -687,6 +737,10 @@ def build_pdf_sections(
                 "heading": "AI review",
                 "sentence": ai_note,
             })
+
+    recheck = _recheck_section(artifacts.get("recheck"))
+    if recheck:
+        sections.append(recheck)
 
     sections.append({
         "kind": "issues",
@@ -1052,6 +1106,71 @@ def _draw_issues(pdf: ReportPDF, section: dict[str, Any]) -> None:
             _draw_issue_card(pdf, card)
 
 
+PDF_SIDE_GAP = 4.0
+PDF_SIDE_WIDTH = (PDF_CARD_TEXT_WIDTH - PDF_SIDE_GAP) / 2
+
+
+def _recheck_card_height(pdf: FPDF, item: dict[str, Any]) -> float:
+    def side_height(side: dict[str, Any]) -> float:
+        title = _wrap(pdf, side["title"], PDF_SIDE_WIDTH, 9) if side["title"] else []
+        text = _wrap(pdf, side["text"], PDF_SIDE_WIDTH, 8) if side["text"] else []
+        return PDF_META_HEIGHT + 0.6 + len(title) * PDF_TITLE_HEIGHT + len(text) * PDF_DESC_HEIGHT
+
+    sides = max(side_height(item["before"]), side_height(item["after"]))
+    return PDF_CARD_PAD_TOP + PDF_PILL_HEIGHT + 1.2 + sides + PDF_CARD_PAD_BOTTOM
+
+
+def _draw_recheck(pdf: ReportPDF, section: dict[str, Any]) -> None:
+    """Earlier version on the left, this version on the right."""
+    items = section["items"]
+    sentence_lines = _wrap(pdf, section["sentence"], 174, 8)
+    first = _recheck_card_height(pdf, items[0]) if items else 0
+    _ensure_space(pdf, 8 + len(sentence_lines) * 3.8 + first)
+    pdf.set_font(PDF_FONT_FAMILY, size=9.5)
+    pdf.set_text_color(*hex_rgb(COLORS["primary"]))
+    pdf.set_char_spacing(1.2)
+    pdf.cell(0, 5, section["heading"], new_x="LMARGIN", new_y="NEXT")
+    pdf.set_char_spacing(0)
+    pdf.ln(1.0)
+    pdf.set_font(PDF_FONT_FAMILY, size=8)
+    pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+    pdf.multi_cell(174, 3.8, section["sentence"], new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1.5)
+    swatches = {"still_there": "must_fix", "fixed": "pass"}
+    for item in items:
+        height = _recheck_card_height(pdf, item)
+        _ensure_space(pdf, height)
+        x, y = PDF_CARD_X, pdf.get_y()
+        pdf.set_fill_color(*hex_rgb(COLORS["surface_sunken"]))
+        pdf.set_draw_color(*hex_rgb(COLORS["divider"]))
+        pdf.rect(x, y, PDF_CARD_WIDTH, height, style="DF")
+        swatch = SWATCH[swatches.get(item["result"], "recommended")]
+        left = x + PDF_CARD_PAD_X
+        pdf.set_fill_color(*hex_rgb(swatch["fill"]))
+        pdf.rect(left, y + PDF_CARD_PAD_TOP, 26, PDF_PILL_HEIGHT, style="F")
+        pdf.set_xy(left, y + PDF_CARD_PAD_TOP)
+        pdf.set_font(PDF_FONT_FAMILY, size=7)
+        pdf.set_text_color(*hex_rgb(swatch["ink"]))
+        pdf.cell(26, PDF_PILL_HEIGHT, RECHECK_LABELS[item["result"]], align="C")
+        for index, side in enumerate((item["before"], item["after"])):
+            side_x = left + index * (PDF_SIDE_WIDTH + PDF_SIDE_GAP)
+            pdf.set_xy(side_x, y + PDF_CARD_PAD_TOP + PDF_PILL_HEIGHT + 1.2)
+            pdf.set_font(PDF_FONT_FAMILY, size=7)
+            pdf.set_text_color(*hex_rgb(COLORS["muted"]))
+            pdf.cell(PDF_SIDE_WIDTH, PDF_META_HEIGHT, side["label"], new_x="LEFT", new_y="NEXT")
+            pdf.set_y(pdf.get_y() + 0.6)
+            pdf.set_text_color(*hex_rgb(COLORS["ink"]))
+            for text, size, line in (
+                (side["title"], 9, PDF_TITLE_HEIGHT), (side["text"], 8, PDF_DESC_HEIGHT),
+            ):
+                if text:
+                    pdf.set_x(side_x)
+                    pdf.set_font(PDF_FONT_FAMILY, size=size)
+                    pdf.multi_cell(PDF_SIDE_WIDTH, line, text, align="L", new_x="LEFT", new_y="NEXT")
+        pdf.set_y(y + height + PDF_CARD_GAP)
+    pdf.ln(2.0)
+
+
 def ai_suggestion_agent_label(item: dict[str, Any]) -> str:
     """``visual`` for one reviewer, ``VISUAL + BRAND`` when duplicates merged."""
     agent = str(item.get("agent") or "ai")
@@ -1152,6 +1271,8 @@ def render_pdf(sections: list[dict[str, Any]], out_path: str | Path) -> Path:
         elif kind == "note":
             # Step 7: a plain informational line (e.g. AI finders were off).
             _draw_note(pdf, section)
+        elif kind == "recheck":
+            _draw_recheck(pdf, section)
         elif kind == "issues":
             _draw_issues(pdf, section)
         elif kind == "ai_suggestions":

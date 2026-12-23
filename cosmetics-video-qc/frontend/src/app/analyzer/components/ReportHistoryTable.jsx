@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, CircleDashed, CircleHelp, History, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, CircleDashed, CircleHelp, History, RefreshCw, UploadCloud } from "lucide-react";
 import { verdictTone } from "@/lib/reportMapping";
+import { canRecheck } from "@/lib/videoVersions";
 import { formatHistoryStatus } from "../analyzerHelpers";
 
 export default function ReportHistoryTable({
@@ -15,6 +16,7 @@ export default function ReportHistoryTable({
   onRefresh,
   onOpenReport,
   onLoadMore,
+  onRecheck,
 }) {
   return (
     <div className="glass-panel" data-testid="history-card" style={{ padding: "22px" }}>
@@ -60,6 +62,7 @@ export default function ReportHistoryTable({
               <col className="history-col-status" />
               <col className="history-col-verdict" />
               <col className="history-col-mustfix" />
+              <col className="history-col-recheck" />
             </colgroup>
             <thead>
               <tr>
@@ -92,7 +95,14 @@ export default function ReportHistoryTable({
                   >
                     <td className="history-num" style={{ whiteSpace: "nowrap" }}>{job.date}</td>
                     <td data-testid="history-file-cell" style={{ minWidth: 0 }}>
-                      <span className="history-file-name" title={job.filename}>{job.filename}</span>
+                      <span className="history-file-line">
+                        <span className="history-file-name" title={job.filename}>{job.filename}</span>
+                        {job.version > 1 && (
+                          <span className="version-badge" data-testid="history-version-badge" title={`Version ${job.version} of this video`}>
+                            V{job.version}
+                          </span>
+                        )}
+                      </span>
                       {!job.hasPdf && (
                         <span className="history-file-note">PDF not generated</span>
                       )}
@@ -153,6 +163,23 @@ export default function ReportHistoryTable({
                       >
                         {job.mustFixCount}
                       </span>
+                    </td>
+                    <td>
+                      {job.jobId && canRecheck(job.verdict) && (
+                        <button
+                          type="button"
+                          className="history-recheck"
+                          data-testid="history-recheck-button"
+                          aria-label={`Upload version ${job.version + 1} of ${job.filename}`}
+                          onClick={(event) => {
+                            event.stopPropagation(); // the row itself opens the report
+                            onRecheck(job.jobId);
+                          }}
+                        >
+                          <UploadCloud size={12} aria-hidden="true" />
+                          Upload V{job.version + 1}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

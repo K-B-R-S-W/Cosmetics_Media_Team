@@ -307,6 +307,57 @@ export function attachIssueImages(findings, reportItems, issueImages) {
 }
 
 // --------------------------------------------------------------------------- //
+// Fixed versions: what changed since the earlier version (information only)
+// --------------------------------------------------------------------------- //
+export const RECHECK_RESULTS = ["still_there", "new", "please_check", "fixed"];
+
+function recheckSide(issue, images) {
+  if (!issue || typeof issue !== "object") return null;
+  const image = images?.[issue.evidence?.values?.image_key];
+  return {
+    ...mapFindingRow(issue, 0),
+    ...(typeof image === "string" && image.startsWith("data:image/jpeg;base64,") ? { image } : {}),
+  };
+}
+
+/** The job ids whose saved pictures the comparison shows. */
+export function recheckImageJobIds(recheck) {
+  const items = Array.isArray(recheck?.items) ? recheck.items : [];
+  return [...new Set(items.map((item) => item?.before_job_id).filter(Boolean))];
+}
+
+/**
+ * The saved comparison, ready to draw. `imagesByJob` maps a job id to that report's own
+ * issue pictures: the earlier version keeps its pictures, they are never copied.
+ */
+export function mapRecheck(recheck, ownImages, imagesByJob = {}) {
+  if (!recheck || typeof recheck !== "object") return null;
+  const items = (Array.isArray(recheck.items) ? recheck.items : [])
+    .filter((item) => RECHECK_RESULTS.includes(item?.result))
+    .map((item, index) => ({
+      id: `recheck-${index + 1}`,
+      result: item.result,
+      note: typeof item.note === "string" ? item.note : "",
+      beforeJobId: item.before_job_id || null,
+      before: recheckSide(item.before, imagesByJob[item.before_job_id]),
+      after: recheckSide(item.after, ownImages),
+    }))
+    .filter((item) => item.before || item.after)
+    .sort((a, b) => RECHECK_RESULTS.indexOf(a.result) - RECHECK_RESULTS.indexOf(b.result));
+  const counts = Object.fromEntries(
+    RECHECK_RESULTS.map((result) => [result, items.filter((item) => item.result === result).length]),
+  );
+  return {
+    status: recheck.status === "compared" ? "compared" : "unavailable",
+    reason: typeof recheck.reason === "string" ? recheck.reason : "",
+    baseVersion: Number(recheck.base_version) || null,
+    version: Number(recheck.version) || null,
+    counts,
+    items,
+  };
+}
+
+// --------------------------------------------------------------------------- //
 // P5 STEP 3: labels (display only)
 // --------------------------------------------------------------------------- //
 // must_fix shows as "FIX", recommended as "CHECK"; "strategic" is not shown.

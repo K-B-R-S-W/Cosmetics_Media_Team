@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { internalError } from "@/lib/apiError";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { enrichHistoryFallbackRows } from "@/lib/historyList";
+import { withLatestVersions } from "@/lib/videoVersions";
 import { decodeHistoryCursor, encodeHistoryCursor, cursorFilter, HISTORY_PAGE_SIZE } from "@/lib/historyCursor";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,9 @@ export async function GET(request) {
     if (!error) {
       const rows = data || [];
       return NextResponse.json({
-        jobs: rows,
+        // One row per video. The cursor still comes from the raw page, so hiding an
+        // older version can shorten a page but never skips a report.
+        jobs: await withLatestVersions(supabase, rows),
         degraded: false,
         nextCursor: encodeHistoryCursor(rows, limit),
       });

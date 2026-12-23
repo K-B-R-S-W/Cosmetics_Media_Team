@@ -3,10 +3,16 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { buildLeaderboard } from "@/lib/leaderboard";
 import { errorPct } from "@/lib/errorPct";
 import { pagedRows } from "@/lib/pagedRows";
+import { withLatestVersions } from "@/lib/videoVersions";
 import { loadScope } from "@/lib/competitorScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+// The card shows 5 videos. A few more rows are read because the older versions of a
+// re-checked video are folded into its newest one.
+const RECENT_REPORTS = 5;
+const RECENT_REPORT_SCAN = 25;
 
 export async function GET() {
   try {
@@ -54,32 +60,35 @@ export async function GET() {
       const repQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "id, job_id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
           "checks:full_report_json->artifacts->checks, videos(filename, created_at)"
         )
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(RECENT_REPORT_SCAN);
 
       reportsData = repQuery.data || [];
     } catch (_) {
       const fallbackQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "id, job_id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
           "checks:full_report_json->artifacts->checks"
         )
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(RECENT_REPORT_SCAN);
 
       reportsData = fallbackQuery.data || [];
     }
 
-    const recentReports = reportsData.map((r) => {
+    const latestReports = (await withLatestVersions(supabase, reportsData)).slice(0, RECENT_REPORTS);
+    const recentReports = latestReports.map((r) => {
       const vInfo = r.videos || {};
       return {
         id: r.id,
+        jobId: r.job_id || null,
         videoId: r.video_id,
-        filename: vInfo.filename || "Unknown video",
+        filename: r.original_filename || vInfo.filename || "Unknown video",
+        version: r.version || 1,
         verdict: (r.verdict || "").toUpperCase(),
         // RUN 5n / Step 2: the same inputs the shared derivation needs, so the
         // tile can show the one agreed label.

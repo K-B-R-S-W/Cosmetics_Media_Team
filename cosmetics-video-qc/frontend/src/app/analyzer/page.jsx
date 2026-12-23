@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { AlertCircle, CheckCircle2, Inbox, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Inbox, Loader2, Sparkles } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
@@ -11,6 +11,8 @@ import { forecastDisplayState } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
+import { canRecheck } from "@/lib/videoVersions";
+import { isUuid } from "@/lib/ids";
 import { renderNarrativeMarkdown } from "@/lib/forecastNarrative";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
 import { handleUnauthorized } from "@/lib/sessionFetch";
@@ -22,6 +24,8 @@ import AnalyzerDialogs from "./components/AnalyzerDialogs";
 import UploadAndStagePanel from "./components/UploadAndStagePanel";
 import ReportHistoryTable from "./components/ReportHistoryTable";
 import ReportVerdictSection from "./components/ReportVerdictSection";
+import RecheckComparison from "./components/RecheckComparison";
+import RecheckDialog from "./components/RecheckDialog";
 import ReportFindingsSection from "./components/ReportFindingsSection";
 import ReportForecastCard from "./components/ReportForecastCard";
 
@@ -54,6 +58,10 @@ export default function AnalyzerPage() {
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  // A report opened by a link (/analyzer?report=<job id>, e.g. from the Dashboard).
+  const [openingReport, setOpeningReport] = useState(false);
+  const reportTopRef = useRef(null);
+  const scrollToReportRef = useRef(false);
   const pollIntervalRef = useRef(null);
   // Display-only creep state: the bar moves toward the next worker milestone
   // without extra requests and never moves backwards.
@@ -74,11 +82,14 @@ export default function AnalyzerPage() {
   const [stoppingJobId, setStoppingJobId] = useState(null);
   // RUN 8: a duplicate warning names the running job before a second paid run.
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
+  // The report whose fixed version is being uploaded (the popup is open).
+  const [recheckJobId, setRecheckJobId] = useState(null);
   const activeJobIdsRef = useRef(new Set());
   // RUN 11 / F-06: at most one login redirect per page load.
   const redirectingRef = useRef(false);
   const pollJobStatusRef = useRef(null);
   const loadActiveJobsRef = useRef(null);
+  const openSavedReportRef = useRef(null);
 
   // RUN 11 / F-13: the upload limit the SERVER enforces. /api/analyze/upload-url
   // returns maxUploadMb (MAX_UPLOAD_MB, default 300); until the first response we show
@@ -232,6 +243,7 @@ export default function AnalyzerPage() {
   useEffect(() => {
     pollJobStatusRef.current = pollJobStatus;
     loadActiveJobsRef.current = loadActiveJobs;
+    openSavedReportRef.current = openSavedReport;
   });
 
   useEffect(() => {
@@ -251,6 +263,19 @@ export default function AnalyzerPage() {
       }
     };
   }, []);
+
+  // Declared after the effect above, so a running job is restored first.
+  useEffect(() => {
+    const jobId = new URLSearchParams(window.location.search).get("report");
+    if (isUuid(jobId)) openSavedReportRef.current(jobId, { fromLink: true });
+  }, []);
+
+  // History loads above the report and pushes it down, so scroll once both are ready.
+  useEffect(() => {
+    if (!scrollToReportRef.current || !reportData || historyLoading) return;
+    scrollToReportRef.current = false;
+    reportTopRef.current?.scrollIntoView?.({ block: "start" });
+  }, [reportData, historyLoading]);
 
   // P4.3: the History list reads the existing reports rows (one list route).
   const loadHistory = async () => {
@@ -406,24 +431,40 @@ export default function AnalyzerPage() {
   };
 
   // Clicking a History row opens the saved report through the existing report route.
-  const openSavedReport = async (jobId) => {
+  // The address bar must not keep naming a report the page no longer shows.
+  const clearReportLink = () => {
+    if (new URLSearchParams(window.location.search).has("report")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
+
+  const openSavedReport = async (jobId, { fromLink = false } = {}) => {
     if (!jobId) return;
+    if (fromLink) setOpeningReport(true);
+    else clearReportLink();
     setErrorMessage(null);
     setNoticeMessage(null);
     setPdfNotice(null);
     try {
       const res = await fetch(`/api/analyze/${jobId}/report`, { cache: "no-store" });
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const payload = await res.json();
       if (!res.ok || payload.error) {
         throw new Error(payload.error || "Unable to open the saved report");
       }
+      if (fromLink) scrollToReportRef.current = true;
       setReportData(payload);
       setSelectedForecastPlatform(defaultForecastPlatform(payload));
-      setStageIndex(-1);
-      setProgressPct(100);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      // A link can arrive while a restored job is running: leave its progress alone.
+      if (!pollIntervalRef.current) {
+        setStageIndex(-1);
+        setProgressPct(100);
+      }
+      if (!fromLink) window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setErrorMessage(err.message || "Unable to open the saved report");
+    } finally {
+      if (fromLink) setOpeningReport(false);
     }
   };
 
@@ -452,17 +493,20 @@ export default function AnalyzerPage() {
     }
   };
 
-  const startAnalysis = async ({ allowDuplicate = false } = {}) => {
-    if (!selectedFile) {
+  // `recheck` ({ jobId, file, fileSha256, optionalChecks }) uploads a fixed version of an
+  // earlier report through the same steps; without it this is an ordinary analysis.
+  const startAnalysis = async ({ allowDuplicate = false, recheck = null } = {}) => {
+    const file = recheck ? recheck.file : selectedFile;
+    if (!file) {
       setErrorMessage("Please select or drop an MP4 or MOV video file first.");
       return;
     }
 
     // RUN 8: a fresh read before uploading. The server repeats this check, so a
     // stale client list can never silently start a second paid run.
-    if (!allowDuplicate) {
+    if (!allowDuplicate && !recheck) {
       const freshJobs = await loadActiveJobs({ reloadHistoryOnRemoval: false });
-      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, selectedFile.name));
+      const duplicate = freshJobs.find((job) => sameDisplayFilename(job.filename, file.name));
       if (duplicate) {
         setErrorMessage(null);
         setNoticeMessage(null);
@@ -478,8 +522,10 @@ export default function AnalyzerPage() {
 
     // W8: the optional checks this job opts into. Only the allow-listed ids leave
     // the browser; the API validates them again.
-    const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => optionalCheckIds.includes(id));
+    const chosenChecks = recheck ? recheck.optionalChecks : optionalCheckIds;
+    const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => chosenChecks.includes(id));
 
+    clearReportLink();
     setAnalyzing(true);
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -497,13 +543,13 @@ export default function AnalyzerPage() {
 
       let jobId = null;
       let videoId = null;
-      let filename = selectedFile.name;
+      let filename = file.name;
 
       // RUN 11 / F-24: ONE upload path for every file size. The multipart branch used
       // to serve files <= 4 MB and made the server buffer the whole video in memory
       // before validating its size; the presigned PUT streams straight to storage and
       // the server only ever receives the key plus the declared size.
-      if (!selectedFile) {
+      if (!file) {
         throw new Error("Please select or drop an MP4 or MOV video file first.");
       }
       {
@@ -511,9 +557,9 @@ export default function AnalyzerPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filename: selectedFile.name,
-            contentType: selectedFile.type || "video/mp4",
-            fileSize: selectedFile.size,
+            filename: file.name,
+            contentType: file.type || "video/mp4",
+            fileSize: file.size,
           }),
         });
         const urlData = await urlRes.json();
@@ -528,7 +574,7 @@ export default function AnalyzerPage() {
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("PUT", urlData.uploadUrl);
-          xhr.setRequestHeader("Content-Type", urlData.contentType || selectedFile.type || "video/mp4");
+          xhr.setRequestHeader("Content-Type", urlData.contentType || file.type || "video/mp4");
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable && event.total > 0) {
               setProgressPct(Math.round((event.loaded / event.total) * 100));
@@ -539,7 +585,7 @@ export default function AnalyzerPage() {
             else reject(new Error("Direct cloud upload failed. Please try again."));
           };
           xhr.onerror = () => reject(new Error("Direct cloud upload failed. Please try again."));
-          xhr.send(selectedFile);
+          xhr.send(file);
         });
 
         setProgressPct(0);
@@ -552,11 +598,12 @@ export default function AnalyzerPage() {
             videoId: urlData.videoId,
             filename: urlData.filename,
             storagePath: urlData.path,
-            fileSize: selectedFile.size,
+            fileSize: file.size,
             platforms: targetPlatforms,
             // W8: only the allow-listed optional checks, and only when selected.
             optionalChecks,
             allowDuplicate,
+            ...(recheck ? { recheckOfJobId: recheck.jobId, fileSha256: recheck.fileSha256 } : {}),
           }),
         });
 
@@ -575,6 +622,9 @@ export default function AnalyzerPage() {
             startedBy: jobJson.startedBy,
           });
           return;
+        }
+        if (jobRes.status === 409 && jobJson.error === "recheck_running") {
+          throw new Error(`A fixed version of this video is already being checked by ${startedByLabel(jobJson.startedBy)}.`);
         }
         if (!jobRes.ok || jobJson.error) {
           throw new Error(jobJson.error || "Failed to queue analysis job");
@@ -738,6 +788,11 @@ export default function AnalyzerPage() {
     || eventsStatus === "failed";
   const verdictView = verdictDisplayForReport(reportData);
   const verdictColors = verdictTone(verdictView.tone);
+  // Only the newest version of a video can get a fixed version.
+  const reportVersions = reportData?.versions || [];
+  const offerRecheck = Boolean(reportData?.jobId) && canRecheck(reportData?.verdict)
+    && reportVersions.length > 0
+    && reportVersions[reportVersions.length - 1].jobId === reportData.jobId;
   const classificationMissing = classificationIncomplete(reportData);
   const platformPredictions = useMemo(() => normalizeReportPredictions(reportData), [reportData]);
   const activePrediction = platformPredictions[selectedForecastPlatform] || null;
@@ -888,6 +943,22 @@ export default function AnalyzerPage() {
         onWatchDuplicateJob={watchDuplicateJob}
       />
 
+      {recheckJobId && (
+        <RecheckDialog
+          jobId={recheckJobId}
+          maxUploadMb={maxUploadMb}
+          onClose={() => setRecheckJobId(null)}
+          onSubmit={(recheck) => {
+            setRecheckJobId(null);
+            startAnalysis({ recheck });
+          }}
+          onWatchJob={(job) => {
+            setRecheckJobId(null);
+            watchActiveJob(job);
+          }}
+        />
+      )}
+
       {/* Upload & Controls */}
       <UploadAndStagePanel
         isDragging={isDragging}
@@ -951,7 +1022,13 @@ export default function AnalyzerPage() {
       />
 
       {/* Empty State when no analysis has run */}
-      {!reportData && !analyzing && (
+      {!reportData && openingReport && (
+        <div className="glass-panel" role="status" data-testid="opening-report" style={{ padding: "64px 32px", textAlign: "center", marginBottom: "24px" }}>
+          <Loader2 size={32} className="animate-spin" color="var(--accent-pink)" style={{ margin: "0 auto 12px" }} />
+          <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>Opening report…</p>
+        </div>
+      )}
+      {!reportData && !analyzing && !openingReport && (
         <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center", marginBottom: "24px" }}>
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
@@ -964,7 +1041,7 @@ export default function AnalyzerPage() {
       {/* P4.3: History — every saved report, newest first; a row opens that report */}
       {!analyzing && (
         <ReportHistoryTable
-          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"]}
+          columns={["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "RE-CHECK"]}
           historyJobs={historyJobs}
           historyLoading={historyLoading}
           historyError={historyError}
@@ -982,12 +1059,14 @@ export default function AnalyzerPage() {
           onRefresh={loadHistory}
           onOpenReport={openSavedReport}
           onLoadMore={loadMoreHistory}
+          onRecheck={setRecheckJobId}
         />
       )}
 
       {/* Analysis Results View */}
       {reportData && (
         <>
+          <div ref={reportTopRef} data-testid="report-top" />
           {/* Top Verdict Overview Card */}
           <ReportVerdictSection
             reportData={reportData}
@@ -1004,6 +1083,18 @@ export default function AnalyzerPage() {
             pdfBusy={pdfBusy}
             pdfNotice={pdfNotice}
             onExportPdf={exportReportPdf}
+            onRecheck={offerRecheck ? () => setRecheckJobId(reportData.jobId) : null}
+            recheckDisabled={analyzing}
+          />
+
+          <RecheckComparison
+            versions={reportData.versions || []}
+            recheck={reportData.recheck || null}
+            currentJobId={reportData.jobId}
+            onOpenVersion={(jobId) => {
+              clearReportLink();
+              openSavedReport(jobId, { fromLink: true }); // stay at the report, not the page top
+            }}
           />
 
           {/* Report Body */}

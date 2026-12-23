@@ -4,6 +4,7 @@ import { getServerSupabase } from "@/lib/supabaseServer";
 import { getCurrentUser } from "@/lib/supabaseAuthServer";
 import { wakeWorkerSafely } from "@/lib/wakeWorker";
 import { normalizeOptionalChecks } from "@/lib/optionalChecks";
+import { resolveRecheck } from "@/lib/videoVersions";
 import { duplicateJobPayload, findDuplicateActiveJobInDb } from "@/lib/duplicateJob";
 import {
   isStorageConfigured,
@@ -58,6 +59,8 @@ export async function POST(request) {
     let checkExistingVideo = false;
     let optionalChecks = null;
     let allowDuplicate = false;
+    // Set only for a fixed version (V2, V3...) of an already analysed video.
+    let recheck = null;
 
     if (contentType.includes("application/json")) {
       const body = await request.json();
@@ -107,8 +110,21 @@ export async function POST(request) {
       optionalChecks = normalizeOptionalChecks(body.optionalChecks);
       allowDuplicate = body.allowDuplicate === true;
 
-      const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
-      if (duplicate) return duplicate;
+      if (body.recheckOfJobId !== undefined) {
+        if (!isUuid(body.recheckOfJobId)) {
+          return NextResponse.json({ error: "recheckOfJobId must be a UUID" }, { status: 400 });
+        }
+        if (body.fileSha256 != null && !/^[0-9a-f]{64}$/.test(String(body.fileSha256))) {
+          return NextResponse.json({ error: "fileSha256 must be a SHA-256 hex string" }, { status: 400 });
+        }
+        recheck = await resolveRecheck(supabase, {
+          jobId: body.recheckOfJobId, fileSize, fileSha256: body.fileSha256 || null,
+        });
+        if (recheck.status) return NextResponse.json(recheck.body, { status: recheck.status });
+      } else {
+        const duplicate = await duplicateResponse(supabase, requestId, filename, allowDuplicate);
+        if (duplicate) return duplicate;
+      }
     } else {
       // RUN 11 / F-24: the multipart branch is GONE. It buffered the whole video in
       // memory (Buffer.from(await file.arrayBuffer())) BEFORE validateUploadRequest()
@@ -165,6 +181,7 @@ export async function POST(request) {
       file_path: storagePath,
       storage_path: storagePath,
       file_size_bytes: fileSize,
+      ...(recheck ? recheck.link : {}),
     }, { onConflict: "id" });
 
     if (videoError) {
@@ -186,7 +203,8 @@ export async function POST(request) {
       created_by_email: user?.email ?? null,
       // W8: NULL when the caller selected nothing, which preserves today's
       // behaviour; otherwise only the allow-listed ids survive.
-      options: optionalChecks === null ? null : { optional_checks: optionalChecks },
+      // A fixed version always runs the same extra checks as the version before it.
+      options: recheck ? recheck.options : optionalChecks === null ? null : { optional_checks: optionalChecks },
     });
 
     if (jobError) {

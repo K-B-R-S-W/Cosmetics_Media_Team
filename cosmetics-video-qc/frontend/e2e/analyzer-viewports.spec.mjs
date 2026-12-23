@@ -175,7 +175,7 @@ test("history table shows every column at 1440 and 820 (no scrolling VERDICT out
       };
     });
     expect(fit.scrolls, `history table scrolls sideways at ${width}`).toBe(false);
-    expect(fit.heads.map((h) => h.text)).toEqual(["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX"]);
+    expect(fit.heads.map((h) => h.text)).toEqual(["DATE", "FILE", "BY", "STATUS", "VERDICT", "MUST-FIX", "RE-CHECK"]);
     expect(fit.heads.every((h) => h.inside), `a history header is outside the card at ${width}`).toBe(true);
     expect(fit.badgeFits, `verdict badge wider than its cell at ${width}`).toBe(true);
     await table.scrollIntoViewIfNeeded();

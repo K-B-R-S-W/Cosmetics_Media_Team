@@ -39,7 +39,7 @@ test("the analyzer always uploads through the presigned URL", () => {
 
 test("the analyzer sends fileSize so the server can enforce the limit", () => {
   const source = read("src/app/analyzer/page.jsx");
-  assert.match(source, /fileSize:\s*selectedFile\.size/);
+  assert.match(source, /fileSize:\s*file\.size/);
 });
 
 test("kpi import rejects an oversized body from Content-Length before formData()", () => {

@@ -62,6 +62,7 @@ from preprocessor.voice_music import measure_voice_music
 from preprocessor.caption_recheck import limit_note, recheck_captions
 from preprocessor.extract_frames import extract_frame_at, extract_keyframes, get_video_duration
 from preprocessor.issue_images import attach_issue_images
+from preprocessor.recheck_compare import compare_versions, unavailable_warning
 from preprocessor.issue_gate import (
     approved_issues,
     assemble_issues,
@@ -150,6 +151,9 @@ class JobContext:
     # W8: optional QC checks this job opted into, stored on the job row at submit.
     # None means "no per-job selection", so every check keeps its global setting.
     optional_checks: list[str] | None = None
+    # Only for a fixed version (V2, V3...): the earlier version, from
+    # preprocessor.recheck_compare.load_recheck_base. None for an ordinary upload.
+    recheck_base: dict[str, Any] | None = None
     # When this job started (time.perf_counter), to know how much of its limit is left.
     started_perf: float = field(default_factory=time.perf_counter)
 
@@ -1224,6 +1228,11 @@ class AnalysisOrchestrator:
                 }
             if isinstance(presenter_result.get("warning"), dict):
                 job_artifacts.setdefault("warnings", []).append(presenter_result["warning"])
+            if ctx.recheck_base:
+                # The earlier version is the same video with the same presenter, so
+                # "change the presenter" would be wrong advice. The counts stay.
+                for person in presenter_result.get("presenters") or []:
+                    person["message"] = person["detail"] = None
             job_artifacts["presenters"] = presenter_result
             presenters_list = presenter_result.get("presenters") or []
             matched_count = sum(
@@ -1347,6 +1356,16 @@ class AnalysisOrchestrator:
         # without re-deriving them from stage statuses.
         if isinstance(judge_res.output, dict) and isinstance(judge_res.output.get("checks"), dict):
             job_artifacts["checks"] = dict(judge_res.output["checks"])
+
+        if ctx.recheck_base:
+            # Information only: runs after the judge and changes no issue or count.
+            job_artifacts["recheck"] = compare_versions(
+                ctx.recheck_base, job_artifacts, ctx.video_path,
+                remaining_sec=_job_seconds_left(ctx.started_perf),
+            )
+            warning = unavailable_warning(job_artifacts["recheck"])
+            if warning:
+                job_artifacts.setdefault("warnings", []).append(warning)
 
         findings = job_artifacts["findings"].get("items", [])
         must_fix_count = sum(1 for f in findings if f.get("severity") == "MUST_FIX")
@@ -2276,6 +2295,10 @@ class AnalysisOrchestrator:
                 logger.warning("Failed to query historical intelligence from Supabase: %s", e)
             logger.info("Intelligence sub-step historical query: %.2fs", time.perf_counter() - t0)
 
+            # A fixed version resembles its own earlier versions; that is not repetition.
+            own_versions = set((ctx.recheck_base or {}).get("family_ids") or [])
+            historical_posts = [p for p in historical_posts if p["post_id"] not in own_versions]
+
             t0 = time.perf_counter()
             novelty_result = SimilarityEngine.evaluate_novelty(
                 candidate_features=candidate_features,
@@ -2284,6 +2307,7 @@ class AnalysisOrchestrator:
                 historical_embeddings=historical_embeddings,
                 sha256_hash=sha256,
                 candidate_post_id=ctx.video_id,
+                **({"exclude_post_ids": own_versions} if own_versions else {}),
             )
             logger.info("Intelligence sub-step novelty: %.2fs", time.perf_counter() - t0)
 
