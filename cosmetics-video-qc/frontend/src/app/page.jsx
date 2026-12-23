@@ -79,7 +79,12 @@ function WhereWeStand({ rows = [] }) {
 export default function DashboardPage() {
   const access = useAccess();
   if (!can(access, "dashboard_marketing")) return <ProductDashboard />;
-  return <FullDashboard showProductIntel={can(access, "dashboard_product")} />;
+  return (
+    <FullDashboard
+      showProductIntel={can(access, "dashboard_product")}
+      canOpenReports={can(access, "analyzer")}
+    />
+  );
 }
 
 function ProductDashboard() {
@@ -96,7 +101,7 @@ function ProductDashboard() {
   );
 }
 
-function FullDashboard({ showProductIntel }) {
+function FullDashboard({ showProductIntel, canOpenReports }) {
   const [loading, setLoading] = useState(true);
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
   const [dashboardError, setDashboardError] = useState(null);
@@ -438,10 +443,15 @@ function FullDashboard({ showProductIntel }) {
                 : verdictView.tone === "warn" ? Clock
                 : verdictView.tone === "fail" ? AlertCircle
                 : CircleHelp;
+              // A row opens its report in the Analyzer. Without a job id, or without
+              // access to the Analyzer, it stays a plain row rather than a dead link.
+              const opens = Boolean(report.jobId) && canOpenReports;
+              const Row = opens ? Link : "div";
               return (
-              <div
+              <Row
                 key={report.id}
-                className="list-item-hover dash-report-row"
+                {...(opens ? { href: `/analyzer?report=${encodeURIComponent(report.jobId)}`, prefetch: false } : {})}
+                className={`list-item-hover dash-report-row${opens ? " dash-report-link" : ""}`}
                 data-testid="dash-report-row"
                 style={{
                   padding: "12px 18px", borderRadius: "8px", background: "rgba(255,255,255,0.02)",
@@ -495,7 +505,7 @@ function FullDashboard({ showProductIntel }) {
                     <span className="dash-report-counts-rec">{report.recommended} Recommended</span>
                   </span>
                 </div>
-              </div>
+              </Row>
               );
             })}
           </div>

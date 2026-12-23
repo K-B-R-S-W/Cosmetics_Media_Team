@@ -54,7 +54,7 @@ export async function GET() {
       const repQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "id, job_id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
           "checks:full_report_json->artifacts->checks, videos(filename, created_at)"
         )
         .order("created_at", { ascending: false })
@@ -65,7 +65,7 @@ export async function GET() {
       const fallbackQuery = await supabase
         .from("reports")
         .select(
-          "id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
+          "id, job_id, video_id, verdict, status, must_fix_count, recommended_count, strategic_count, created_at, " +
           "checks:full_report_json->artifacts->checks"
         )
         .order("created_at", { ascending: false })
@@ -78,6 +78,7 @@ export async function GET() {
       const vInfo = r.videos || {};
       return {
         id: r.id,
+        jobId: r.job_id || null,
         videoId: r.video_id,
         filename: vInfo.filename || "Unknown video",
         verdict: (r.verdict || "").toUpperCase(),

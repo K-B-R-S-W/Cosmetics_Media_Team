@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { AlertCircle, CheckCircle2, Inbox, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Inbox, Loader2, Sparkles } from "lucide-react";
 import WhatIfSimulator from "../components/WhatIfSimulator";
 import PostLinkingPanel from "../components/PostLinkingPanel";
 import DiagnosticBreakdownModal from "../components/DiagnosticBreakdownModal";
@@ -11,6 +11,7 @@ import { forecastDisplayState } from "@/lib/forecastDisplay";
 import { mapHistoryRows } from "@/lib/historyList";
 import { sameDisplayFilename } from "@/lib/duplicateJob";
 import { OPTIONAL_CHECKS, OPTIONAL_CHECK_IDS } from "@/lib/optionalChecks";
+import { isUuid } from "@/lib/ids";
 import { renderNarrativeMarkdown } from "@/lib/forecastNarrative";
 // RUN 11 / F-06: one rule for an expired session, shared with the other pages.
 import { handleUnauthorized } from "@/lib/sessionFetch";
@@ -54,6 +55,10 @@ export default function AnalyzerPage() {
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [pdfNotice, setPdfNotice] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  // A report opened by a link (/analyzer?report=<job id>, e.g. from the Dashboard).
+  const [openingReport, setOpeningReport] = useState(false);
+  const reportTopRef = useRef(null);
+  const scrollToReportRef = useRef(false);
   const pollIntervalRef = useRef(null);
   // Display-only creep state: the bar moves toward the next worker milestone
   // without extra requests and never moves backwards.
@@ -79,6 +84,7 @@ export default function AnalyzerPage() {
   const redirectingRef = useRef(false);
   const pollJobStatusRef = useRef(null);
   const loadActiveJobsRef = useRef(null);
+  const openSavedReportRef = useRef(null);
 
   // RUN 11 / F-13: the upload limit the SERVER enforces. /api/analyze/upload-url
   // returns maxUploadMb (MAX_UPLOAD_MB, default 300); until the first response we show
@@ -232,6 +238,7 @@ export default function AnalyzerPage() {
   useEffect(() => {
     pollJobStatusRef.current = pollJobStatus;
     loadActiveJobsRef.current = loadActiveJobs;
+    openSavedReportRef.current = openSavedReport;
   });
 
   useEffect(() => {
@@ -251,6 +258,19 @@ export default function AnalyzerPage() {
       }
     };
   }, []);
+
+  // Declared after the effect above, so a running job is restored first.
+  useEffect(() => {
+    const jobId = new URLSearchParams(window.location.search).get("report");
+    if (isUuid(jobId)) openSavedReportRef.current(jobId, { fromLink: true });
+  }, []);
+
+  // History loads above the report and pushes it down, so scroll once both are ready.
+  useEffect(() => {
+    if (!scrollToReportRef.current || !reportData || historyLoading) return;
+    scrollToReportRef.current = false;
+    reportTopRef.current?.scrollIntoView?.({ block: "start" });
+  }, [reportData, historyLoading]);
 
   // P4.3: the History list reads the existing reports rows (one list route).
   const loadHistory = async () => {
@@ -406,24 +426,40 @@ export default function AnalyzerPage() {
   };
 
   // Clicking a History row opens the saved report through the existing report route.
-  const openSavedReport = async (jobId) => {
+  // The address bar must not keep naming a report the page no longer shows.
+  const clearReportLink = () => {
+    if (new URLSearchParams(window.location.search).has("report")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
+
+  const openSavedReport = async (jobId, { fromLink = false } = {}) => {
     if (!jobId) return;
+    if (fromLink) setOpeningReport(true);
+    else clearReportLink();
     setErrorMessage(null);
     setNoticeMessage(null);
     setPdfNotice(null);
     try {
       const res = await fetch(`/api/analyze/${jobId}/report`, { cache: "no-store" });
+      if (handleUnauthorized(res, (path) => window.location.assign(path), redirectingRef)) return;
       const payload = await res.json();
       if (!res.ok || payload.error) {
         throw new Error(payload.error || "Unable to open the saved report");
       }
+      if (fromLink) scrollToReportRef.current = true;
       setReportData(payload);
       setSelectedForecastPlatform(defaultForecastPlatform(payload));
-      setStageIndex(-1);
-      setProgressPct(100);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      // A link can arrive while a restored job is running: leave its progress alone.
+      if (!pollIntervalRef.current) {
+        setStageIndex(-1);
+        setProgressPct(100);
+      }
+      if (!fromLink) window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setErrorMessage(err.message || "Unable to open the saved report");
+    } finally {
+      if (fromLink) setOpeningReport(false);
     }
   };
 
@@ -480,6 +516,7 @@ export default function AnalyzerPage() {
     // the browser; the API validates them again.
     const optionalChecks = OPTIONAL_CHECK_IDS.filter((id) => optionalCheckIds.includes(id));
 
+    clearReportLink();
     setAnalyzing(true);
     setErrorMessage(null);
     setNoticeMessage(null);
@@ -951,7 +988,13 @@ export default function AnalyzerPage() {
       />
 
       {/* Empty State when no analysis has run */}
-      {!reportData && !analyzing && (
+      {!reportData && openingReport && (
+        <div className="glass-panel" role="status" data-testid="opening-report" style={{ padding: "64px 32px", textAlign: "center", marginBottom: "24px" }}>
+          <Loader2 size={32} className="animate-spin" color="var(--accent-pink)" style={{ margin: "0 auto 12px" }} />
+          <p style={{ fontSize: "14px", fontWeight: "700", color: "#fff" }}>Opening report…</p>
+        </div>
+      )}
+      {!reportData && !analyzing && !openingReport && (
         <div className="glass-panel" style={{ padding: "64px 32px", textAlign: "center", marginBottom: "24px" }}>
           <Inbox size={42} color="var(--text-muted)" style={{ margin: "0 auto 12px" }} />
           <h3 style={{ fontSize: "17px", fontWeight: "700" }}>No Video Analyzed Yet</h3>
@@ -988,6 +1031,7 @@ export default function AnalyzerPage() {
       {/* Analysis Results View */}
       {reportData && (
         <>
+          <div ref={reportTopRef} data-testid="report-top" />
           {/* Top Verdict Overview Card */}
           <ReportVerdictSection
             reportData={reportData}
