@@ -7,9 +7,37 @@ import {
   canonicalRunPlatform,
   findAutomatedPredictionRunsByJobId,
 } from "@/lib/predictionRunLookup";
-import { attachIssueImages, mapFindingRow, mapAudioLoudness, mapAudioTruePeak, mapVoiceMusic, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
+import { loadVersionChain } from "@/lib/videoVersions";
+import { attachIssueImages, mapRecheck, recheckImageJobIds, mapFindingRow, mapAudioLoudness, mapAudioTruePeak, mapVoiceMusic, extractReportWarnings, mapVideoEvents, mapRunAudit, mapCtaVerdict, mapQuality, mapAiSuggestions, mapPresenters } from "@/lib/reportMapping";
 
 export const dynamic = "force-dynamic";
+
+// Versions and comparison are extras: a failure here never hides the report itself.
+async function loadVersions(supabase, jobId) {
+  try {
+    const chain = await loadVersionChain(supabase, jobId);
+    if (!chain) return [];
+    return chain.versions.map(({ version, jobId: id, verdict, createdAt }) => ({
+      version, jobId: id, verdict, createdAt,
+    }));
+  } catch (error) {
+    console.warn(`[analyze/report] versions not available: ${error.message}`);
+    return [];
+  }
+}
+
+async function loadEarlierImages(supabase, jobIds) {
+  if (jobIds.length === 0) return {};
+  const { data, error } = await supabase
+    .from("reports")
+    .select("job_id, images:full_report_json->artifacts->issue_images")
+    .in("job_id", jobIds);
+  if (error) {
+    console.warn(`[analyze/report] earlier pictures not available: ${error.code || "unknown"}`);
+    return {};
+  }
+  return Object.fromEntries((data || []).map((row) => [row.job_id, row.images]));
+}
 
 export async function GET(request, { params }) {
   try {
@@ -270,9 +298,17 @@ export async function GET(request, { params }) {
       }
     }
 
+    const [versions, earlierImages] = await Promise.all([
+      loadVersions(supabase, jobId),
+      loadEarlierImages(supabase, recheckImageJobIds(artifacts.recheck).filter(isUuid)),
+    ]);
+
     return NextResponse.json({
       success: true,
       jobId,
+      // Every saved version of this video, oldest first (one entry when never re-checked).
+      versions,
+      recheck: mapRecheck(artifacts.recheck, artifacts.issue_images, earlierImages),
       videoId: job.video_id,
       filename: video?.filename || "video.mp4",
       verdict: String(verdict).toUpperCase(),

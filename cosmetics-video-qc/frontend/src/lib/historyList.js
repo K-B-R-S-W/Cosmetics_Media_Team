@@ -51,7 +51,9 @@ export function mapHistoryRow(row) {
     videoId: row.video_id || null,
     date,
     createdAt: row.createdAt || row.created_at || job.created_at || null,
-    filename: stripUuidPrefix(video.filename || row.filename || "unknown"),
+    // A fixed version keeps the name of the original upload.
+    filename: stripUuidPrefix(row.original_filename || video.filename || row.filename || "unknown"),
+    version: Number(row.version) > 1 ? Number(row.version) : 1,
     createdByEmail: job.created_by_email || row.created_by_email || "unknown",
     status,
     verdict: row.verdict || null,
