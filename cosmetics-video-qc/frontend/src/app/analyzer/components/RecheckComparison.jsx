@@ -90,7 +90,7 @@ export default function RecheckComparison({ versions, recheck, currentJobId, onO
       {recheck && recheck.status !== "compared" && (
         <p data-testid="recheck-unavailable" style={{ display: "flex", gap: "8px", marginTop: "14px", fontSize: "13px", color: "#fcd34d" }}>
           <AlertTriangle size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
-          The comparison did not run{recheck.reason ? `: ${recheck.reason}` : "."} The report below is complete.
+          The comparison did not run{recheck.reason ? `: ${recheck.reason}` : ""}. The report below is complete.
         </p>
       )}
 

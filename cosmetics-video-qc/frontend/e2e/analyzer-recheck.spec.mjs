@@ -211,7 +211,7 @@ test("version tabs, an older version, a failed comparison and nothing to compare
   await expect(page.getByTestId("verdict-recheck-button")).toHaveCount(0); // only the newest version
   state.v2 = { recheck: { ...RECHECK, status: "unavailable", reason: "the earlier report could not be read", items: [] } };
   await page.getByTestId("version-tab").nth(1).click();
-  await expect(page.getByTestId("recheck-unavailable")).toContainText("the earlier report could not be read");
+  await expect(page.getByTestId("recheck-unavailable")).toContainText("the earlier report could not be read. The report below is complete.");
   await section.screenshot({ path: "test-results/screens/recheck/comparison-unavailable.png" });
   await page.getByTestId("version-tab").first().click();
   await expect(section).toContainText("Versions of this video");
