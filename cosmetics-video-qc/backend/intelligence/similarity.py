@@ -69,7 +69,7 @@ class SimilarityEngine:
             return "0" * 16
 
     @staticmethod
-    def check_duplicate_in_db(sha256_hash: str, exclude_post_id: str | None = None) -> tuple[bool, str | None, str | None]:
+    def check_duplicate_in_db(sha256_hash: str, exclude_post_id: str | None = None, exclude_post_ids: set[str] | None = None) -> tuple[bool, str | None, str | None]:
         """
         Checks if sha256_hash exists in content_features table.
         Returns (is_duplicate, closest_post_id, post_type)
@@ -83,6 +83,8 @@ class SimilarityEngine:
             query = db.table("content_features").select("post_id, post_type").eq("content_sha256", sha256_hash)
             if exclude_post_id:
                 query = query.neq("post_id", exclude_post_id)
+            if exclude_post_ids:
+                query = query.not_.in_("post_id", sorted(exclude_post_ids))
             res = query.limit(1).execute()
             rows = res.data or []
             if rows:
@@ -101,6 +103,7 @@ class SimilarityEngine:
         historical_embeddings: dict[str, list[float]] | None = None,
         sha256_hash: str | None = None,
         candidate_post_id: str | None = None,
+        exclude_post_ids: set[str] | None = None,
     ) -> NoveltyScoreResult:
         """
         Evaluates candidate video features against recent own, competitor, and prior analyzed posts.
@@ -120,7 +123,10 @@ class SimilarityEngine:
         exact_post_type = None
 
         if sha256_hash:
-            is_exact, exact_match_id, exact_post_type = SimilarityEngine.check_duplicate_in_db(sha256_hash, candidate_post_id)
+            is_exact, exact_match_id, exact_post_type = SimilarityEngine.check_duplicate_in_db(
+                sha256_hash, candidate_post_id,
+                **({"exclude_post_ids": exclude_post_ids} if exclude_post_ids else {}),
+            )
 
         if is_exact:
             return NoveltyScoreResult(

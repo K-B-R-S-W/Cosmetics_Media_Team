@@ -72,6 +72,7 @@ def supabase_project_ref() -> str:
 from storage import s3 as storage  # noqa: E402
 from preprocessor.issue_gate import approved_issues, count_by_severity  # noqa: E402
 from preprocessor.media_tools import log_media_tools  # noqa: E402
+from preprocessor.recheck_compare import load_recheck_base  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1560,6 +1561,8 @@ class WorkerService:
             local_path = self._resolve_video_file(db, v_res.data[0], claim.video_id)
             if not local_path or not local_path.exists():
                 raise RuntimeError("Video file missing locally and in cloud storage")
+            # A fixed version (V2, V3...) is compared with the one before it.
+            recheck_base = load_recheck_base(db, v_res.data[0])
             ctx = JobContext(
                 job_id=claim.job_id,
                 video_id=claim.video_id,
@@ -1569,6 +1572,7 @@ class WorkerService:
                 claim_manager=self.claim_manager,
                 db_client=db,
                 optional_checks=getattr(claim, "optional_checks", None),
+                recheck_base=recheck_base,
             )
             result = self.orchestrator.process_job(ctx)
             if result.get("status") not in ("completed", "degraded"):
