@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS videos (
     file_size_bytes BIGINT,
     sha256_hash TEXT UNIQUE,
     perceptual_hash TEXT,
+    root_video_id UUID,    -- migration 075: the original upload of a fixed version
+    previous_job_id UUID,  -- migration 075: the version it is compared with
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
